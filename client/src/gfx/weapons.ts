@@ -26,6 +26,15 @@ export function weapon(cls: ClassId, accent: string, arm: [string, string, strin
     g.add(mesh(tube([[0, -0.07, 0.72], [0, -0.09, 0], [0, -0.07, -0.72]], 0.0035, 8, 4), new T.MeshBasicMaterial({ color: accent })));
     for (const o of g.children) o.rotation.z = Math.PI; // ท้องคันธนูหันออกจากมือ
     const w = new T.Group(); w.add(...g.children); w.rotation.z = Math.PI / 2; g.add(w);
+  } else if (cls === 'qin') { // พิณเจ็ดสาย: ยาวตามแกน x สายหันขึ้น หัวพิณอยู่ทาง +x
+    const s = new T.Shape(); s.moveTo(-0.5, -0.062); s.quadraticCurveTo(-0.3, -0.085, -0.22, -0.07); s.quadraticCurveTo(-0.16, -0.06, -0.1, -0.078); s.lineTo(0.3, -0.092); s.quadraticCurveTo(0.35, -0.07, 0.4, -0.086); s.quadraticCurveTo(0.52, -0.09, 0.53, -0.05); s.lineTo(0.53, 0.05); s.quadraticCurveTo(0.52, 0.09, 0.4, 0.086); s.quadraticCurveTo(0.35, 0.07, 0.3, 0.092); s.lineTo(-0.1, 0.078); s.quadraticCurveTo(-0.16, 0.06, -0.22, 0.07); s.quadraticCurveTo(-0.3, 0.085, -0.5, 0.062); s.closePath();
+    const body = new T.ExtrudeGeometry(s, { depth: 0.034, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 6 }); body.rotateX(-Math.PI / 2);
+    g.add(mesh(body, toon({ color: arm[0], rim: arm[1], rimGain: 0.8, glow: '#120a06' })));
+    const face = new T.ShapeGeometry(s, 6).rotateX(-Math.PI / 2).scale(0.93, 1, 0.8); g.add(mesh(face, toon({ color: arm[1], rimGain: 0.2 }), 0, 0.0445, 0));
+    const line = new T.MeshBasicMaterial({ color: accent }), str = new T.BoxGeometry(0.94, 0.0022, 0.0022), dot = new T.CylinderGeometry(0.0055, 0.0055, 0.002, 8), pearl = toon({ color: arm[2], glow: arm[2] }); pearl.emissiveIntensity = 0.4;
+    for (let i = 0; i < 7; i++) { g.add(mesh(str, line, 0.005, 0.058, (i - 3) * 0.0155), mesh(dot, pearl, 0.3 - i * 0.1, 0.046, 0.062)); }
+    for (const [x, w] of [[0.44, 0.15], [-0.46, 0.115]] as const) g.add(mesh(new T.BoxGeometry(0.016, 0.018, w), gold, x, 0.05, 0));
+    for (const z of [-0.04, 0.04]) g.add(mesh(new T.SphereGeometry(0.013, 8, 6), gold, 0.44, -0.018, z), mesh(tube([[0.44, -0.02, z], [0.47, -0.08, z], [0.47, -0.17, z * 1.2], [0.46, -0.25, z * 1.1]], 0.007, 10, 5), toon({ color: accent })));
   } else {
     const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d')!;
     const gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, arm[0]); gr.addColorStop(0.55, arm[1]); gr.addColorStop(1, arm[2]); x.fillStyle = gr; x.fillRect(0, 0, 512, 256);

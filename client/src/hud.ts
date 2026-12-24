@@ -5,7 +5,7 @@ import { ICON, icon } from './icons';
 import { isMuted, setMuted, sfx } from './audio';
 
 export interface HudOut { act(k: string, down: boolean): void; say(i: number): void; emote(i: number): void; leave(): void }
-const bar = (cls: string) => { const i = el('i'), g = el('b'), n = el('em'), e = el('div', `bar ${cls}`, [g, i, n]); return { e, set(v: number, m: number, txt = true) { const p = `${Math.max(0, Math.min(1, v / m)) * 100}%`; i.style.width = p; g.style.width = p; if (txt) n.textContent = `${fmt(Math.max(0, v))} / ${fmt(m)}`; } }; };
+const bar = (cls: string) => { const i = el('i'), g = el('b'), n = el('em'), e = el('div', `bar ${cls}`, [g, i, n]); return { e, set(v: number, m: number, txt = true, extra = 0) { const p = `${Math.max(0, Math.min(1, v / m)) * 100}%`; i.style.width = p; g.style.width = p; if (txt) n.textContent = `${fmt(Math.max(0, v))} / ${fmt(m)}${extra ? ` +${fmt(extra)}` : ''}`; e.classList.toggle('sh', extra > 0); } }; };
 
 /** หน้าปัดระหว่างลุย */
 export class Hud {
@@ -28,7 +28,7 @@ export class Hud {
   }
   sync(s: Snap, you: number, names: Map<number, string>, on: Map<number, boolean>, cd: (k: string) => number, canHelp: boolean, helping: boolean) {
     const p = s.ps.find((x) => x.id === you); this.clock.textContent = mmss(s.left); if (!p) return;
-    this.me.set(p.hp, p.max); if (this.pct.v !== p.hp) { this.pct.v = p.hp; this.vig.classList.toggle('low', p.hp > 0 && p.hp / p.max < 0.3); }
+    this.me.set(p.hp, p.max, true, p.sh); if (this.pct.v !== p.hp) { this.pct.v = p.hp; this.vig.classList.toggle('low', p.hp > 0 && p.hp / p.max < 0.3); }
     for (const [k, b] of Object.entries(this.btn)) { if (k === 'atk') continue; const left = cd(k), tot = k === 'dodge' ? DODGE_CD : CLASSES[this.cls].skills[k as SkillKey].cd, ok = left <= 0.05; b.ring.style.setProperty('--p', `${Math.min(1, left / tot) * 360}deg`); b.n.textContent = ok ? '' : left >= 1 ? String(Math.ceil(left)) : left.toFixed(1); b.b.classList.toggle('cool', !ok); if (ok && !b.was && k !== 'dodge') { sfx('ready'); b.b.classList.remove('pop'); void b.b.offsetWidth; b.b.classList.add('pop'); } b.was = ok; }
     this.autoB.classList.toggle('on', !!p.auto); this.autoB.setAttribute('aria-pressed', String(!!p.auto));
     const boss = s.es.find((e) => e.k === 'boss'); this.bossBox.hidden = !boss; if (boss) { this.boss.set(boss.hp, boss.max, false); this.boss.e.querySelector('em')!.textContent = `${Math.ceil((boss.hp / boss.max) * 100)}%`; this.bossN.textContent = FOES[s.foe].name; const all = this.def.foes; this.phaseN.textContent = `${all.length > 1 ? `ตัวที่ ${all.indexOf(s.foe) + 1}/${all.length} · ` : ''}ขั้น ${s.phase || 1}/3`; }

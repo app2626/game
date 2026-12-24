@@ -77,7 +77,7 @@ describe('ห้องผ่านหน้าเกมบน claude.ai', () => 
   });
   it('สองคนกับ AI สองตัว เพื่อนเห็นครบ ห้องไม่ขึ้นว่าเต็ม และข้อมูลไม่เกินที่ส่งได้', async () => {
     grow = { lv: 12, st: 2, w: 6 }; const a = enter(1, 'sword', true); a.link.send({ t: 'bots', n: 3 }); a.link.send({ t: 'stage', n: 2 }); await wait(500); expect(last(a, 'room')!.members).toHaveLength(4);
-    const b = enter(2, 'bow', true); await wait(1500); expect(openRooms(b.page)[0].n).toBe(2); expect(last(b, 'room')!.members.filter((m) => m.bot).map((m) => m.cls)).toEqual(['fan', 'sword']);
+    const b = enter(2, 'bow', true); await wait(1500); expect(openRooms(b.page)[0].n).toBe(2); expect(last(b, 'room')!.members.filter((m) => m.bot).map((m) => m.cls)).toEqual(['fan', 'qin']);
     b.link.send({ t: 'ready', on: true }); await wait(500); a.link.send({ t: 'start' }); for (let i = 0; i < 1300 && !last(a, 'end'); i++) await wait(1000); await wait(1500);
     const end = last(a, 'end')!; console.log('2 คน + AI 2', end.win, end.time, 'ใหญ่สุด', hub.max); expect(last(b, 'end')).toEqual(end); expect(end.stats).toHaveLength(4); expect(end.stats.every((x) => x.dealt > 0)).toBe(true); expect(hub.max).toBeLessThanOrEqual(4096); expect(b.states).not.toContain('retry');
   }, 60_000);

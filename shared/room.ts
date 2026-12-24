@@ -14,7 +14,7 @@ interface M {
   offAt: number; run: boolean; auto: boolean; left: boolean; chatAt: number;
 }
 interface Bot { id: number; cls: ClassId; pal: Pal }
-const BOT_NAME: Record<ClassId, string> = { sword: 'หลิงเซวีย (AI)', bow: 'ไป๋ลู่ (AI)', fan: 'อวิ๋นซี (AI)' }, BOT_ORDER: ClassId[] = ['fan', 'sword', 'bow'];
+const BOT_NAME: Record<ClassId, string> = { sword: 'หลิงเซวีย (AI)', bow: 'ไป๋ลู่ (AI)', fan: 'อวิ๋นซี (AI)', qin: 'โม่อิน (AI)' }, BOT_ORDER: ClassId[] = ['fan', 'sword', 'bow', 'qin'];
 interface Out { send(conn: string, m: ServerMsg): void; close(conn: string, why: CloseWhy): void; now(): number; seed?: () => number }
 
 /** ห้องปาร์ตี้หนึ่งห้อง ใช้เหมือนกันทั้งบนเซิร์ฟเวอร์และโหมดฝึกในเครื่อง */

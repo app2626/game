@@ -1,5 +1,5 @@
 /** ตัวเลขทั้งหมดของเกม ปรับสมดุลที่ไฟล์นี้ที่เดียว */
-export type ClassId = 'sword' | 'bow' | 'fan';
+export type ClassId = 'sword' | 'bow' | 'fan' | 'qin';
 export type SkillKey = 's1' | 's2' | 's3';
 export type ActKey = 'atk' | SkillKey | 'dodge';
 export type MobKind = 'leaf' | 'lantern' | 'wolf';
@@ -11,7 +11,7 @@ export interface ClassDef {
   skills: Record<SkillKey, SkillDef>;
 }
 
-export const CLASS_IDS: ClassId[] = ['sword', 'bow', 'fan'];
+export const CLASS_IDS: ClassId[] = ['sword', 'bow', 'fan', 'qin'];
 export const CLASSES: Record<ClassId, ClassDef> = {
   sword: {
     name: 'หลิงเซวีย', role: 'กระบี่', hp: 1200, atk: 60, range: 3.6, blurb: 'ประชิด อึดที่สุด กันดาเมจให้เพื่อน',
@@ -37,7 +37,17 @@ export const CLASSES: Record<ClassId, ClassDef> = {
       s3: { name: 'บัวสวรรค์', cd: 45, hint: 'ฟื้น 50% ทั้งทีม และแรงขึ้น 20% นาน 8 วิ' },
     },
   },
+  qin: {
+    name: 'โม่อิน', role: 'พิณ', hp: 1000, atk: 62, range: 11, blurb: 'คุมจังหวะบอส และสร้างเกราะให้ทีม',
+    skills: {
+      s1: { name: 'สายพันธนาการ', cd: 9, hint: 'มัดลูกน้องรอบเป้าหมาย 2.5 วิ บอสเดินช้าลง' },
+      s2: { name: 'เกราะทำนอง', cd: 15, hint: 'เกราะรับดาเมจแทน 18% ของ HP ทั้งทีม นาน 6 วิ' },
+      s3: { name: 'เพลงหยุดฟ้า', cd: 45, hint: 'บอสและลูกน้องหยุดออกท่าใหม่ 3 วิ' },
+    },
+  },
 };
+/** สายพิณ: เวลามัด ความเร็วบอสที่เหลือ เกราะ และเวลาหยุดของไม้ตาย */
+export const BIND = 2.5, BOSS_SLOW = 0.5, SHIELD = 0.18, SHIELD_TIME = 6, STILL = 3;
 
 export const SPEED = 6;
 export const ATK_CD = 0.6;

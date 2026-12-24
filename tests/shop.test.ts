@@ -13,12 +13,12 @@ describe('ร้านค้า', () => {
     expect(buy({ ...s, jade: 9999 }, i)).toBeNull(); expect(buy(S({ jade: 400 }), { k: 'color', n: 3 })).toMatchObject({ jade: 0 });
   });
   it('ซื้อครบทุกชิ้นได้ แต่ละชิ้นแยกจากกัน และของฟรีใช้ได้เสมอ', () => {
-    let s = S({ jade: 1e5 }); expect(ALL.filter((i) => owns(s.own, i))).toHaveLength(4);
+    let s = S({ jade: 1e5 }); expect(ALL.filter((i) => owns(s.own, i))).toHaveLength(5);
     for (const i of ALL) { const n = ALL.filter((x) => owns(s.own, x)).length, b = buy(s, i); if (b) { s = b; expect(ALL.filter((x) => owns(s.own, x))).toHaveLength(n + 1); } }
-    expect(s).toMatchObject({ jade: 1e5 - 3 * 2100 - 1200, own: 511, wear: WEAR_MAX });
+    expect(s).toMatchObject({ jade: 1e5 - 4 * 2100 - 1200, own: 2047, wear: WEAR_MAX });
     expect(equip(s, { k: 'outfit', cls: 'fan', n: 0 })!.wear).toBe(WEAR_MAX - 18); expect(equip(S(), { k: 'color', n: 1 })).toBeNull();
   });
-  it('ของแต่งตัวไม่เพิ่มพลัง', () => { for (const c of CLASS_IDS) expect(statsOf(c, S({ own: 511, wear: WEAR_MAX }))).toEqual(statsOf(c, S())); });
+  it('ของแต่งตัวไม่เพิ่มพลัง', () => { for (const c of CLASS_IDS) expect(statsOf(c, S({ own: 2047, wear: WEAR_MAX }))).toEqual(statsOf(c, S())); });
   it('เซฟเก่าอ่านได้ ของไม่หายหลังจบรอบ และใส่ของที่ไม่ได้ซื้อไม่ได้', () => {
     expect(cleanSave({ lv: 7, st: 1, w: 2, xp: 5, core: 1, jade: 50 })).toMatchObject({ lv: 7, own: 0, wear: 0 });
     const s = buy(S({ jade: 700 }), { k: 'outfit', cls: 'fan', n: 1 })!; expect(gain(s, { xp: 400, jade: 100, core: 1 })).toMatchObject({ own: s.own, wear: s.wear, jade: 200 });
@@ -28,6 +28,14 @@ describe('ร้านค้า', () => {
     const s = S({ lv: 12, st: 2, jade: 321, own: 511, wear: 77 }); expect(decodeSave(encodeSave(s))).toEqual(s);
     expect(decodeSave('MK1-3-0-0-7A-1-2S-' + old('MK1-3-0-0-7A-1-2S'))).toMatchObject({ lv: 3, core: 1, jade: 100, own: 0, wear: 0 });
   });
-  it('ค่าที่ส่งมาเพี้ยนกลายเป็นชุดเริ่มต้น', () => { for (const b of [null, '5', -1, 108, 1.5, NaN, {}]) expect(cleanWear(b)).toBe(0); });
+  it('เซฟที่ซื้อไว้ก่อนมีสายพิณยังได้ของเดิมครบ ไม่มีอะไรเพิ่มหรือสลับ', () => {
+    // ค่าจากรุ่นก่อน: กระบี่ชุด 2, ธนูชุด 1, พัดชุด 2, สี 3 = 2 + 3 + 18 + 81 และซื้อครบทุกชิ้น = 511
+    const s = cleanSave({ own: 511, wear: 104 }); expect(s).toMatchObject({ own: 511, wear: 104 });
+    expect([...CLASS_IDS.map((c) => outfitOf(s.wear, c)), colorOf(s.wear)]).toEqual([2, 1, 2, 0, 3]);
+    for (const n of [1, 2]) expect(owns(s.own, { k: 'outfit', cls: 'qin', n })).toBe(false);
+    const b = buy({ ...s, jade: 600 }, { k: 'outfit', cls: 'qin', n: 1 })!; expect([...CLASS_IDS.map((c) => outfitOf(b.wear, c)), colorOf(b.wear)]).toEqual([2, 1, 2, 1, 3]);
+    expect(decodeSave(encodeSave(b))).toEqual(b); expect(outfitOf(putOn(b.wear, { k: 'color', n: 0 }), 'qin')).toBe(1);
+  });
+  it('ค่าที่ส่งมาเพี้ยนกลายเป็นชุดเริ่มต้น', () => { for (const b of [null, '5', -1, 324, 1.5, NaN, {}]) expect(cleanWear(b)).toBe(0); });
 });
 const old = (t: string) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(36).slice(-4).padStart(4, '0').toUpperCase(); };

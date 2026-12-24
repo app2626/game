@@ -15,8 +15,9 @@ io.setLogger?.({ debug() {}, info() {}, warn() {}, error: console.error });
 const HEROES = {
   // legs = ยืดขา, head = ย่อหัว ให้สัดส่วนเป็นผู้ใหญ่ · strand = เก็บปอยผมไหนไว้
   sword: { src: 'Victoria_Rubin', cloth: 'HairSample_Female', face: 'HairSample_Female', iris: [0.62, 0.5, 0.95], legs: 1.17, head: 0.9, strand: (b, n) => !/_03$/.test(n) && !(b.max[0] < -0.045 && b.min[1] > 1.425 && b.max[1] > 1.725) },
-  bow: { src: 'HairSample_Male', iris: [0.35, 0.75, 0.6], legs: 1.1, head: 0.93, strand: () => true,
+  bow: { src: 'HairSample_Male', male: true, iris: [0.35, 0.75, 0.6], legs: 1.1, head: 0.93, strand: () => true,
     top: (u, v) => !(v < 0.43 && u > 0.24 && u < 0.76) },
+  qin: { src: 'Sakurada_Fumiriya', male: true, iris: [0.72, 0.78, 0.35], legs: 1.12, head: 0.92, strand: () => true, top: () => true },
   fan: { src: 'Vita', cloth: 'HairSample_Female', face: 'HairSample_Female', iris: [0.25, 0.7, 0.95], legs: 1.14, head: 0.9, strand: (b, n) => !/_03$/.test(n) },
 };
 const EYE = ['FaceMouth', 'EyeWhite', 'EyeIris', 'EyeHighlight', 'FaceBrow', 'FaceEyeline', 'FaceEyelash'];
@@ -42,7 +43,9 @@ const tint = async (buf, size, [r, g, b]) => { // เปลี่ยนสีม
   return sharp(data, { raw: info }).png().toBuffer();
 };
 
+const ONLY = process.argv.slice(3); // ใส่ชื่อสายต่อท้ายได้ ถ้าต้องการสร้างแค่บางตัว
 for (const [id, h] of Object.entries(HEROES)) {
+  if (ONLY.length && !ONLY.includes(id)) continue;
   const R = raw(h.src), D = h.cloth ? raw(h.cloth) : null, FC = h.face ? raw(h.face) : null;
   const doc = await io.readBinary(new Uint8Array(R.b));
   const root = doc.getRoot();
@@ -91,10 +94,10 @@ for (const [id, h] of Object.entries(HEROES)) {
         if (!h.strand(b, p.getMaterial().getName())) continue;
       }
       const tri = (keep) => { const r = []; for (let i = 0; i < ix.length; i += 3) { const t = ix.slice(i, i + 3), m = (a, w, c) => (a[t[0] * w + c] + a[t[1] * w + c] + a[t[2] * w + c]) / 3; if (keep(Math.abs(m(pos, 3, 0)), m(pos, 3, 1), m(uv, 2, 0), m(uv, 2, 1))) r.push(...t); } ix = r; };
-      if (g === 'top') tri((x, y, u, v) => (id === 'bow' ? h.top(u, v) && y > waistY - 0.045 : y > waistY - 0.03 && x < elbowX + (handX - elbowX) * 0.55));
+      if (g === 'top') tri((x, y, u, v) => (h.male ? h.top(u, v) && y > waistY - 0.045 : y > waistY - 0.03 && x < elbowX + (handX - elbowX) * 0.55));
       if (g === 'body') { // ท่อนล่างเป็นกางเกงผ้าขาวเสมอ
         tri((x, y) => !(y < waistY + 0.02 && x < 0.3));
-        const upper = ix; ix = [...p.getIndices().getArray()]; tri((x, y) => y < waistY + 0.02 && x < 0.3); if (id !== 'bow') parts.push(['pants', ix]); ix = upper;
+        const upper = ix; ix = [...p.getIndices().getArray()]; tri((x, y) => y < waistY + 0.02 && x < 0.3); if (!h.male) parts.push(['pants', ix]); ix = upper;
       }
       parts.unshift([g, ix]);
       for (const [g, ix] of parts) { const o = (out[g] ??= { pos: [], nor: [], uv: [], jo: [], we: [], mo: [], idx: [], skin }); const map = new Map(), puff = g === 'pants' ? 0.012 : 0;
@@ -148,7 +151,7 @@ for (const [id, h] of Object.entries(HEROES)) {
   await tex('body', find(D?.mats ?? R.mats, /Body_00_SKIN/), 512);
   await tex('hair', await gray(find(R.mats, /Hair_00_HAIR(_01)?$/), 512, 150, 255), 512);
   await tex('top', await gray(find(D?.mats ?? R.mats, /Tops/), 1024, 130, 255), 1024);
-  if (id === 'bow') await tex('pants', await gray(find(R.mats, /Bottoms/), 512, 130, 255), 512);
+  if (h.male) await tex('pants', await gray(find(R.mats, /Bottoms/), 512, 130, 255), 512);
   await tex('shoes', await gray(find(D?.mats ?? R.mats, /Shoes/), 256, 130, 255), 256);
   for (const m of root.listMaterials()) if (!Object.values(mats).includes(m)) m.dispose();
   for (const n of root.listNodes()) n.setExtras({});

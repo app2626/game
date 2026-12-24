@@ -32,6 +32,7 @@ const V = () => new T.Vector3(), Q = () => new T.Quaternion();
 const v1 = V(), v2 = V(), v3 = V(), v4 = V(), q1 = Q(), q2 = Q(), m1 = new T.Matrix4();
 const X = new T.Vector3(1, 0, 0), UP = new T.Vector3(0, 1, 0);
 
+const BACK = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 1.02, 'ZYX')), FRONT = new T.Quaternion().setFromEuler(new T.Euler(0.12, 0, 0));
 const cr = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 
 /** เส้นผ้าหรือปอยผมเส้นเดียว: เลี้ยวตามสายอนุภาค */
@@ -69,11 +70,11 @@ export class Hero {
   private skirt: Chains; private skirtG: Grid; private coatG: Grid; private strands: { s: Strand; anchor: T.Object3D }[] = []; private chains: { c: Chains; a: T.Object3D; caps: Capsule[] }[] = [];
   private springs: Spring[] = []; private legs: Capsule[]; private torso: Capsule; private headCap: Capsule; private sleeves: { up: T.Object3D; lo: T.Object3D; hand: T.Object3D; g: Grid; tail: T.Vector3; prev: T.Vector3 }[] = [];
   private L1: number; private L2: number; private hipY: number; private ankle: number; private last = V(); private fresh = true; private arm: Record<string, T.Vector3> = {};
-  private wrap: T.Object3D; private welds: T.BufferGeometry[] = []; private bones = new Set<T.Object3D>();
+  /** พิณ: 0 สะพายหลัง 1 ลอยอยู่ตรงหน้า */ private raise = 0; private wrap: T.Object3D; private welds: T.BufferGeometry[] = []; private bones = new Set<T.Object3D>();
 
   constructor(public cls: ClassId, asset: GLTF, detail = 1, /** ชุดและสี ดู shop.ts */ public wear = 0) {
     const look = (this.look = LOOKS[cls][outfitOf(wear, cls)]), color = colorOf(wear); this.glow = color ? tintOf(cls, color)[0] : look.accent; this.p = IDLE[cls].slice() as Pose;
-    const src = cloneRig(asset.scene); this.wrap = src; this.rig.add(src); this.group.add(this.rig);
+    const male = cls === 'bow' || cls === 'qin'; const src = cloneRig(asset.scene); this.wrap = src; this.rig.add(src); this.group.add(this.rig);
     src.traverse((o) => { this.b[o.name] = o; this.bones.add(o); });
     src.updateMatrixWorld(true);
     const at = (n: string) => this.b[n].getWorldPosition(V());
@@ -94,11 +95,13 @@ export class Hero {
       if (ax < .2) { float y = p.y - ${F(waist)}; if (y < .085) c = ${C(look.sash)}; if (y > .072 && y < .085 || y < .012 && y > .0) c = ${C(look.trim)}; if (y > .02 && y < .062 && p.z > 0. && ax < .035) c = ${C(look.trim)}; }
       diffuseColor.rgb = c * l;`;
     const scalp = `if (p.y > ${F(head.y + 0.06)} && p.z < ${F(head.z - 0.01)}) diffuseColor.rgb = ${C(look.hair)} * .9;`;
+    // เสื้อต้นแบบของสายพิณแขนสั้น จึงมีเสื้อซับในแขนยาวถึงข้อมือ
+    const under = cls === 'qin' ? ` if (abs(p.x) > .13 && abs(p.x) < ${F(wrist - 0.015)}) diffuseColor.rgb = abs(p.x) > ${F(wrist - 0.03)} ? ${C(look.trim)} : ${C(look.topLow)};` : '';
     const defs: Record<string, () => T.Material> = {
       hair: () => toon({ color: look.hair, side: T.DoubleSide, rim: look.hairRim, rimGain: 0.55, rimPower: 2.4, name: 'hair' }),
       face: () => toon({ rim: '#ffd9cf', rimGain: 0.18, glow: '#3a2a28', name: 'face', paint: scalp }),
       eyes: () => { const m = new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.03, side: T.DoubleSide, color: '#f4f4f8' }); m.polygonOffset = true; m.polygonOffsetFactor = -1; return m; },
-      body: () => toon({ rim: '#ffd9cf', rimGain: 0.25, glow: '#2a1c1a', name: 'body', paint: scalp }),
+      body: () => toon({ rim: '#ffd9cf', rimGain: 0.25, glow: '#2a1c1a', name: 'body' + (cls === 'qin' ? cls : ''), paint: scalp + under }),
       top: () => toon({ side: T.DoubleSide, rim: look.accent, rimGain: 0.4, paint: topPaint, name: 'top' + cls }),
       pants: () => toon({ color: look.pants, side: T.DoubleSide, name: 'pants' }),
       shoes: () => toon({ color: look.shoes, name: 'shoes' }),
@@ -107,7 +110,7 @@ export class Hero {
     const meshes: T.SkinnedMesh[] = []; src.traverse((o) => { if ((o as T.SkinnedMesh).isSkinnedMesh) meshes.push(o as T.SkinnedMesh); });
     for (const m of meshes) {
       const old = m.material as T.MeshStandardMaterial, name = old.name, mat = defs[name]() as T.MeshToonMaterial;
-      if (name !== 'pants' || cls === 'bow') mat.map = old.map;
+      if (name !== 'pants' || male) mat.map = old.map;
       if (mat.userData.u) mat.userData.u.uRest.value.copy(m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix);
       m.material = mat; m.frustumCulled = false; this.mats.push(mat);
       if (name === 'eyes') m.renderOrder = 2;
@@ -118,11 +121,11 @@ export class Hero {
     this.L1 = this.b.J_Bip_L_LowerLeg.position.length(); this.L2 = this.b.J_Bip_L_Foot.position.length(); this.ankle = at('J_Bip_L_Foot').y; this.hipY = at('J_Bip_L_UpperLeg').y;
     const hips = this.b.J_Bip_C_Hips, headB = this.b.J_Bip_C_Head, hipsW = at('J_Bip_C_Hips');
     // มือกำอาวุธ
-    for (const s of ['L', 'R']) { const sg = s === 'L' ? -1 : 1, grip = (cls === 'bow') === (s === 'L') ? 1.15 : 0.35; for (const f of ['Index', 'Middle', 'Ring', 'Little']) for (const k of [1, 2, 3]) { const o = this.b[`J_Bip_${s}_${f}${k}`]; if (o) o.rotation.z = sg * grip * (k === 1 ? 0.8 : 1); } const th = this.b[`J_Bip_${s}_Thumb2`]; if (th) th.rotation.y = sg * grip * 0.6; }
+    for (const s of ['L', 'R']) { const sg = s === 'L' ? -1 : 1, grip = cls === 'qin' ? 0.3 : (cls === 'bow') === (s === 'L') ? 1.15 : 0.35; for (const f of ['Index', 'Middle', 'Ring', 'Little']) for (const k of [1, 2, 3]) { const o = this.b[`J_Bip_${s}_${f}${k}`]; if (o) o.rotation.z = sg * grip * (k === 1 ? 0.8 : 1); } const th = this.b[`J_Bip_${s}_Thumb2`]; if (th) th.rotation.y = sg * grip * 0.6; }
 
     // ---- กระโปรงยาว ----
-    const N = 14, M = 7, top = waist + 0.035, hem = 0.07, slim = cls === 'bow' ? 0.85 : 1;
-    const rx = cls === 'bow' ? 0.135 : 0.118, rz = cls === 'bow' ? 0.115 : 0.1;
+    const N = 14, M = 7, top = waist + 0.035, hem = 0.07, slim = male ? 0.85 : 1;
+    const rx = male ? 0.135 : 0.118, rz = male ? 0.115 : 0.1;
     this.skirt = new Chains(N, M, (i, j) => {
       const a = (i / N) * Math.PI * 2, t = j / (M - 1), hip = Math.sin(Math.min(1, t * 3.4) * Math.PI * 0.5), y = top + (hem - top) * t;
       const R = (r0: number, h: number) => r0 + h * hip + (look.hem - r0 - h) * Math.pow(t, 1.35);
@@ -134,8 +137,8 @@ export class Hero {
     const cc = detail ? 35 : 23; this.coatG = new Grid(cc, rows, false);
     const ctM = toon({ map: fabric(look.coatA, look.coatB, look.trim, true, look.motif), side: T.DoubleSide, rim: look.accent, rimGain: 0.45, name: 'cloth' });
     for (const [g, m] of [[this.skirtG, skM], [this.coatG, ctM]] as const) { const o = new T.Mesh(g.geo, m); o.frustumCulled = false; this.group.add(o); this.mats.push(m); }
-    this.legs = [0, 1, 2, 3].map((i) => ({ a: V(), b: V(), r: (i < 2 ? 0.088 : 0.062) + (cls === 'bow' ? 0.022 : 0) }));
-    this.torso = { a: V(), b: V(), r: cls === 'bow' ? 0.135 : 0.115 }; this.headCap = { a: V(), b: V(), r: 0.095 };
+    this.legs = [0, 1, 2, 3].map((i) => ({ a: V(), b: V(), r: (i < 2 ? 0.088 : 0.062) + (male ? 0.022 : 0) }));
+    this.torso = { a: V(), b: V(), r: male ? 0.135 : 0.115 }; this.headCap = { a: V(), b: V(), r: 0.095 };
 
     // ---- แขนเสื้อกว้าง ----
     const slM = toon({ map: fabric(look.top, cls === 'fan' ? look.skirtB : look.coatB, look.trim, false, look.motif), side: T.DoubleSide, rim: look.accent, rimGain: 0.4, name: 'cloth' }); this.mats.push(slM);
@@ -150,16 +153,17 @@ export class Hero {
     const rib = new Chains(4, 8, (i, j) => { const t = j / 7, s = i % 2 ? 1 : -1; return i < 2 ? [s * (0.05 + 0.07 * t), waist + 0.04 - hipsW.y - 0.66 * t, -0.15 - (look.hem - 0.04) * Math.pow(t, 0.8)] : [s * (0.035 + 0.02 * t) , waist + 0.03 - hipsW.y - 0.55 * t, 0.115 + 0.12 * t]; }, { pull: (j, i) => (j < 2 ? 0.3 : i < 2 ? 0.075 : 0.02), drag: 5, wind: 14, floor: 0.04 });
     this.chains.push({ c: rib, a: hips, caps: this.legs });
     const sm = silk(look.sash); for (let i = 0; i < 4; i++) this.addStrand(new Strand(rib, i, (t) => (i < 2 ? 0.032 : 0.02) * (0.7 + 0.5 * t), sm, 2, 12), hips);
-    const hr = new Chains(2, 7, (i, j) => { const t = j / 6, s = i ? 1 : -1; return cls === 'bow' ? [s * (0.02 + 0.06 * t), 0.17 - 0.5 * t, -0.13 - 0.06 * t] : [s * (0.085 + 0.05 * t), 0.12 - 0.62 * t, -0.075 - 0.06 * t]; }, { pull: (j) => (j < 2 ? 0.3 : 0.02), drag: 5, wind: 14 });
+    const hr = new Chains(2, 7, (i, j) => { const t = j / 6, s = i ? 1 : -1; return male ? [s * (0.02 + 0.06 * t), 0.17 - 0.5 * t, -0.13 - 0.06 * t] : [s * (0.085 + 0.05 * t), 0.12 - 0.62 * t, -0.075 - 0.06 * t]; }, { pull: (j) => (j < 2 ? 0.3 : 0.02), drag: 5, wind: 14 });
     this.chains.push({ c: hr, a: headB, caps: [this.torso, this.headCap] });
-    const hm = silk(cls === 'bow' ? look.trim : look.accent); for (let i = 0; i < 2; i++) this.addStrand(new Strand(hr, i, (t) => 0.011 + 0.008 * t, hm, 2, 11), headB);
+    const hm = silk(male ? look.trim : look.accent); for (let i = 0; i < 2; i++) this.addStrand(new Strand(hr, i, (t) => 0.011 + 0.008 * t, hm, 2, 11), headB);
 
+    if (cls === 'qin') { const d = new T.Mesh(new T.SphereGeometry(0.036, 12, 9).scale(1, 0.95, 1.05), hairM); d.position.set(0, 0.178, -0.07); headB.add(d); }
     if (cls === 'sword') { const d = new T.Mesh(new T.SphereGeometry(0.104, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), hairM); d.scale.set(0.98, 1.0, 0.98); d.position.set(0, 0.076, -0.018); d.rotation.x = -0.55; headB.add(d); }
     this.ornaments(headB, look);
 
     this.extras(look, at, detail);
-    this.weapon = weapon(cls, this.glow, look.arm); this.b[cls === 'bow' ? 'J_Bip_L_Hand' : 'J_Bip_R_Hand'].add(this.weapon);
-    this.weapon.position.set(cls === 'bow' ? 0.075 : -0.075, -0.025, 0.005);
+    this.weapon = weapon(cls, this.glow, look.arm); this.b[cls === 'qin' ? 'J_Bip_C_UpperChest' : cls === 'bow' ? 'J_Bip_L_Hand' : 'J_Bip_R_Hand'].add(this.weapon);
+    if (cls === 'qin') this.carry(1); else this.weapon.position.set(cls === 'bow' ? 0.075 : -0.075, -0.025, 0.005);
 
     for (const o of [this.weapon, ...this.bones]) this.weld(o);
 
@@ -168,6 +172,11 @@ export class Hero {
       if (!/^J_Sec_.*Hair|^J_Sec_Hair/.test(o.name)) continue; const ch = o.children.find((c) => /Hair/.test(c.name)); if (!ch || ch.position.length() < 1e-3) continue;
       this.springs.push({ b: o, axis: ch.position.clone().normalize(), len: ch.position.length(), tail: ch.getWorldPosition(V()), prev: ch.getWorldPosition(V()) });
     }
+  }
+  /** พิณลอยจากหลังมาตรงหน้าตอนบรรเลง แล้วกลับไปสะพายหลัง */
+  private carry(dt: number) {
+    const on = this.cname.startsWith('qin.') && !!this.clip && !this.down ? 1 : 0; this.raise += (on - this.raise) * (1 - Math.exp(-(on ? 26 : 9) * dt)); const k = this.raise, side = Math.sin(k * Math.PI);
+    this.weapon.position.set(0.02 + side * 0.34, -0.03 - 0.2 * k, -0.2 + 0.56 * k); this.weapon.quaternion.slerpQuaternions(BACK, FRONT, k);
   }
   /** รวมชิ้นนิ่งสีเดียวกันที่ติดจุดเดียวกันเป็นชิ้นเดียว มือถือจะได้วาดน้อยครั้งลง */
   private weld(root: T.Object3D) {
@@ -220,7 +229,10 @@ export class Hero {
     const gold = toon({ color: look.trim, rim: '#fff6d0', rimGain: 0.9, glow: '#3a2808', side: T.DoubleSide }), gem = toon({ color: look.accent, glow: look.accent, rimGain: 1 }); gem.emissiveIntensity = 0.35; this.mats.push(gold);
     const add = (g: T.BufferGeometry, m: T.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); head.add(o); };
     const petal = new T.SphereGeometry(0.016, 6, 5).scale(0.55, 1.35, 0.3).translate(0, 0.017, 0);
-    if (this.cls === 'bow') {
+    if (this.cls === 'qin') { // เกี้ยวครอบมวยผมกับปิ่นยาว
+      add(new T.CylinderGeometry(0.026, 0.034, 0.034, 8, 1, true), gold, 0, 0.196, -0.07); for (const [x, h] of [[0, 0.05], [-0.017, 0.034], [0.017, 0.034]] as const) add(new T.ConeGeometry(0.007, h, 4), gold, x, 0.212 + h * 0.4, -0.046);
+      add(new T.CylinderGeometry(0.0028, 0.0028, 0.19, 5), gold, 0, 0.196, -0.07, 0, 0, Math.PI / 2); add(new T.OctahedronGeometry(0.011), gem, 0.1, 0.196, -0.07); add(new T.OctahedronGeometry(0.009), gem, 0, 0.198, -0.034);
+    } else if (this.cls === 'bow') {
       add(new T.CylinderGeometry(0.03, 0.036, 0.04, 10, 1, true), gold, 0, 0.185, -0.095, -0.7); add(new T.OctahedronGeometry(0.012), gem, 0, 0.21, -0.075);
       add(new T.CylinderGeometry(0.003, 0.003, 0.17, 5), gold, 0, 0.19, -0.095, 0, 0, Math.PI / 2);
     } else {
@@ -239,6 +251,7 @@ export class Hero {
     const c = this.cls; let k = name;
     if (c === 'bow') k = name.startsWith('atk') || name === 's1' ? 'bow.atk' : name === 's2' || name === 's3' ? 'bow.up' : name;
     else if (c === 'fan') k = name.startsWith('atk') ? `fan.atk${+name[3] % 2}` : name === 's1' ? 'fan.atk1' : name === 's2' || name === 's3' ? 'fan.lift' : name;
+    else if (c === 'qin') k = name.startsWith('atk') ? `qin.atk${+name[3] % 2}` : CLIPS[`qin.${name}`] ? `qin.${name}` : name;
     else if (CLIPS[`sword.${name}`]) k = `sword.${name}`;
     const cl = CLIPS[k]; if (!cl || (name === 'hurt' && this.clip)) return;
     this.clip = cl; this.ct = 0; this.cname = k; this.busy = cl[cl.length - 1].t + 0.05;
@@ -272,7 +285,7 @@ export class Hero {
     b.J_Bip_C_Hips.rotation.set(p[S.hip], p[S.hip + 1], p[S.hip + 2]);
     for (const n of ['Spine', 'Chest', 'UpperChest']) b[`J_Bip_C_${n}`].rotation.set(p[S.sp] / 3, p[S.sp + 1] / 3, p[S.sp + 2] / 3);
     for (const n of ['Neck', 'Head']) b[`J_Bip_C_${n}`].rotation.set(p[S.hd] / 2, p[S.hd + 1] / 2, p[S.hd + 2] / 2);
-    const wside = this.cls === 'bow' ? 'L' : 'R';
+    const wside = this.cls === 'qin' ? '' : this.cls === 'bow' ? 'L' : 'R'; if (!wside) this.carry(dt);
     for (const [sd, u, f] of [['L', S.ul, S.fl], ['R', S.ur, S.fr]] as const) {
       const U = b[`J_Bip_${sd}_UpperArm`], Lw = b[`J_Bip_${sd}_LowerArm`], H = b[`J_Bip_${sd}_Hand`];
       this.aim(U, this.arm[sd + 'UpperArm'], u, q1.identity()); this.aim(Lw, this.arm[sd + 'LowerArm'], f, q1.copy(U.quaternion).invert());

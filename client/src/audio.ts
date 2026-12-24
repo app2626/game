@@ -25,7 +25,7 @@ function tune() {
   while (next < now + 0.35) { if (vol.m && !muted) next += band.play(mode, step, next, heat); else next += 0.1; step++; }
 }
 const lastAt: Record<string, number> = {};
-export type Sfx = 'tap' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'howl' | 'ult' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'heart';
+export type Sfx = 'tap' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'howl' | 'ult' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'pluck' | 'chord' | 'harp' | 'still' | 'heart';
 export function sfx(k: Sfx, v = 1) {
   if (!ac || ac.state !== 'running' || muted || !vol.s) return; const t = ac.currentTime; if (t - (lastAt[k] ?? -1) < 0.045) return; lastAt[k] = t; ring(kit, k, t, v);
 }
@@ -54,6 +54,10 @@ export function ring(K: Band, k: Sfx, t: number, v = 1) {
     case 'lotus': run([5, 7, 8, 10, 12, 13, 15], 0.07, 0.11); K.flute(semi(10), t + 0.1, 0.9, 0.06 * v, true); K.flute(semi(12), t + 0.1, 0.9, 0.035 * v); break;
     case 'rain': for (let i = 0; i < 8; i++) K.hiss(t + 0.12 + i * 0.075 + Math.random() * 0.03, 0.34 * v, 0.13, 5600 - i * 260, 1500, 1.5); K.tone(t, 420, 900, 0.22, 0.06 * v, 'triangle'); break;
     case 'whirl': K.hiss(t, 1.1 * v, 0.95, 320, 1500, 3); K.hiss(t + 0.2, 0.7 * v, 0.8, 1500, 420, 3); break;
+    case 'pluck': { const n = [5, 7, 8, 10][Math.floor(Math.random() * 4)]; run([n, n + 5], 0.045, 0.2); K.hiss(t, 0.1 * v, 0.14, 1800, 3200, 2); break; }
+    case 'chord': run([0, 3, 5, 8, 10], 0.022, 0.2, 0, 0.04); K.tone(t + 0.3, 160, 60, 0.35, 0.18 * v); K.hiss(t + 0.05, 0.2 * v, 0.3, 900, 3000, 2); break;
+    case 'harp': run([3, 5, 7, 8, 10, 12], 0.05, 0.13); K.tone(t + 0.1, 660, 990, 0.8, 0.07 * v); break;
+    case 'still': run([12, 10, 8, 7, 5, 3, 0], 0.075, 0.16); K.gong(t + 0.8, 0.12 * v); K.tone(t + 0.8, 120, 40, 0.8, 0.36 * v); run([0, 5, 7, 12], 0.012, 0.18, 0.8, 0.05); break;
     case 'heart': K.drum(t, 52, 0.3 * v); K.drum(t + 0.2, 46, 0.22 * v); break;
     case 'guard': K.tone(t, 660, 990, 0.7, 0.1 * v); K.tone(t, 1320, 1980, 0.6, 0.04 * v); break;
     case 'down': K.tone(t, 330, 110, 0.8, 0.2 * v, 'triangle'); break;

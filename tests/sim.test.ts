@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Sim, inside, type Ev } from '../shared/sim';
-import { ATK_CD, BOSS, CLASSES, FOX, MOBS, SPEED, type ClassId } from '../shared/data';
+import { ATK_CD, BIND, BOSS, CLASSES, SHIELD_TIME, STILL, FOX, MOBS, SPEED, type ClassId } from '../shared/data';
 import { ARENA, WAVES, clampWalk } from '../shared/world';
 
 const make = (cls: ClassId[] = ['sword'], seed = 1) => new Sim({ players: cls.map((c, i) => ({ id: i + 1, cls: c })), tier: 1, seed });
@@ -46,6 +46,29 @@ describe('โจมตี', () => {
     s.act(1, 's1', 0); expect(b.hp).toBe(300 + 240);
     s.act(1, 's3', 0); expect(b.hp).toBe(300 + 240 + 600);
     s.act(2, 's2', 0); s.debug.hurt(b, 100); expect(b.hp).toBe(1140 - 56); // สองคนโดน 80% แล้วม่านลดอีก 30%
+  });
+});
+
+describe('สายพิณ', () => {
+  it('เกราะรับแทนก่อน HP หมดเวลาแล้วหาย และนับเป็นการช่วยทีมของคนสร้าง', () => {
+    const s = lab(['qin', 'sword']), [a, b] = s.debug.ps; s.act(1, 's2', 0); expect([a.shield, b.shield]).toEqual([180, 216]);
+    s.debug.hurt(b, 100); expect(b.hp).toBe(1200); expect(of(s.drain(), 'block')).toMatchObject([{ p: 2, v: 80 }]); // สองคนโดน 80%
+    s.debug.hurt(b, 200); expect(b.hp).toBe(1200 - 24); expect(s.snapshot().ps[1].sh).toBe(0); expect(s.stats()[0].healed).toBe(216);
+    run(s, SHIELD_TIME + 0.2); s.debug.hurt(a, 100); expect(a.hp).toBe(1000 - 80); expect(s.snapshot().ps[0].sh).toBe(0);
+  });
+  it('มัดลูกน้องไม่ให้ออกท่าจนครบเวลา แล้วกลับมาสู้ต่อ', () => {
+    const s = lab(['qin']), p = s.debug.ps[0], e = s.debug.spawn('leaf', 0, 2); e.hp = e.max = 1e6; p.hp = p.max = 1e6; e.busyUntil = s.t + 0.5;
+    s.act(1, 's1', 0); const ev = run(s, 0.2 + BIND); expect(of(ev, 'bind')).toHaveLength(1); expect(of(ev, 'warn')).toHaveLength(0);
+    expect(of(run(s, 2), 'warn').length).toBeGreaterThan(0);
+  });
+  it('ไม้ตายทำให้บอสไม่เริ่มท่าใหม่ 3 วิ ส่วนสกิล 1 แค่ทำให้เดินช้า', () => {
+    const go = (k: 's1' | 's3') => { const s = lab(['qin']), p = s.debug.ps[0]; p.x = ARENA.x; p.z = ARENA.z + 4; p.hp = p.max = 1e7; const b = s.debug.spawn('boss', ARENA.x, ARENA.z); b.hp = b.max = 1e7; b.busyUntil = s.t + 1; s.act(1, k, Math.PI); return of(run(s, 0.8 + STILL), 'warn').length; };
+    expect(go('s3')).toBe(0); expect(go('s1')).toBeGreaterThan(0);
+  });
+  it('คลื่นเสียงโดนเป้าหมายเต็ม ตัวข้างๆ โดนน้อยกว่า และไม้ตายแรงตามแบบ', () => {
+    const s = lab(['qin']), a = dummy(s, 0, 5), b = dummy(s, 2, 6); s.act(1, 'atk', 0); const h = of(run(s, 1), 'hit'), v = (id: number) => { const x = h.find((q) => q.id === id)!; return x.v / (x.crit ? 1.5 : 1) / CLASSES.qin.atk; };
+    expect(v(a.id)).toBeCloseTo(1, 0); expect(v(b.id)).toBeGreaterThan(0.37); expect(v(b.id)).toBeLessThan(0.43);
+    b.hp = 0; s.debug.es.splice(s.debug.es.indexOf(b), 1); s.act(1, 's3', 0); const u = of(run(s, 2), 'hit'); expect(u).toHaveLength(1); expect(u[0].v / (u[0].crit ? 1.5 : 1) / CLASSES.qin.atk).toBeCloseTo(5, 0);
   });
 });
 
@@ -179,7 +202,7 @@ describe('ล้มและชุบ', () => {
 });
 
 describe('ทั้งด่าน', () => {
-  it.each([[['sword']], [['bow']], [['sword', 'bow', 'fan', 'bow']], [['sword', 'bow', 'fan']]] as ClassId[][][])('Auto %j ผ่านครบ 3 ระลอกและเจอบอส', (cls) => {
+  it.each([[['sword']], [['bow']], [['qin']], [['sword', 'bow', 'fan', 'qin']], [['sword', 'bow', 'fan']]] as ClassId[][][])('Auto %j ผ่านครบ 3 ระลอกและเจอบอส', (cls) => {
     const s = make(cls); s.debug.ps.forEach((p) => { s.setAuto(p.id, true); p.max = p.hp = 1e7; });
     const ev = run(s, 900);
     expect(of(ev, 'wave').map((e) => e.n)).toEqual([1, 2, 3]);

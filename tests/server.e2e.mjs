@@ -7,7 +7,7 @@ const key = (n) => String(n).repeat(32);
 function open(code, n, headers) {
   const s = new WebSocket(`${ws}/api/rooms/${code}/ws`, { headers }), box = [];
   s.on('message', (d) => box.push(JSON.parse(d))); s.on('error', () => box.push({ t: 'neterr' }));
-  s.on('open', () => s.send(JSON.stringify({ t: 'hi', v: 6, key: key(n), name: `เพื่อน${n}`, cls: ['sword', 'bow', 'fan'][n % 3] })));
+  s.on('open', () => s.send(JSON.stringify({ t: 'hi', v: 7, key: key(n), name: `เพื่อน${n}`, cls: ['sword', 'bow', 'fan', 'qin'][n % 4] })));
   return { s, box, say: (m) => s.send(JSON.stringify(m)), last: (t) => box.filter((m) => m.t === t).at(-1) };
 }
 const { code } = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json();

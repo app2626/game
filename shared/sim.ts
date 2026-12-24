@@ -1,6 +1,6 @@
 import {
-  ATK_CD, BOSS, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, FOX, GRACE, MOBS, REGEN, REGEN_WAIT, REVIVE_HP,
-  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SPEED, STAGES, TIERS, hurtScale, partyScale, waveSize,
+  ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, FOX, GRACE, MOBS, REGEN, REGEN_WAIT, REVIVE_HP,
+  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, TIERS, hurtScale, partyScale, waveSize,
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
 import { NEW_SAVE, statsOf, type Grow } from './progress';
@@ -21,6 +21,10 @@ export type Ev =
   | { e: 'hit'; id: number; v: number; crit: boolean; p: number }
   | { e: 'hurt'; p: number; v: number }
   | { e: 'heal'; p: number; v: number }
+  /** เกราะรับแทนไปเท่าไร */
+  | { e: 'block'; p: number; v: number }
+  /** ศัตรูถูกมัดหรือถูกหยุดนานกี่วินาที */
+  | { e: 'bind'; id: number; dur: number }
   | { e: 'dodge'; p: number }
   | { e: 'kill'; id: number; k: EnemyKind }
   | { e: 'down' | 'up' | 'gone' | 'back'; p: number }
@@ -35,7 +39,7 @@ export type Ev =
 export interface SnapPlayer {
   id: number; cls: ClassId; x: number; z: number; r: number; hp: number; max: number;
   st: 'ok' | 'down' | 'gone'; mv: 0 | 1; fix: number; rev: number; helping: 0 | 1; auto: 0 | 1;
-  guard: 0 | 1; pow: 0 | 1; cd: Record<Exclude<ActKey, 'atk'>, number>;
+  guard: 0 | 1; pow: 0 | 1; /** เกราะที่เหลือ */ sh: number; cd: Record<Exclude<ActKey, 'atk'>, number>;
 }
 export interface SnapEnemy { id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; mv: 0 | 1 }
 export interface Snap { t: number; left: number; wave: number; gate: number; phase: number; /** บอสตัวที่กำลังสู้หรือกำลังจะเจอ */ foe: Foe; ps: SnapPlayer[]; es: SnapEnemy[] }
@@ -43,12 +47,13 @@ export interface Snap { t: number; left: number; wave: number; gate: number; pha
 interface Player {
   id: number; cls: ClassId; x: number; z: number; r: number; hp: number; max: number; atk: number;
   st: 'ok' | 'down' | 'gone'; ready: Record<ActKey, number>; safeUntil: number; guardUntil: number; powUntil: number;
+  shield: number; shieldUntil: number; shieldBy: Player | null;
   auto: boolean; lastMove: number; moving: number; budget: number; fix: number; helping: boolean; rev: number;
   selfUsed: boolean; downAt: number; combo: number; hurtAt: number; dealt: number; healed: number;
 }
 interface Enemy {
   id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; dmg: number;
-  busyUntil: number; target: number; retarget: number; mv: boolean; lastMove: string;
+  busyUntil: number; target: number; retarget: number; mv: boolean; lastMove: string; slowUntil: number;
 }
 interface Pending { at: number; run: () => void; owner?: number }
 
@@ -100,7 +105,7 @@ export class Sim {
       const c = statsOf(p.cls, p.grow ?? NEW_SAVE), [x, z] = direct ? bossDoor(i) : spawnPoint(i);
       return {
         id: p.id, cls: p.cls, x, z, r: Math.PI, hp: c.hp, max: c.hp, atk: c.atk, st: 'ok',
-        ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0,
+        ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0, shield: 0, shieldUntil: 0, shieldBy: null,
         auto: false, lastMove: -9, moving: -9, budget: SPEED, fix: 0, helping: false, rev: 0, selfUsed: false, downAt: 0,
         combo: 0, hurtAt: -9, dealt: 0, healed: 0,
       };
@@ -236,7 +241,9 @@ export class Sim {
       const { x, z, r } = p;
       if (p.cls === 'sword') this.later(0.15, () => this.strike(p, 1, (o) => inside({ s: 'fan', x: p.x, z: p.z, r: 3.6, rot: r, half: 1.2 }, o.x, o.z, this.rad(o))));
       else if (p.cls === 'bow') { if (e) this.later(0.12 + Math.hypot(e.x - x, e.z - z) / 40, () => this.damage(p, e, 1)); }
-      else this.later(0.2, () => this.strike(p, 1, (o) => inside({ s: 'line', x, z, rot: r, len: 9, w: 2 }, o.x, o.z, this.rad(o))));
+      else if (p.cls === 'qin') { // คลื่นเสียง: เป้าหมายโดนเต็ม ตัวข้างๆ โดนบางส่วน
+        if (e) this.later(0.16 + Math.hypot(e.x - x, e.z - z) / 34, () => { this.damage(p, e, 1); this.strike(p, 0.4, (o) => o !== e && inside({ s: 'circle', x: e.x, z: e.z, r: 2.6 }, o.x, o.z, this.rad(o))); });
+      } else this.later(0.2, () => this.strike(p, 1, (o) => inside({ s: 'line', x, z, rot: r, len: 9, w: 2 }, o.x, o.z, this.rad(o))));
       return;
     }
     this.skill(p, `${p.cls}.${k}` as `${ClassId}.${SkillKey}`, e, tx, tz);
@@ -264,7 +271,16 @@ export class Sim {
         this.later(0.6, () => this.strike(p, 2, area(5)));
         break;
       case 'fan.s3': for (const a of this.alive()) { this.heal(a, p, 0.5); a.powUntil = this.t + 8; } break;
+      case 'qin.s1': this.later(0.35, () => { this.strike(p, 1.8, area(4.2)); for (const o of this.es.filter(area(4.2))) this.bind(o, BIND, false); }); break;
+      case 'qin.s2': for (const a of this.alive()) { a.shield = Math.round(a.max * SHIELD); a.shieldUntil = this.t + SHIELD_TIME; a.shieldBy = p; } break;
+      case 'qin.s3': this.later(0.8, () => { this.strike(p, 5, area(8)); for (const o of this.es.filter(area(8))) this.bind(o, STILL, true); }); break;
     }
+  }
+
+  /** มัดศัตรู: ท่าที่เตือนไปแล้วยังออกตามเดิม แต่ไม่เริ่มท่าใหม่จนกว่าจะหลุด บอสโดนแค่เดินช้า เว้นแต่เป็นไม้ตาย */
+  private bind(e: Enemy, dur: number, full: boolean) {
+    if (e.k === 'boss' && !full) e.slowUntil = this.t + dur; else e.busyUntil = Math.max(e.busyUntil, this.t + dur);
+    this.evs.push({ e: 'bind', id: e.id, dur });
   }
 
   // ---------- การเคลื่อนที่ ----------
@@ -311,8 +327,11 @@ export class Sim {
     if (p.st !== 'ok') return;
     if (this.t < p.safeUntil) { this.evs.push({ e: 'dodge', p: p.id }); return; }
     const v = Math.round(dmg * hurtScale(this.size) * (this.t < p.guardUntil ? 0.7 : 1));
-    p.hp = Math.max(0, p.hp - v); p.hurtAt = this.t;
-    this.evs.push({ e: 'hurt', p: p.id, v });
+    const soak = this.t < p.shieldUntil ? Math.min(p.shield, v) : 0, left = v - soak;
+    if (soak) { p.shield -= soak; if (p.shieldBy) p.shieldBy.healed += soak; this.evs.push({ e: 'block', p: p.id, v: soak }); }
+    p.hurtAt = this.t; if (!left) return;
+    p.hp = Math.max(0, p.hp - left);
+    this.evs.push({ e: 'hurt', p: p.id, v: left });
     if (p.hp === 0) { p.st = 'down'; p.rev = 0; p.helping = false; p.downAt = this.t; this.evs.push({ e: 'down', p: p.id }); }
   }
   /** ส่งหลายพื้นที่ได้ในท่าเดียว คนที่ยืนซ้อนหลายพื้นที่โดนครั้งเดียว */
@@ -331,7 +350,7 @@ export class Sim {
     const hp = Math.round(k === 'boss' ? (this.foe === 2 ? FOX : BOSS).hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale);
     const e: Enemy = {
       id: this.nextId++, k, x, z, r: 0, hp, max: hp, dmg: this.tier.mob, busyUntil: this.t + (k === 'boss' ? 2.6 : 0.8 + this.rnd()),
-      target: -1, retarget: 0, mv: false, lastMove: '',
+      target: -1, retarget: 0, mv: false, lastMove: '', slowUntil: 0,
     };
     this.es.push(e);
     return e;
@@ -356,7 +375,7 @@ export class Sim {
     e.r = rot;
     const walk = (v: number, stop: number) => {
       if (d <= stop) return;
-      const s = Math.min(v * dt, d - stop);
+      const s = Math.min(v * (this.t < e.slowUntil ? BOSS_SLOW : 1) * dt, d - stop);
       e.x += Math.sin(rot) * s; e.z += Math.cos(rot) * s; e.mv = true;
     };
     if (e.k === 'boss') return this.foe === 2 ? this.foxThink(e, d, rot, walk) : this.bossThink(e, d, rot, walk);
@@ -534,7 +553,7 @@ export class Sim {
     if (!this.ps.some((p) => p.st === 'down')) for (const h of this.ps) h.helping = false;
   }
   private standUp(p: Player) {
-    p.st = 'ok'; p.hp = Math.round(p.max * REVIVE_HP); p.rev = 0; p.safeUntil = this.t + 1.5; p.fix++;
+    p.shield = 0; p.st = 'ok'; p.hp = Math.round(p.max * REVIVE_HP); p.rev = 0; p.safeUntil = this.t + 1.5; p.fix++;
     this.evs.push({ e: 'up', p: p.id });
   }
   private finish(win: boolean) {
@@ -551,7 +570,7 @@ export class Sim {
       t: r2(this.t), left: Math.max(0, Math.round(RUN_LIMIT - this.t)), wave: this.wave, gate: this.gate === -Infinity ? -999 : this.gate, phase: this.phase, foe: this.foe,
       ps: this.ps.map((p) => ({
         id: p.id, cls: p.cls, x: r2(p.x), z: r2(p.z), r: r2(p.r), hp: Math.ceil(p.hp), max: p.max, st: p.st, mv: this.t - p.moving < 0.18 ? 1 : 0, fix: p.fix,
-        rev: r2(p.rev / REVIVE_TIME), helping: p.helping ? 1 : 0, auto: p.auto ? 1 : 0, guard: this.t < p.guardUntil ? 1 : 0, pow: this.t < p.powUntil ? 1 : 0,
+        rev: r2(p.rev / REVIVE_TIME), helping: p.helping ? 1 : 0, auto: p.auto ? 1 : 0, guard: this.t < p.guardUntil ? 1 : 0, pow: this.t < p.powUntil ? 1 : 0, sh: this.t < p.shieldUntil ? p.shield : 0,
         cd: { s1: cd(p, 's1'), s2: cd(p, 's2'), s3: cd(p, 's3'), dodge: cd(p, 'dodge') },
       })),
       es: this.es.map((e) => ({ id: e.id, k: e.k, x: r2(e.x), z: r2(e.z), r: r2(e.r), hp: e.hp, max: e.max, mv: e.mv ? 1 : 0 })),

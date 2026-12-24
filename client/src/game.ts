@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { ATK_CD, BOSS, CLASSES, FOES, FOX, STAGES, DASH_DIST, DODGE_CD, DODGE_DIST, EMOTES, MOBS, REVIVE_RANGE, SAYS, SPEED, type ActKey, type ClassId, type EnemyKind } from '../../shared/data';
+import { ATK_CD, BOSS, CLASSES, CLASS_IDS, FOES, FOX, STAGES, DASH_DIST, DODGE_CD, DODGE_DIST, EMOTES, MOBS, REVIVE_RANGE, SAYS, SPEED, type ActKey, type ClassId, type EnemyKind } from '../../shared/data';
 import type { Member, ServerMsg } from '../../shared/protocol';
 import { inside, type Ev, type Snap, type SnapEnemy } from '../../shared/sim';
 import { ARENA, WAVES, clampWalk, pathX } from '../../shared/world';
@@ -77,6 +77,8 @@ export class Run {
       case 'hit': { const q = this.es.get(e.id); if (!q) break; const mine = e.p === this.you, y = q.a.height * (q.k === 'boss' ? 0.75 : 0.9); q.a.hit(); fx.nums.show(q.a.pos.x, y, q.a.pos.z, String(e.v) + (e.crit ? '!' : ''), mine ? (e.crit ? '#ffc93a' : '#ffffff') : '#a9c6e8', mine ? (e.crit ? 0.58 : 0.42) : 0.22); S.burst(q.a.pos.x + (Math.random() - 0.5) * q.a.radius, y * 0.7, q.a.pos.z + (Math.random() - 0.5) * q.a.radius, mine ? 6 : 3, 5, e.crit ? '#ffd66b' : '#fff2d8', 0.35, 0.3); this.near(q.x, q.z, e.crit ? 'crit' : 'hit', mine ? 1 : 0.35); break; }
       case 'hurt': { const q = this.ps.get(e.p); if (!q) break; q.h.flash(0.7, '#ff5a4a'); q.h.play('hurt'); fx.nums.show(q.h.pos.x, 2, q.h.pos.z, String(e.v), '#ff5b4f', e.p === this.you ? 0.55 : 0.32); if (e.p === this.you) { this.hud.hurt(); fx.shake = Math.max(fx.shake, 0.4); sfx('hurt'); navigator.vibrate?.(40); } break; }
       case 'heal': { const q = this.ps.get(e.p); if (!q || e.v < 12) break; fx.nums.show(q.h.pos.x, 2.1, q.h.pos.z, `+${e.v}`, '#7dffae', e.p === this.you ? 0.5 : 0.32); S.burst(q.h.pos.x, 0.8, q.h.pos.z, 10, 2.4, '#7df0b8', 0.35, 0.8, 1, 0); if (e.p === this.you) sfx('heal'); break; }
+      case 'block': { const q = this.ps.get(e.p); if (!q) break; fx.nums.show(q.h.pos.x, 2.1, q.h.pos.z, `กัน ${e.v}`, '#dff08a', e.p === this.you ? 0.46 : 0.28); S.burst(q.h.pos.x, 1.1, q.h.pos.z, 12, 5, '#eaff9a', 0.35, 0.4); if (e.p === this.you) sfx('guard', 0.6); break; }
+      case 'bind': { const q = this.es.get(e.id); if (q) fx.bind(() => ({ x: q.a.pos.x, z: q.a.pos.z, on: this.es.get(e.id) === q }), q.a.radius, q.a.height, e.dur, '#dcf07a'); break; }
       case 'dodge': { const q = this.ps.get(e.p); if (q) { q.bub.textContent = 'หลบพ้น!'; q.bub.hidden = false; q.bubT = 0.9; S.burst(q.h.pos.x, 1, q.h.pos.z, 10, 5, '#d8f6ff', 0.4, 0.4); } break; }
       case 'kill': { const q = this.es.get(e.id); if (q) { S.burst(q.a.pos.x, 1.1, q.a.pos.z, e.k === 'boss' ? 90 : 26, e.k === 'boss' ? 13 : 7, this.ice || e.k === 'wolf' ? '#8fdcff' : '#ffae4a', e.k === 'boss' ? 1.1 : 0.55, 0.9); this.near(q.x, q.z, e.k === 'boss' ? this.cry() : 'kill'); if (e.k === 'boss') { fx.clearWarns(); fx.shake = 1; this.slow = 0.3; } } break; }
       case 'down': this.near(this.x, this.z, 'down'); if (e.p !== this.you) this.hud.toast(`${this.names.get(e.p) ?? 'เพื่อน'} ล้มแล้ว รีบไปชุบ!`); break;
@@ -100,7 +102,7 @@ export class Run {
   }
   private show(q: P, k: ActKey, r: number, tx: number, tz: number, n: number) {
     q.act = this.t; q.h.yaw = r; q.h.play(k === 'atk' ? `atk${n}` : k); q.h.hand(v); this.fx.gain = q.id === this.you ? 1 : 0.4; this.fx.skill(q.h.cls, k, n, q.h.pos.x, q.h.pos.z, r, tx, tz, v, colorOf(q.h.wear)); this.fx.gain = 1; const c = q.h.cls, mine = q.id === this.you ? 1 : 0.4;
-    this.near(q.x, q.z, k === 'dodge' ? 'dodge' : k === 's3' ? ({ sword: 'swords', bow: 'star', fan: 'lotus' } as const)[c] : k === 's2' ? ({ sword: 'guard', bow: 'rain', fan: 'whirl' } as const)[c] : c === 'sword' ? 'slash' : c === 'bow' ? 'arrow' : 'gust', mine);
+    this.near(q.x, q.z, k === 'dodge' ? 'dodge' : k === 's3' ? ({ sword: 'swords', bow: 'star', fan: 'lotus', qin: 'still' } as const)[c] : k === 's2' ? ({ sword: 'guard', bow: 'rain', fan: 'whirl', qin: 'harp' } as const)[c] : c === 'qin' ? (k === 's1' ? 'chord' : 'pluck') : c === 'sword' ? 'slash' : c === 'bow' ? 'arrow' : 'gust', mine);
   }
   private aim(range: number) { let b: E | undefined, bs = 1e9; for (const e of this.es.values()) { const d = Math.hypot(e.x - this.x, e.z - this.z) - e.a.radius; if (d > range) continue; const s = d + Math.abs(wrap(Math.atan2(e.x - this.x, e.z - this.z) - this.r)) * 2; if (s < bs) { bs = s; b = e; } } return b; }
   press(k: string, down: boolean) {
@@ -135,7 +137,7 @@ export class Run {
     } else if (me) { me.h.speed = 0; this.x = me.x; this.z = me.z; const k = damp(8, dt); me.h.pos.x += (me.x - me.h.pos.x) * k; me.h.pos.z += (me.z - me.h.pos.z) * k; }
     for (const p of this.ps.values()) {
       if (p !== me) { const d = Math.hypot(p.x - p.h.pos.x, p.z - p.h.pos.z), k = d > 7 ? 1 : damp(p.mv ? 9 : 12, dt); p.h.pos.x += (p.x - p.h.pos.x) * k; p.h.pos.z += (p.z - p.h.pos.z) * k; p.h.speed = p.mv && d > 0.04 ? SPEED : 0; p.h.yaw += wrap(p.r - p.h.yaw) * damp(12, dt); }
-      if (p.h.group.visible) p.h.update(dt); const q = s?.ps.find((x) => x.id === p.id); p.au.group.position.copy(p.h.pos); p.au.set(!!q?.guard, !!q?.pow, q?.st === 'down' ? Math.max(0.001, q.rev) : 0, dt); if (q?.pow && Math.random() < dt * 14) this.fx.sparks.add(p.h.pos.x + (Math.random() - 0.5), 0.1, p.h.pos.z + (Math.random() - 0.5), 0, 2.2, 0, '#ffb0d0', 0.28, 0.8);
+      if (p.h.group.visible) p.h.update(dt); const q = s?.ps.find((x) => x.id === p.id); p.au.group.position.copy(p.h.pos); p.au.set(!!q?.guard, !!q?.pow, q?.st === 'down' ? Math.max(0.001, q.rev) : 0, dt, !!q?.sh); if (q?.pow && Math.random() < dt * 14) this.fx.sparks.add(p.h.pos.x + (Math.random() - 0.5), 0.1, p.h.pos.z + (Math.random() - 0.5), 0, 2.2, 0, '#ffb0d0', 0.28, 0.8);
       if (p.bubT > 0 && (p.bubT -= dt) <= 0) p.bub.hidden = true;
     }
     for (const e of this.es.values()) {
@@ -164,7 +166,7 @@ export class Run {
   dispose() { this.dead = true; void this.wake?.release().catch(() => {}); this.park.forEach((a) => a.dispose()); this.input.dispose(); this.hud.root.remove(); this.stage.setGate(NaN); this.scene.remove(this.stage.group); this.ps.forEach((p) => p.h.dispose()); this.es.forEach((e) => e.a.dispose()); this.dying.forEach((a) => a.dispose()); this.spare.forEach((a) => a.dispose()); this.fx.dispose(); }
 }
 const ready = new Map<ClassId, Awaited<ReturnType<typeof loadHero>>>();
-export async function loadAll(step: () => void) { await Promise.all((['sword', 'bow', 'fan'] as ClassId[]).map(async (c) => { ready.set(c, await loadHero(c)); step(); })); }
+export async function loadAll(step: () => void) { await Promise.all(CLASS_IDS.map(async (c) => { ready.set(c, await loadHero(c)); step(); })); }
 export const asset = (c: ClassId) => ready.get(c)!;
 /** ปั้นอสูรไว้ล่วงหน้าในห้องรอ */
 export function warmBeasts(q: Quality, no: number) { for (const [k, c] of [...helpers(no), ...STAGES[no - 1].foes.map((f) => ['boss', f === 2] as const)]) beast(k, q ? 1 : 0, c).dispose(); }
