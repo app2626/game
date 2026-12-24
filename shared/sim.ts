@@ -1,0 +1,499 @@
+import {
+  ATK_CD, BOSS, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, GRACE, MOBS, REGEN, REGEN_WAIT, REVIVE_HP,
+  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SPEED, TIERS, partyScale, waveSize,
+  type ActKey, type ClassId, type EnemyKind, type MobKind, type SkillKey,
+} from './data';
+import { ARENA, WAVES, clampWalk, pathX, spawnPoint } from './world';
+
+/** รูปทรงพื้นที่เตือน/พื้นที่โดน */
+export type Shape =
+  | { s: 'circle'; x: number; z: number; r: number }
+  | { s: 'ring'; x: number; z: number; r0: number; r: number }
+  | { s: 'fan'; x: number; z: number; r: number; rot: number; half: number }
+  | { s: 'line'; x: number; z: number; rot: number; len: number; w: number };
+
+/** เหตุการณ์ที่ส่งไปแสดงผล */
+export type Ev =
+  | { e: 'warn'; id: number; shape: Shape; dur: number; move: string }
+  | { e: 'boom'; shape: Shape; move: string }
+  | { e: 'cast'; p: number; k: ActKey; r: number; x: number; z: number; n: number }
+  | { e: 'hit'; id: number; v: number; crit: boolean; p: number }
+  | { e: 'hurt'; p: number; v: number }
+  | { e: 'heal'; p: number; v: number }
+  | { e: 'dodge'; p: number }
+  | { e: 'kill'; id: number; k: EnemyKind }
+  | { e: 'down' | 'up' | 'gone' | 'back'; p: number }
+  | { e: 'wave'; n: number }
+  | { e: 'clear'; n: number }
+  | { e: 'boss' }
+  | { e: 'phase'; n: number }
+  | { e: 'end'; win: boolean };
+
+export interface SnapPlayer {
+  id: number; cls: ClassId; x: number; z: number; r: number; hp: number; max: number;
+  st: 'ok' | 'down' | 'gone'; mv: 0 | 1; fix: number; rev: number; helping: 0 | 1; auto: 0 | 1;
+  guard: 0 | 1; pow: 0 | 1; cd: Record<Exclude<ActKey, 'atk'>, number>;
+}
+export interface SnapEnemy { id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; mv: 0 | 1 }
+export interface Snap { t: number; left: number; wave: number; gate: number; phase: number; ps: SnapPlayer[]; es: SnapEnemy[] }
+
+interface Player {
+  id: number; cls: ClassId; x: number; z: number; r: number; hp: number; max: number; atk: number;
+  st: 'ok' | 'down' | 'gone'; ready: Record<ActKey, number>; safeUntil: number; guardUntil: number; powUntil: number;
+  auto: boolean; lastMove: number; moving: number; budget: number; fix: number; helping: boolean; rev: number;
+  selfUsed: boolean; downAt: number; combo: number; hurtAt: number; dealt: number; healed: number;
+}
+interface Enemy {
+  id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; dmg: number;
+  busyUntil: number; target: number; retarget: number; mv: boolean; lastMove: string;
+}
+interface Pending { at: number; run: () => void; owner?: number }
+
+const TAU = Math.PI * 2;
+const wrap = (a: number) => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+export function inside(s: Shape, x: number, z: number, pad = 0): boolean {
+  const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz);
+  switch (s.s) {
+    case 'circle': return d <= s.r + pad;
+    case 'ring': return d >= s.r0 - pad && d <= s.r + pad;
+    case 'fan': return d <= s.r + pad && (d < pad + 0.5 || Math.abs(wrap(Math.atan2(dx, dz) - s.rot)) <= s.half + Math.asin(Math.min(1, pad / Math.max(d, 0.01))));
+    case 'line': {
+      const fx = Math.sin(s.rot), fz = Math.cos(s.rot), a = dx * fx + dz * fz, b = Math.abs(dx * fz - dz * fx);
+      return a >= -pad && a <= s.len + pad && b <= s.w / 2 + pad;
+    }
+  }
+}
+
+/** การต่อสู้หนึ่งรอบ ไม่รู้จักเครือข่ายหรือภาพ มุม r = 0 คือหันไปทาง +z */
+export class Sim {
+  t = 0;
+  result: null | 'win' | 'lose' = null;
+  private ps: Player[];
+  private es: Enemy[] = [];
+  private evs: Ev[] = [];
+  private queue: Pending[] = [];
+  private wave = 0; // จำนวนระลอกที่เริ่มแล้ว
+  private cleared = 0;
+  private bossOn = false;
+  private phase = 1;
+  private nextSummon = Infinity;
+  private nextId = 100;
+  private seed: number;
+  readonly size: number;
+  private tier: { boss: number; mob: number };
+
+  constructor(o: { players: { id: number; cls: ClassId }[]; tier: number; seed: number }) {
+    this.seed = o.seed >>> 0;
+    this.size = o.players.length;
+    this.tier = TIERS[o.tier - 1] ?? TIERS[0];
+    this.ps = o.players.map((p, i) => {
+      const c = CLASSES[p.cls], [x, z] = spawnPoint(i);
+      return {
+        id: p.id, cls: p.cls, x, z, r: Math.PI, hp: c.hp, max: c.hp, atk: c.atk, st: 'ok',
+        ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0,
+        auto: false, lastMove: -9, moving: -9, budget: SPEED, fix: 0, helping: false, rev: 0, selfUsed: false, downAt: 0,
+        combo: 0, hurtAt: -9, dealt: 0, healed: 0,
+      };
+    });
+  }
+
+  private rnd() { // mulberry32
+    let a = (this.seed = (this.seed + 0x6d2b79f5) | 0);
+    a = Math.imul(a ^ (a >>> 15), a | 1); a ^= a + Math.imul(a ^ (a >>> 7), a | 61);
+    return ((a ^ (a >>> 14)) >>> 0) / 4294967296;
+  }
+  private get = (id: number) => this.ps.find((p) => p.id === id);
+  private alive = () => this.ps.filter((p) => p.st === 'ok');
+  private later(dt: number, run: () => void, owner?: number) { this.queue.push({ at: this.t + dt, run, owner }); }
+
+  // ---------- คำสั่งจากผู้เล่น ----------
+  move(id: number, x: number, z: number, r: number) {
+    const p = this.get(id);
+    if (!p || p.st !== 'ok' || this.result) return;
+    if (Number.isFinite(r)) p.r = wrap(r);
+    let [tx, tz] = this.bound(...clampWalk(x, z), p);
+    let bad = Math.hypot(tx - x, tz - z) > 0.05 || !Number.isFinite(x + z);
+    const d = Math.hypot(tx - p.x, tz - p.z);
+    if (d > p.budget + 0.01) {
+      const k = p.budget / d;
+      tx = p.x + (tx - p.x) * k; tz = p.z + (tz - p.z) * k; bad = true;
+    }
+    if (d > 0.01) { p.moving = this.t; p.lastMove = this.t; }
+    p.budget = Math.max(0, p.budget - d);
+    p.x = tx; p.z = tz;
+    if (bad) p.fix++;
+  }
+
+  act(id: number, k: ActKey, r: number) {
+    const p = this.get(id);
+    if (!p || p.st !== 'ok' || this.result) return;
+    if (this.t < p.ready[k] - 0.1) return;
+    if (Number.isFinite(r)) p.r = wrap(r);
+    p.helping = false;
+    this.perform(p, k);
+  }
+
+  revive(id: number, on: boolean) { const p = this.get(id); if (p && p.st === 'ok') p.helping = on; }
+  setAuto(id: number, on: boolean) { const p = this.get(id); if (p) p.auto = on; }
+  /** ผู้เล่นหายไปเกินเวลา */
+  leave(id: number) {
+    const p = this.get(id);
+    if (!p || p.st === 'gone') return;
+    p.st = 'gone'; p.helping = false; this.evs.push({ e: 'gone', p: id });
+  }
+  /** กลับเข้ามาหลังตัวละครหายไปแล้ว เกิดข้างเพื่อนที่ยังยืนอยู่ */
+  back(id: number) {
+    const p = this.get(id);
+    if (!p || p.st !== 'gone' || this.result) return;
+    const f = this.alive()[0];
+    if (f) { p.x = f.x; p.z = f.z; }
+    p.st = p.hp > 0 ? 'ok' : 'down'; p.fix++; p.budget = SPEED;
+    this.evs.push({ e: 'back', p: id });
+  }
+  stats() { return this.ps.map((p) => ({ id: p.id, dealt: Math.round(p.dealt), healed: Math.round(p.healed) })); }
+
+  // ---------- ท่าของผู้เล่น ----------
+  private aim(p: Player, range: number): Enemy | undefined {
+    let best: Enemy | undefined, bs = Infinity;
+    for (const e of this.es) {
+      const d = Math.hypot(e.x - p.x, e.z - p.z) - this.rad(e);
+      if (d > range) continue;
+      const s = d + Math.abs(wrap(Math.atan2(e.x - p.x, e.z - p.z) - p.r)) * 2;
+      if (s < bs) { bs = s; best = e; }
+    }
+    return best;
+  }
+  private rad = (e: Enemy) => (e.k === 'boss' ? BOSS.radius : MOBS[e.k].radius);
+
+  private strike(p: Player, mul: number, hit: (e: Enemy) => boolean) {
+    for (const e of [...this.es]) if (hit(e)) this.damage(p, e, mul);
+  }
+  private damage(p: Player, e: Enemy, mul: number) {
+    if (e.hp <= 0) return;
+    const crit = this.rnd() < CRIT;
+    const v = Math.round(p.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL : 1));
+    e.hp -= v; p.dealt += v;
+    this.evs.push({ e: 'hit', id: e.id, v, crit, p: p.id });
+    if (e.hp <= 0) {
+      this.evs.push({ e: 'kill', id: e.id, k: e.k });
+      this.es = this.es.filter((o) => o !== e);
+      this.queue = this.queue.filter((q) => q.owner !== e.id);
+      if (e.k === 'boss') this.finish(true);
+    }
+  }
+  private heal(p: Player, by: Player, frac: number) {
+    if (p.st !== 'ok') return;
+    const v = Math.round(Math.min(p.max - p.hp, p.max * frac));
+    p.hp = Math.min(p.max, p.hp + v); if (p !== by || frac < 1) by.healed += v;
+    if (v < 1) return;
+    this.evs.push({ e: 'heal', p: p.id, v });
+  }
+
+  private perform(p: Player, k: ActKey) {
+    const c = CLASSES[p.cls];
+    p.ready[k] = Math.max(this.t, p.ready[k]) + (k === 'atk' ? ATK_CD : k === 'dodge' ? DODGE_CD : c.skills[k].cd);
+    const reach = k === 'atk' ? c.range : k === 's1' && p.cls === 'sword' ? DASH_DIST + 2 : Math.max(c.range, 12);
+    const e = k === 'dodge' ? undefined : this.aim(p, reach);
+    if (e) p.r = Math.atan2(e.x - p.x, e.z - p.z);
+    const tx = e ? e.x : p.x + Math.sin(p.r) * Math.min(reach, 8), tz = e ? e.z : p.z + Math.cos(p.r) * Math.min(reach, 8);
+    if (k === 'atk') p.combo = (p.combo + 1) % 3;
+    this.evs.push({ e: 'cast', p: p.id, k, r: r2(p.r), x: r2(tx), z: r2(tz), n: p.combo });
+
+    if (k === 'dodge') {
+      p.safeUntil = this.t + DODGE_IFRAME + GRACE; p.budget += DODGE_DIST;
+      if (this.isAuto(p)) this.shift(p, p.r, DODGE_DIST);
+      return;
+    }
+    if (k === 'atk') {
+      const { x, z, r } = p;
+      if (p.cls === 'sword') this.later(0.15, () => this.strike(p, 1, (o) => inside({ s: 'fan', x: p.x, z: p.z, r: 3.6, rot: r, half: 1.2 }, o.x, o.z, this.rad(o))));
+      else if (p.cls === 'bow') { if (e) this.later(0.12 + Math.hypot(e.x - x, e.z - z) / 40, () => this.damage(p, e, 1)); }
+      else this.later(0.2, () => this.strike(p, 1, (o) => inside({ s: 'line', x, z, rot: r, len: 9, w: 2 }, o.x, o.z, this.rad(o))));
+      return;
+    }
+    this.skill(p, `${p.cls}.${k}` as `${ClassId}.${SkillKey}`, e, tx, tz);
+  }
+
+  private skill(p: Player, id: `${ClassId}.${SkillKey}`, e: Enemy | undefined, tx: number, tz: number) {
+    const { x, z, r } = p;
+    const area = (rad: number) => (o: Enemy) => inside({ s: 'circle', x: tx, z: tz, r: rad }, o.x, o.z, this.rad(o));
+    switch (id) {
+      case 'sword.s1': {
+        const dist = e ? Math.max(0, Math.min(DASH_DIST, Math.hypot(e.x - x, e.z - z) - this.rad(e) - 1)) : DASH_DIST;
+        p.budget += DASH_DIST;
+        if (this.isAuto(p)) this.shift(p, r, dist);
+        this.later(0.22, () => this.strike(p, 2.5, (o) => inside({ s: 'line', x, z, rot: r, len: DASH_DIST + 2, w: 3 }, o.x, o.z, this.rad(o))));
+        break;
+      }
+      case 'sword.s2': for (const a of this.alive()) a.guardUntil = this.t + 4; break;
+      case 'sword.s3': for (let i = 0; i < 8; i++) this.later(0.5 + i * 0.15, () => this.strike(p, 1, area(6))); break;
+      case 'bow.s1': if (e) for (let i = 0; i < 3; i++) this.later(0.2 + i * 0.12, () => this.damage(p, e, 0.9)); break;
+      case 'bow.s2': for (let i = 0; i < 6; i++) this.later(0.5 + i * 0.25, () => this.strike(p, 0.6, area(4.5))); break;
+      case 'bow.s3': this.later(0.9, () => this.strike(p, 9, area(5))); break;
+      case 'fan.s1': for (const a of this.alive()) if (Math.hypot(a.x - x, a.z - z) <= 10) this.heal(a, p, 0.2); break;
+      case 'fan.s2':
+        for (const o of this.es) if (o.k !== 'boss' && Math.hypot(o.x - tx, o.z - tz) <= 7) { o.x += (tx - o.x) * 0.75; o.z += (tz - o.z) * 0.75; }
+        this.later(0.6, () => this.strike(p, 2, area(5)));
+        break;
+      case 'fan.s3': for (const a of this.alive()) { this.heal(a, p, 0.5); a.powUntil = this.t + 8; } break;
+    }
+  }
+
+  // ---------- การเคลื่อนที่ ----------
+  /** กันไม่ให้ข้ามม่านพลังก่อนเคลียร์ระลอก และกันไม่ให้หนีออกจากลานบอส */
+  private bound(x: number, z: number, p: { x: number; z: number }): [number, number] {
+    if (z < this.gate) z = this.gate;
+    if (this.bossOn) {
+      const d = Math.hypot(x - ARENA.x, z - ARENA.z);
+      if (d > ARENA.r && Math.hypot(p.x - ARENA.x, p.z - ARENA.z) <= ARENA.r + 0.1) {
+        const k = ARENA.r / d; x = ARENA.x + (x - ARENA.x) * k; z = ARENA.z + (z - ARENA.z) * k;
+      }
+    }
+    return [x, z];
+  }
+  private get gate() { return this.cleared < WAVES.length ? WAVES[this.cleared].gate : -Infinity; }
+  private shift(p: Player, rot: number, d: number) { [p.x, p.z] = this.bound(...clampWalk(p.x + Math.sin(rot) * d, p.z + Math.cos(rot) * d), p); }
+  private isAuto = (p: Player) => p.auto && this.t - p.lastMove > 0.5;
+
+  private autopilot(p: Player, dt: number) {
+    const c = CLASSES[p.cls];
+    let e: Enemy | undefined, d = Infinity;
+    for (const o of this.es) { const q = Math.hypot(o.x - p.x, o.z - p.z) - this.rad(o); if (q < d) { d = q; e = o; } }
+    if (!e || d > 24) {
+      const goal = this.cleared < WAVES.length ? WAVES[this.cleared].z : ARENA.z;
+      if (p.z > goal + 1) {
+        const nz = p.z - 3, a = Math.atan2(pathX(nz) + ((p.id % 4) - 1.5) * 1.4 - p.x, nz - p.z);
+        p.r = a; this.shift(p, a, SPEED * 0.92 * dt); p.moving = this.t;
+      }
+      return;
+    }
+    const want = Math.max(1.2, c.range * 0.75), a = Math.atan2(e.x - p.x, e.z - p.z);
+    if (d > want) { p.r = a; this.shift(p, a, Math.min(d - want, SPEED * 0.92 * dt)); p.moving = this.t; }
+    if (d > c.range) return;
+    const on = (k: ActKey) => this.t >= p.ready[k];
+    const hurt = this.alive().some((q) => q.hp < q.max * 0.7);
+    if (on('s3') && (p.cls !== 'fan' || hurt || e.k === 'boss')) return this.perform(p, 's3');
+    if (on('s1') && (p.cls !== 'fan' || hurt)) return this.perform(p, 's1');
+    if (on('s2') && (p.cls !== 'sword' || hurt)) return this.perform(p, 's2');
+    if (on('atk')) this.perform(p, 'atk');
+  }
+
+  // ---------- ศัตรู ----------
+  private hurt(p: Player, dmg: number) {
+    if (p.st !== 'ok') return;
+    if (this.t < p.safeUntil) { this.evs.push({ e: 'dodge', p: p.id }); return; }
+    const v = Math.round(dmg * (this.t < p.guardUntil ? 0.7 : 1));
+    p.hp = Math.max(0, p.hp - v); p.hurtAt = this.t;
+    this.evs.push({ e: 'hurt', p: p.id, v });
+    if (p.hp === 0) { p.st = 'down'; p.rev = 0; p.helping = false; p.downAt = this.t; this.evs.push({ e: 'down', p: p.id }); }
+  }
+  private warn(e: Enemy, shape: Shape, dur: number, dmg: number, move: string, after?: () => void) {
+    this.evs.push({ e: 'warn', id: e.id, shape, dur, move });
+    e.busyUntil = Math.max(e.busyUntil, this.t + dur + 0.5);
+    this.later(dur + GRACE, () => {
+      this.evs.push({ e: 'boom', shape, move });
+      for (const p of this.ps) if (inside(shape, p.x, p.z, 0.1)) this.hurt(p, dmg);
+      after?.();
+    }, e.id);
+  }
+  private spawn(k: EnemyKind, x: number, z: number): Enemy {
+    const scale = partyScale(this.size);
+    const hp = Math.round(k === 'boss' ? BOSS.hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale);
+    const e: Enemy = {
+      id: this.nextId++, k, x, z, r: 0, hp, max: hp, dmg: this.tier.mob, busyUntil: this.t + (k === 'boss' ? 2.6 : 0.8 + this.rnd()),
+      target: -1, retarget: 0, mv: false, lastMove: '',
+    };
+    this.es.push(e);
+    return e;
+  }
+  private pickTarget(e: Enemy): Player | undefined {
+    const al = this.alive();
+    let t = al.find((p) => p.id === e.target);
+    if (!t || this.t > e.retarget) {
+      const near = [...al].sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z));
+      t = this.rnd() < 0.65 ? near[0] : near[Math.floor(this.rnd() * near.length)];
+      e.target = t?.id ?? -1; e.retarget = this.t + 5 + this.rnd() * 3;
+    }
+    return t;
+  }
+
+  private think(e: Enemy, dt: number) {
+    e.mv = false;
+    if (this.t < e.busyUntil) return;
+    const p = this.pickTarget(e);
+    if (!p) return;
+    const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz), rot = Math.atan2(dx, dz);
+    e.r = rot;
+    const walk = (v: number, stop: number) => {
+      if (d <= stop) return;
+      const s = Math.min(v * dt, d - stop);
+      e.x += Math.sin(rot) * s; e.z += Math.cos(rot) * s; e.mv = true;
+    };
+    if (e.k === 'boss') return this.bossThink(e, d, rot, walk);
+    const def = MOBS[e.k], dmg = def.dmg * e.dmg, rest = (s: number) => { e.busyUntil += s + this.rnd() * 0.8; };
+    if (e.k === 'leaf') {
+      if (d < 2.4) { this.warn(e, { s: 'fan', x: e.x, z: e.z, r: 3, rot, half: 0.9 }, 0.8, dmg, 'claw'); rest(0.9); } else walk(def.speed, 1.8);
+    } else if (e.k === 'lantern') {
+      if (d < 13) { this.warn(e, { s: 'circle', x: p.x, z: p.z, r: 1.7 }, 1.1, dmg, 'ember'); rest(1.6); } else walk(def.speed, 10);
+    } else if (d < 9) {
+      this.warn(e, { s: 'line', x: e.x, z: e.z, rot, len: 9.5, w: 2 }, 1.1, dmg, 'charge', () => {
+        [e.x, e.z] = clampWalk(e.x + Math.sin(rot) * 8.5, e.z + Math.cos(rot) * 8.5);
+      });
+      rest(1.6);
+    } else walk(def.speed, 6);
+  }
+
+  private bossThink(e: Enemy, d: number, rot: number, walk: (v: number, stop: number) => void) {
+    const m = this.tier.mob, rest = this.phase === 3 ? 0.9 : 1.1;
+    const opts: [string, number][] = [['swipe', d < 7.5 ? 3 : 0], ['leap', d > 5 ? 2.4 : 1]];
+    if (this.phase >= 2) opts.push(['breath', 2]);
+    if (this.phase >= 3) opts.push(['rings', 2]);
+    const bored = this.t - e.busyUntil > 2; // ไล่ไม่ทันเกิน 2 วิ เลิกเดินแล้วกระโดดใส่
+    if (!bored && d > 14) return walk(BOSS.speed * 1.5, 6);
+    if (!bored && d > 6) { walk(BOSS.speed, 5); if (this.rnd() < 0.95) return; }
+    const pool = bored ? [['leap', 1] as [string, number]] : opts.filter(([k, w]) => w > 0 && k !== e.lastMove);
+    if (!pool.length) return walk(BOSS.speed, 5); // ไกลเกินตะปบและเพิ่งกระโดดไป เดินเข้าหาก่อน
+    let roll = this.rnd() * pool.reduce((s, o) => s + o[1], 0);
+    const k = pool.find((o) => (roll -= o[1]) <= 0)?.[0] ?? pool[0][0];
+    e.lastMove = k;
+    const { x, z } = e;
+    if (k === 'swipe') this.warn(e, { s: 'fan', x, z, r: BOSS.swipe.r, rot, half: BOSS.swipe.half }, BOSS.swipe.warn, BOSS.swipe.dmg * m, 'swipe');
+    else if (k === 'leap') {
+      const p = this.get(e.target)!, [lx, lz] = this.inArena(p.x, p.z);
+      this.warn(e, { s: 'circle', x: lx, z: lz, r: BOSS.leap.r }, BOSS.leap.warn, BOSS.leap.dmg * m, 'leap', () => { e.x = lx; e.z = lz; });
+    } else if (k === 'breath') this.warn(e, { s: 'line', x, z, rot, len: BOSS.breath.len, w: BOSS.breath.w }, BOSS.breath.warn, BOSS.breath.dmg * m, 'breath');
+    else {
+      this.warn(e, { s: 'ring', x, z, r0: BOSS.ringOut.r0, r: BOSS.ringOut.r1 }, BOSS.ringOut.warn, BOSS.ringOut.dmg * m, 'ringOut',
+        () => { this.warn(e, { s: 'circle', x, z, r: BOSS.ringIn.r }, BOSS.ringIn.warn, BOSS.ringIn.dmg * m, 'ringIn'); e.busyUntil += rest; });
+      e.busyUntil += 0.5; // ยังไม่ขยับจนวงในตามมา
+      return;
+    }
+    e.busyUntil += rest;
+  }
+  private inArena(x: number, z: number): [number, number] {
+    const dx = x - ARENA.x, dz = z - ARENA.z, d = Math.hypot(dx, dz), m = ARENA.r - 3;
+    return d <= m ? [x, z] : [ARENA.x + (dx * m) / d, ARENA.z + (dz * m) / d];
+  }
+
+  private bossPhases(b: Enemy) {
+    const f = b.hp / b.max, want = f <= BOSS.phases[1] ? 3 : f <= BOSS.phases[0] ? 2 : 1;
+    if (want > this.phase) {
+      this.phase = want; this.evs.push({ e: 'phase', n: want });
+      if (this.nextSummon === Infinity) this.nextSummon = this.t + 0.5;
+    }
+    if (this.t >= this.nextSummon) {
+      this.nextSummon = this.t + 28;
+      const room = 4 - this.es.filter((o) => o.k === 'lantern').length;
+      for (let i = 0; i < Math.min(2, room); i++) { const a = this.rnd() * TAU; this.spawn('lantern', ARENA.x + Math.sin(a) * 13, ARENA.z + Math.cos(a) * 13); }
+    }
+  }
+
+  // ---------- เดินเวลา ----------
+  step(dt: number) {
+    if (this.result) return;
+    this.t += dt;
+    const due = this.queue.filter((q) => q.at <= this.t).sort((a, b) => a.at - b.at);
+    this.queue = this.queue.filter((q) => q.at > this.t);
+    for (const q of due) {
+      if (this.result) return;
+      if (q.owner !== undefined && !this.es.some((e) => e.id === q.owner)) continue;
+      q.run();
+    }
+    for (const p of this.ps) {
+      p.budget = Math.min(Math.max(p.budget, SPEED), p.budget + SPEED * 1.15 * dt);
+      if (p.st === 'ok' && this.t - p.hurtAt > REGEN_WAIT) p.hp = Math.min(p.max, p.hp + p.max * REGEN * dt);
+      if (p.st === 'ok' && this.isAuto(p)) this.autopilot(p, dt);
+      if (this.result) return;
+    }
+    this.progress();
+    for (const e of [...this.es]) this.think(e, dt);
+    this.separate();
+    const boss = this.es.find((e) => e.k === 'boss');
+    if (boss) this.bossPhases(boss);
+    this.revives(dt);
+    if (this.alive().length === 0 && !this.ps.some((p) => this.canSelf(p))) this.finish(false);
+    else if (this.t > RUN_LIMIT) this.finish(false);
+  }
+
+  private progress() {
+    const al = this.alive();
+    if (this.wave < WAVES.length && this.cleared === this.wave) {
+      const w = WAVES[this.wave];
+      if (al.some((p) => p.z < w.z + 13)) {
+        const kinds: MobKind[] = [['leaf', 'leaf', 'lantern'], ['leaf', 'wolf', 'lantern'], ['wolf', 'leaf', 'wolf', 'lantern']][this.wave] as MobKind[];
+        const n = waveSize(this.size);
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU, [x, z] = clampWalk(w.x + Math.sin(a) * 5, w.z - 3 + Math.cos(a) * 4);
+          this.spawn(kinds[i % kinds.length], x, z);
+        }
+        this.wave++; this.evs.push({ e: 'wave', n: this.wave });
+      }
+    } else if (this.wave > this.cleared && this.es.length === 0) {
+      this.cleared++; this.evs.push({ e: 'clear', n: this.cleared });
+      // พักหายใจ: เคลียร์ระลอกแล้วเต็มหลอด คนที่ล้มลุกได้
+      for (const p of this.ps) {
+        if (p.st === 'down') this.standUp(p);
+        else if (p.st === 'ok') this.heal(p, p, 1);
+      }
+    }
+    if (!this.bossOn && this.cleared === WAVES.length && al.some((p) => Math.hypot(p.x - ARENA.x, p.z - ARENA.z) < ARENA.r - 3)) {
+      this.bossOn = true; this.spawn('boss', ARENA.x, ARENA.z - 7); this.evs.push({ e: 'boss' });
+    }
+  }
+  private separate() {
+    for (const a of this.es) {
+      if (a.k === 'boss') continue;
+      for (const b of this.es) {
+        if (a === b) continue;
+        const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz) || 0.01, min = this.rad(a) + this.rad(b) + 0.3;
+        if (d < min) { a.x += (dx / d) * (min - d) * 0.4; a.z += (dz / d) * (min - d) * 0.4; }
+      }
+      [a.x, a.z] = clampWalk(a.x, a.z);
+    }
+  }
+  private canSelf = (p: Player) => this.size === 1 && p.st === 'down' && !p.selfUsed;
+  private revives(dt: number) {
+    const claimed = new Set<number>();
+    for (const h of this.alive()) {
+      if (!h.helping) continue;
+      const d = this.ps.filter((p) => p.st === 'down').map((p) => ({ p, d: Math.hypot(p.x - h.x, p.z - h.z) })).sort((a, b) => a.d - b.d)[0];
+      if (d && d.d <= REVIVE_RANGE) claimed.add(d.p.id); else h.helping = false;
+    }
+    for (const p of this.ps) {
+      if (p.st !== 'down') continue;
+      if (this.canSelf(p)) p.rev += dt; else p.rev = claimed.has(p.id) ? p.rev + dt : 0;
+      if (p.rev < REVIVE_TIME - 1e-6) continue;
+      if (this.size === 1) p.selfUsed = true;
+      this.standUp(p);
+    }
+    if (!this.ps.some((p) => p.st === 'down')) for (const h of this.ps) h.helping = false;
+  }
+  private standUp(p: Player) {
+    p.st = 'ok'; p.hp = Math.round(p.max * REVIVE_HP); p.rev = 0; p.safeUntil = this.t + 1.5; p.fix++;
+    this.evs.push({ e: 'up', p: p.id });
+  }
+  private finish(win: boolean) {
+    if (this.result) return;
+    this.result = win ? 'win' : 'lose'; this.queue = [];
+    this.evs.push({ e: 'end', win });
+  }
+
+  // ---------- ส่งออก ----------
+  drain(): Ev[] { const e = this.evs; this.evs = []; return e; }
+  snapshot(): Snap {
+    const cd = (p: Player, k: ActKey) => r2(Math.max(0, p.ready[k] - this.t));
+    return {
+      t: r2(this.t), left: Math.max(0, Math.round(RUN_LIMIT - this.t)), wave: this.wave, gate: this.gate === -Infinity ? -999 : this.gate, phase: this.phase,
+      ps: this.ps.map((p) => ({
+        id: p.id, cls: p.cls, x: r2(p.x), z: r2(p.z), r: r2(p.r), hp: Math.ceil(p.hp), max: p.max, st: p.st, mv: this.t - p.moving < 0.18 ? 1 : 0, fix: p.fix,
+        rev: r2(p.rev / REVIVE_TIME), helping: p.helping ? 1 : 0, auto: p.auto ? 1 : 0, guard: this.t < p.guardUntil ? 1 : 0, pow: this.t < p.powUntil ? 1 : 0,
+        cd: { s1: cd(p, 's1'), s2: cd(p, 's2'), s3: cd(p, 's3'), dodge: cd(p, 'dodge') },
+      })),
+      es: this.es.map((e) => ({ id: e.id, k: e.k, x: r2(e.x), z: r2(e.z), r: r2(e.r), hp: e.hp, max: e.max, mv: e.mv ? 1 : 0 })),
+    };
+  }
+  /** สำหรับทดสอบเท่านั้น */
+  get debug() { return { ps: this.ps, es: this.es, spawn: this.spawn.bind(this), hurt: this.hurt.bind(this), setCleared: (n: number) => { this.cleared = this.wave = n; } }; }
+}

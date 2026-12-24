@@ -1,0 +1,83 @@
+/** ตัวเลขทั้งหมดของเกม ปรับสมดุลที่ไฟล์นี้ที่เดียว */
+export type ClassId = 'sword' | 'bow' | 'fan';
+export type SkillKey = 's1' | 's2' | 's3';
+export type ActKey = 'atk' | SkillKey | 'dodge';
+export type MobKind = 'leaf' | 'lantern' | 'wolf';
+export type EnemyKind = MobKind | 'boss';
+
+export interface SkillDef { name: string; cd: number; hint: string }
+export interface ClassDef {
+  name: string; role: string; hp: number; atk: number; range: number; blurb: string;
+  skills: Record<SkillKey, SkillDef>;
+}
+
+export const CLASS_IDS: ClassId[] = ['sword', 'bow', 'fan'];
+export const CLASSES: Record<ClassId, ClassDef> = {
+  sword: {
+    name: 'หลิงเซวีย', role: 'กระบี่', hp: 1200, atk: 60, range: 3.6, blurb: 'ประชิด อึดที่สุด กันดาเมจให้เพื่อน',
+    skills: {
+      s1: { name: 'พุ่งฟัน', cd: 6, hint: 'พุ่งไปข้างหน้าแล้วฟันทุกตัวในแนว' },
+      s2: { name: 'ม่านกระบี่', cd: 14, hint: 'ทีมรับดาเมจน้อยลง 30% นาน 4 วิ' },
+      s3: { name: 'กระบี่พันเงา', cd: 40, hint: 'เรียกกระบี่นับพันถล่มรอบเป้าหมาย' },
+    },
+  },
+  bow: {
+    name: 'ไป๋ลู่', role: 'ธนู', hp: 900, atk: 70, range: 16, blurb: 'ระยะไกล แรงที่สุด แต่ตัวบาง',
+    skills: {
+      s1: { name: 'ศรสามดอก', cd: 6, hint: 'ยิงสามดอกติดกันใส่เป้าหมาย' },
+      s2: { name: 'ฝนศร', cd: 12, hint: 'ฝนลูกศรลงเป็นวงกว้าง' },
+      s3: { name: 'ศรดาวตก', cd: 40, hint: 'ดาวตกลงใส่เป้าหมาย แรงมาก' },
+    },
+  },
+  fan: {
+    name: 'อวิ๋นซี', role: 'พัด', hp: 1000, atk: 50, range: 9, blurb: 'รักษาเพื่อนและเพิ่มพลังให้ทีม',
+    skills: {
+      s1: { name: 'สายลมเยียวยา', cd: 10, hint: 'ฟื้น HP 20% ให้เพื่อนรอบตัว' },
+      s2: { name: 'พายุหมุน', cd: 12, hint: 'ดูดลูกน้องมารวมแล้วระเบิด' },
+      s3: { name: 'บัวสวรรค์', cd: 45, hint: 'ฟื้น 50% ทั้งทีม และแรงขึ้น 20% นาน 8 วิ' },
+    },
+  },
+};
+
+export const SPEED = 6;
+export const ATK_CD = 0.6;
+export const DODGE_CD = 3;
+export const DODGE_IFRAME = 0.4;
+export const DODGE_DIST = 5;
+export const DASH_DIST = 6;
+export const CRIT = 0.1;
+export const CRIT_MUL = 1.5;
+export const REVIVE_TIME = 3;
+export const REVIVE_HP = 0.4;
+export const REVIVE_RANGE = 2.6;
+/** ไม่โดนตีครบ REGEN_WAIT วิ จะฟื้น REGEN ของ HP สูงสุดต่อวินาที */
+export const REGEN_WAIT = 4;
+export const REGEN = 0.015;
+export const RUN_LIMIT = 20 * 60;
+/** ระยะเผื่อให้คนเน็ตช้า: วงแดงระเบิดช้ากว่าที่เห็นบนจอเล็กน้อย */
+export const GRACE = 0.12;
+
+export interface MobDef { name: string; hp: number; dmg: number; speed: number; radius: number }
+export const MOBS: Record<MobKind, MobDef> = {
+  leaf: { name: 'ภูตใบไม้', hp: 800, dmg: 24, speed: 3.4, radius: 0.6 },
+  lantern: { name: 'ภูตโคมไฟ', hp: 600, dmg: 28, speed: 2.6, radius: 0.6 },
+  wolf: { name: 'หมาป่าหิน', hp: 1100, dmg: 45, speed: 4.2, radius: 0.9 },
+};
+export const BOSS = {
+  name: 'พยัคฆ์เถ้าอัคคี', hp: 26000, speed: 4.2, radius: 2.4,
+  phases: [0.7, 0.35] as const,
+  swipe: { warn: 1.2, dmg: 130, r: 8, half: Math.PI / 3 },
+  leap: { warn: 1.4, dmg: 170, r: 6 },
+  breath: { warn: 1.5, dmg: 190, len: 24, w: 5.4 },
+  ringOut: { warn: 1.6, dmg: 170, r0: 6, r1: 19 },
+  ringIn: { warn: 1.3, dmg: 170, r: 6.5 },
+};
+export const TIERS = [
+  { boss: 1, mob: 1 }, { boss: 1.8, mob: 1.8 }, { boss: 3, mob: 3 }, { boss: 4.8, mob: 4.8 },
+];
+/** HP ศัตรูตามจำนวนคน */
+export const partyScale = (n: number) => 1 + 0.8 * (Math.max(1, Math.min(4, n)) - 1);
+export const waveSize = (n: number) => 6 + 2 * (n - 1);
+
+export const SAYS = ['ช่วยด้วย!', 'หลบ!', 'รวมกัน', 'เก่งมาก!', 'รอแป๊บ', 'ลุยเลย!', 'ขอโทษที', 'ขอบคุณนะ'];
+export const EMOTES = ['โบกมือ', 'คารวะ', 'ดีใจ', 'รำกระบี่'];

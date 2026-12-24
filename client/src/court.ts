@@ -1,0 +1,44 @@
+import * as T from 'three';
+import { CLASS_IDS, type ClassId } from '../../shared/data';
+import { asset } from './game';
+import { Hero } from './gfx/hero';
+import { buildTerrace } from './gfx/terrace';
+import type { Quality, Stage } from './gfx/env';
+
+/** ภาพใบหน้าสำหรับปุ่มและแถบเลือด วาดจากโมเดลจริงครั้งเดียว */
+export function shootPortraits(r: T.WebGLRenderer): Record<ClassId, string> {
+  const out = {} as Record<ClassId, string>, size = new T.Vector2(), pr = r.getPixelRatio(); r.getSize(size); r.setPixelRatio(1); r.setSize(160, 160, false);
+  for (const c of CLASS_IDS) {
+    const s = new T.Scene(), h = new Hero(c, asset(c), 1), cam = new T.PerspectiveCamera(22, 1, 0.1, 20), sun = new T.DirectionalLight('#fff3df', 2.6); s.background = new T.Color({ sword: '#7d74b8', bow: '#4d9484', fan: '#5a8fc0' }[c]); sun.position.set(1.2, 2, 3); s.add(h.group, sun, new T.HemisphereLight('#dfe8ff', '#8a7fa8', 1.9)); h.yaw = 0.25; for (let i = 0; i < 40; i++) h.update(1 / 30);
+    const y = h.height * 0.9; cam.position.set(0, y + 0.02, 1.55); cam.lookAt(0, y, 0); r.render(s, cam); out[c] = r.domElement.toDataURL('image/webp', 0.86); h.dispose();
+  }
+  r.setPixelRatio(pr); r.setSize(size.x, size.y, false); return out;
+}
+
+export interface Stand { key: string; cls: ClassId; dim?: boolean }
+/** ลานหินเหนือเมฆ ใช้เป็นหน้าแรก ห้องรอ และหน้าสรุปผล */
+export class Court {
+  scene = new T.Scene(); cam = new T.PerspectiveCamera(30, 1, 0.1, 400); private stage: Stage; private hs = new Map<string, { h: Hero; cls: ClassId; x: number; z: number }>(); private spin = 0; private t = 0; private back = 7.4; private wantBack = 7.4; private o = new T.Vector3();
+  /** พื้นที่ที่แผงเมนูบังอยู่ หน่วยพิกเซล: [ขวา, ล่าง] */
+  pad: [number, number] = [0, 0];
+  constructor(r: T.WebGLRenderer, private q: Quality) { this.stage = buildTerrace(r, q); this.scene.add(this.stage.group); this.scene.fog = this.stage.fog; }
+  drag(dx: number) { this.spin += dx * 0.011; }
+  set(list: Stand[]) {
+    const keep = new Set(list.map((l) => l.key)), n = list.length; for (const [k, v] of this.hs) if (!keep.has(k)) { v.h.dispose(); this.hs.delete(k); }
+    list.forEach((l, i) => {
+      let v = this.hs.get(l.key); const x = (i - (n - 1) / 2) * 1.32, z = n > 2 && (i === 0 || i === n - 1) ? -0.35 : 0.25;
+      if (v && v.cls !== l.cls) { v.h.dispose(); this.hs.delete(l.key); v = undefined; }
+      if (!v) { const h = new Hero(l.cls, asset(l.cls), this.q ? 1 : 0); h.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = this.q > 0; }); h.pos.set(x, 0, z); this.scene.add(h.group); v = { h, cls: l.cls, x, z }; this.hs.set(l.key, v); }
+      v.x = x; v.z = z;
+    });
+    this.wantBack = n > 2 ? 10.2 : n > 1 ? 8.6 : 7.4; if (n !== 1) this.spin = 0;
+  }
+  play(key: string, clip: string) { this.hs.get(key)?.h.play(clip); }
+  /** ตำแหน่งบนจอเหนือหัวตัวละคร */
+  above(key: string, w: number, h: number): [number, number] | null { const v = this.hs.get(key); if (!v) return null; this.o.set(v.h.pos.x, v.h.height + 0.18, v.h.pos.z).project(this.cam); return [((this.o.x + 1) / 2) * w, ((1 - this.o.y) / 2) * h]; }
+  frame(dt: number, w: number, h: number) {
+    this.t += dt; this.back += (this.wantBack - this.back) * (1 - Math.exp(-5 * dt)); const [px, py] = this.pad, fw = w - px, fh = h - py, tall = fw / fh < 0.9 ? 0.9 / (fw / fh) : 1;
+    for (const v of this.hs.values()) { const k = 1 - Math.exp(-7 * dt); v.h.pos.x += (v.x - v.h.pos.x) * k; v.h.pos.z += (v.z - v.h.pos.z) * k; v.h.yaw = this.spin + (this.hs.size > 1 ? -v.x * 0.07 : 0.12); v.h.update(dt); }
+    this.cam.aspect = w / h; this.cam.fov = 2 * Math.atan(Math.tan((30 * Math.PI) / 360) * (h / fh)) * (180 / Math.PI); const b = this.back * (this.hs.size > 1 ? Math.max(1, tall) * Math.max(1, (0.5 * this.hs.size) / (fw / fh)) : 1); this.cam.position.set(Math.sin(this.t * 0.11) * 0.35, 1.75 + b * 0.05, b); this.cam.lookAt(0, 1.02, 0); this.cam.setViewOffset(w, h, px / 2, py / 2, w, h); this.cam.updateMatrixWorld(); this.stage.update(dt, this.cam, this.o.set(0, 0, 0));
+  }
+}

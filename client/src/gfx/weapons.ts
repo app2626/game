@@ -1,0 +1,44 @@
+import * as T from 'three';
+import type { ClassId } from '../../../shared/data';
+import { toon } from './toon';
+
+const tube = (pts: [number, number, number][], r: number, seg = 24, sides = 6) => new T.TubeGeometry(new T.CatmullRomCurve3(pts.map((p) => new T.Vector3(...p))), seg, r, sides);
+const mesh = (g: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); return o; };
+
+/** อาวุธชี้ไปทาง +z เทียบกับมือที่ถือ */
+export function weapon(cls: ClassId, accent: string) {
+  const g = new T.Group();
+  const gold = toon({ color: '#e9c56b', rim: '#fff2c0', rimGain: 0.8, glow: '#3a2606' });
+  const glow = new T.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.28, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false });
+  if (cls === 'sword') {
+    const s = new T.Shape(); s.moveTo(-0.02, 0); s.lineTo(-0.017, 0.86); s.lineTo(0, 0.97); s.lineTo(0.017, 0.86); s.lineTo(0.02, 0);
+    const bl = new T.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 1 }); bl.translate(0, 0, -0.003); bl.rotateX(Math.PI / 2);
+    g.add(mesh(bl, toon({ color: '#eef4ff', rim: accent, rimGain: 1.2, glow: '#2c3350' }), 0, 0, 0.09));
+    const au = new T.PlaneGeometry(0.062, 1.0); au.rotateX(Math.PI / 2); au.translate(0, 0, 0.58); g.add(mesh(au, glow));
+    g.add(mesh(new T.CylinderGeometry(0.013, 0.015, 0.17, 8).rotateX(Math.PI / 2), toon({ color: '#5b4a9a' })), mesh(new T.OctahedronGeometry(0.03).scale(1.9, 0.6, 0.8), gold, 0, 0, 0.09), mesh(new T.SphereGeometry(0.02, 8, 6), gold, 0, 0, -0.09));
+    for (const x of [-1, 1]) g.add(mesh(new T.ConeGeometry(0.014, 0.06, 6).rotateZ(-x * 1.9), gold, x * 0.065, 0, 0.1));
+    const tas = tube([[0, 0, -0.1], [0, -0.05, -0.12], [0.01, -0.16, -0.12], [0, -0.27, -0.11]], 0.008, 12, 5); g.add(mesh(tas, toon({ color: accent })));
+  } else if (cls === 'bow') {
+    const wood = toon({ color: '#2f6b5c', rim: '#c9ffe9', rimGain: 0.7, glow: '#08201a' });
+    const limb = (s: number) => tube([[0, 0, 0.06 * s], [0.0, 0.05, 0.25 * s], [0, 0.03, 0.45 * s], [0, -0.08, 0.62 * s], [0, -0.07, 0.72 * s], [0, 0.0, 0.78 * s]], 0.015, 26, 6);
+    g.add(mesh(limb(1), wood), mesh(limb(-1), wood), mesh(new T.CylinderGeometry(0.02, 0.02, 0.16, 8).rotateX(Math.PI / 2), gold));
+    for (const s of [1, -1]) { g.add(mesh(new T.OctahedronGeometry(0.028).scale(0.8, 1, 1.8), gold, 0, 0.045, 0.3 * s)); const wing = new T.ConeGeometry(0.03, 0.2, 4).scale(0.3, 1, 1).rotateX(s * 1.1); g.add(mesh(wing, gold, 0, 0.1, 0.36 * s)); }
+    g.add(mesh(tube([[0, -0.07, 0.72], [0, -0.09, 0], [0, -0.07, -0.72]], 0.0035, 8, 4), new T.MeshBasicMaterial({ color: '#d9fff0' })));
+    for (const o of g.children) o.rotation.z = Math.PI; // ท้องคันธนูหันออกจากมือ
+    const w = new T.Group(); w.add(...g.children); w.rotation.z = Math.PI / 2; g.add(w);
+  } else {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d')!;
+    const gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#fdfcff'); gr.addColorStop(0.55, '#bfe6ff'); gr.addColorStop(1, '#4f9fe4'); x.fillStyle = gr; x.fillRect(0, 0, 512, 256);
+    x.strokeStyle = '#ffffffaa'; x.lineWidth = 3; for (let i = 0; i < 9; i++) { x.beginPath(); x.arc(40 + i * 60, 215 - (i % 2) * 34, 30, Math.PI, Math.PI * 2.1); x.stroke(); x.beginPath(); x.arc(40 + i * 60, 215 - (i % 2) * 34, 17, Math.PI, Math.PI * 2); x.stroke(); }
+    x.fillStyle = '#f7a9c4'; for (const [a, b, r] of [[170, 95, 16], [330, 80, 20], [250, 130, 13]]) for (let i = 0; i < 5; i++) { x.beginPath(); x.ellipse(a + Math.cos(i * 1.257) * r, b + Math.sin(i * 1.257) * r, r * 0.62, r * 0.4, i * 1.257, 0, 7); x.fill(); }
+    x.fillStyle = '#e9c56b'; x.fillRect(0, 0, 512, 9);
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
+    const N = 28, A = 1.18, R0 = 0.14, R1 = 0.46, pos: number[] = [], uv: number[] = [], ix: number[] = [];
+    for (let i = 0; i <= N; i++) { const a = -A + (2 * A * i) / N, h = i % 2 ? 0.012 : -0.012; for (const [r, v] of [[R0, 0], [R1, 1]]) { pos.push(Math.sin(a) * r, h, Math.cos(a) * r); uv.push(i / N, v); } if (i < N) { const k = i * 2; ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
+    const f = new T.BufferGeometry(); f.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); f.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); f.setIndex(ix); f.computeVertexNormals();
+    const w = new T.Group(); w.add(mesh(f, toon({ map: t, side: T.DoubleSide, glow: '#25324a', rimGain: 0.2 })));
+    for (let i = 0; i <= 8; i++) { const a = -A + (2 * A * i) / 8, rib = new T.BoxGeometry(0.008, 0.008, 0.42).translate(0, 0, 0.21); const m = mesh(rib, gold); m.rotation.y = a; w.add(m); }
+    w.scale.setScalar(0.82); w.position.z = 0.02; w.rotation.z = Math.PI / 2; g.add(w);
+  }
+  return g;
+}
