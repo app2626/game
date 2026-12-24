@@ -1,6 +1,7 @@
 import { REVIVE_RANGE, SPEED } from './data';
 import type { ClientMsg, ServerMsg } from './protocol';
 import { inside, type Shape, type Snap } from './sim';
+import { ARENA } from './world';
 
 /** เพื่อน AI: ตีเอง หลบวงแดงเป็นส่วนใหญ่ และวิ่งไปชุบคนล้ม */
 export class Pal {
@@ -13,7 +14,21 @@ export class Pal {
     this.warns = this.warns.filter((w) => w.at > t - 0.1); if (me.st !== 'ok') return;
     if (!this.busy) { this.x = me.x; this.z = me.z; }
     for (const w of this.warns) if (w.dodge && w.at - t < 0.38 && w.at - t > 0.02 && me.cd.dodge <= 0.05 && inside(w.s, me.x, me.z, 0.3)) { w.dodge = false; const r = w.s.s === 'line' || w.s.s === 'fan' ? w.s.rot + (Math.random() < 0.5 ? 1.5 : -1.5) : w.s.s === 'ring' ? Math.atan2(w.s.x - me.x, w.s.z - me.z) : Math.atan2(me.x - w.s.x, me.z - w.s.z); this.say({ t: 'act', k: 'dodge', r }); return; }
-    this.rescue(m.s, me.x, me.z);
+    if (!this.shelter(t, me.x, me.z) && !this.stepOut(t, me.x, me.z)) this.rescue(m.s, me.x, me.z);
+  }
+  /** พายุทั้งลาน กลิ้งทีเดียวไม่ถึง ต้องวิ่งเข้าตาพายุ */
+  private shelter(t: number, x: number, z: number) {
+    const w = this.warns.find((w) => w.dodge && w.at > t && w.s.s === 'ring' && w.s.r0 < 5.5); if (!w) return false;
+    const dx = w.s.x - x, dz = w.s.z - z, d = Math.hypot(dx, dz); if (!this.busy) { this.busy = true; this.say({ t: 'auto', on: false }); }
+    if (d > 2.2) { const k = Math.min(d - 2, SPEED * 0.1), r = Math.atan2(dx, dz); this.x = x + Math.sin(r) * k; this.z = z + Math.cos(r) * k; this.say({ t: 'mv', x: this.x, z: this.z, r }); } return true;
+  }
+  /** สายฟ้าลงซ้ำที่เท้าหลายครั้ง กลิ้งไม่พอ ต้องเดินออกจากวงที่ใกล้ลง */
+  private stepOut(t: number, x: number, z: number) {
+    const w = this.warns.find((w) => w.dodge && w.at > t && w.at - t < 0.75 && w.s.s === 'circle' && w.s.r < 3.2 && inside(w.s, x, z, 0.4)); if (!w) return false;
+    if (!this.busy) { this.busy = true; this.say({ t: 'auto', on: false }); }
+    // เดินหนีศูนย์กลาง ถ้ายืนกลางวงพอดีให้เลือกทิศประจำตัว และไม่ออกนอกลาน
+    const dx = x - w.s.x, dz = z - w.s.z, out = Math.hypot(x - ARENA.x, z - ARENA.z) > ARENA.r - 4, r = out ? Math.atan2(ARENA.x - x, ARENA.z - z) : Math.hypot(dx, dz) > 0.3 ? Math.atan2(dx, dz) : this.id * 1.7;
+    this.x = x + Math.sin(r) * SPEED * 0.1; this.z = z + Math.cos(r) * SPEED * 0.1; this.say({ t: 'mv', x: this.x, z: this.z, r }); return true;
   }
   private rescue(s: Snap, x: number, z: number) {
     const d = s.ps.filter((p) => p.st === 'down' && !s.ps.some((o) => o.helping && o.id !== this.id && Math.hypot(o.x - p.x, o.z - p.z) < REVIVE_RANGE)).map((p) => ({ p, d: Math.hypot(p.x - x, p.z - z) })).sort((a, b) => a.d - b.d)[0];

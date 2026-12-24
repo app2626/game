@@ -1,6 +1,7 @@
 import * as T from 'three';
-import type { ClassId } from '../../../shared/data';
+import type { ClassId, Foe } from '../../../shared/data';
 import type { Shape } from '../../../shared/sim';
+import { ARENA } from '../../../shared/world';
 import { GLSL_N3, mat4, merge, softDot, type Quality } from './env';
 
 const V = new T.Vector3(), W = new T.Vector3(), C = new T.Color(), D = new T.Object3D();
@@ -32,12 +33,12 @@ class Numbers {
 }
 
 /** วงเตือนบนพื้น: ลายทแยง ขอบหนา และแถบเติมบอกเวลา อ่านออกโดยไม่ต้องพึ่งสี */
-const warnMat = () => new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, uniforms: { k: { value: 0 }, R: { value: new T.Vector4() }, f: { value: 0 }, a: { value: 1 }, t: { value: 0 } }, vertexShader: 'varying vec2 q; void main(){ q = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x, 0., position.z, 1.); }',
-  fragmentShader: `varying vec2 q; uniform float f, a, t; uniform int k; uniform vec4 R;
+const warnMat = () => new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, uniforms: { k: { value: 0 }, R: { value: new T.Vector4() }, f: { value: 0 }, a: { value: 1 }, t: { value: 0 }, A: { value: new T.Vector3(0, 0, 9999) } }, vertexShader: 'varying vec2 q, w; void main(){ q = position.xz; w = (modelMatrix * vec4(position, 1.)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x, 0., position.z, 1.); }',
+  fragmentShader: `varying vec2 q, w; uniform vec3 A; uniform float f, a, t; uniform int k; uniform vec4 R;
   void main(){ float r = length(q), d, p; // d = ระยะจากขอบ (บวก = ข้างใน) p = สัดส่วนการเติม
     if (k == 0) { d = R.x - r; p = r / R.x; } else if (k == 1) { d = min(R.x - r, r - R.y); p = (r - R.y) / (R.x - R.y); }
     else if (k == 2) { float an = abs(atan(q.x, q.y)); d = min(R.x - r, sin(min(1.57, R.y - an)) * r); p = r / R.x; } else { d = min(R.y * .5 - abs(q.x), min(q.y, R.x - q.y)); p = q.y / R.x; }
-    if (d < 0.) discard; float aa = fwidth(d) * 1.5; float edge = 1. - smoothstep(.1, .1 + aa, d), edge2 = (1. - smoothstep(.0, aa, abs(d - .28) - .03)); float st = smoothstep(.42, .5, abs(fract((q.x + q.y) * .55 + t * .35) - .5)); float fill = 1. - smoothstep(f - .02, f, p); float lead = smoothstep(.06, 0., abs(p - f));
+    if (d < 0. || distance(w, A.xy) > A.z) discard; float aa = fwidth(d) * 1.5; float edge = 1. - smoothstep(.1, .1 + aa, d), edge2 = (1. - smoothstep(.0, aa, abs(d - .28) - .03)); float st = smoothstep(.42, .5, abs(fract((q.x + q.y) * .55 + t * .35) - .5)); float fill = 1. - smoothstep(f - .02, f, p); float lead = smoothstep(.06, 0., abs(p - f));
     float rn = k < 2 ? smoothstep(.05, .0, abs(fract(atan(q.x, q.y) * 3.8197) - .5) * r * .26) * step(.45, p) * step(p, .75) : 0.;
     vec3 c = mix(vec3(.95, .08, .03), vec3(1., .62, .2), max(edge, max(lead, edge2 * .6))); float al = .2 + fill * .3 + st * .14 + edge * .75 + edge2 * .4 + lead * .5 + rn * .35; gl_FragColor = vec4(c, min(.95, al) * a); }` });
 const slashMat = () => new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { t: { value: 0 }, c: { value: new T.Color() } }, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; uniform float t; uniform vec3 c; void main(){ float h = t * 1.5; float s = smoothstep(h - .75, h, u.x) * step(u.x, h); float b = pow(u.y, 2.2) * smoothstep(1., .93, u.y); float a = s * b * smoothstep(1., .55, t); gl_FragColor = vec4(mix(c, vec3(max(c.r, max(c.g, c.b))), pow(s * u.y, 4.)) * a * 1.7, 1.); }' });
@@ -51,7 +52,7 @@ export const tintOf = (cls: ClassId, color: number) => PAINT[color - 1] ?? TINT[
 
 export class FxWorld {
   group = new T.Group(); sparks: Sparks; nums = new Numbers(); shake = 0; /** ความสว่างของเอฟเฟกต์ที่กำลังสร้าง ของเพื่อนจะจางกว่าของเรา */ gain = 1; private list: Fx[] = []; private warns: { m: T.Mesh; t: number; dur: number }[] = []; private slashPool: T.Mesh[] = []; private clock = 0;
-  private plane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); /** ด่านน้ำแข็ง ประกายเป็นสีเย็นและมีหนามน้ำแข็งแทงขึ้น */ cold = false;
+  private plane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); /** บอสของช่วงนี้ จิ้งจอกมีหนามน้ำแข็ง มังกรมีสายฟ้า */ foe: Foe = 1; private get cold() { return this.foe === 2; }
   private spike = new T.ConeGeometry(0.34, 1.9, 5).translate(0, 0.95, 0); private frost = new T.MeshLambertMaterial({ color: '#8fd2ff', emissive: '#2a78c8', flatShading: true });
   private arrowG = merge([{ g: new T.CylinderGeometry(0.02, 0.02, 1, 5).rotateX(Math.PI / 2) }, { g: new T.ConeGeometry(0.075, 0.26, 5).rotateX(Math.PI / 2), m: mat4(0, 0, 0.6) }, { g: new T.PlaneGeometry(0.2, 0.24).rotateX(Math.PI / 2), m: mat4(0, 0, -0.44) }, { g: new T.PlaneGeometry(0.2, 0.24).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), m: mat4(0, 0, -0.44) }]);
   private swordG = merge([{ g: new T.OctahedronGeometry(0.5).scale(0.17, 2.1, 0.04) }, { g: new T.BoxGeometry(0.42, 0.06, 0.09), m: mat4(0, 0.72, 0) }, { g: new T.CylinderGeometry(0.035, 0.035, 0.4, 5), m: mat4(0, 0.95, 0) }]);
@@ -62,15 +63,22 @@ export class FxWorld {
   warn(s: Shape, dur: number) {
     const m = new T.Mesh(this.plane.clone(), warnMat()), u = (m.material as T.ShaderMaterial).uniforms, p = m.geometry.attributes.position; let R = 0, back = 0, w = 0; m.position.set(s.x, 0.05, s.z);
     if (s.s === 'circle') { u.k.value = 0; u.R.value.set(s.r, 0, 0, 0); R = back = w = s.r; } else if (s.s === 'ring') { u.k.value = 1; u.R.value.set(s.r, s.r0, 0, 0); R = back = w = s.r; } else if (s.s === 'fan') { u.k.value = 2; u.R.value.set(s.r, s.half, 0, 0); R = w = s.r; back = s.half > 1.57 ? s.r : 0; m.rotation.y = s.rot; } else { u.k.value = 3; u.R.value.set(s.len, s.w, 0, 0); R = s.len; w = s.w / 2; m.rotation.y = s.rot; }
+    if (this.foe === 3 && R > 14) u.A.value.set(ARENA.x, ARENA.z, ARENA.r + 0.3); // ท่าทั้งลาน ไม่วาดเลยขอบผา
+    if (s.s === 'ring' && s.r0 < 5.5) { this.pillar(s.x, s.z, s.r0 * 0.96, 5, '#7fd8ff', dur + 0.15); for (let i = 0; i < 3; i++) this.after(i * dur / 3, () => this.wave(s.x, s.z, s.r0, '#8fe4ff', 0.7)); }
     for (let i = 0; i < 4; i++) p.setXYZ(i, Math.sign(p.getX(i)) * w, 0, p.getZ(i) > 0 ? R : -back); m.frustumCulled = false; m.renderOrder = 4; this.group.add(m); this.warns.push({ m, t: 0, dur });
   }
   /** ท่าโจมตีของศัตรูระเบิดออก */
   boom(s: Shape, move: string, color = '#ff6a1e') {
-    const S = this.sparks, hot = this.cold ? '#e2f6ff' : '#ffc75a', big = move !== 'claw' && move !== 'ember' && move !== 'charge'; if (big) this.shake = Math.max(this.shake, move === 'breath' || move === 'moon' ? 0.35 : 0.6); if (this.cold && big && move !== 'blink' && move !== 'tail') this.ice(s);
+    const S = this.sparks, hot = this.foe === 3 ? '#fffbe8' : this.cold ? '#e2f6ff' : '#ffc75a', big = move !== 'claw' && move !== 'ember' && move !== 'charge'; if (big) this.shake = Math.max(this.shake, move === 'breath' || move === 'moon' || move === 'bolts' ? 0.35 : 0.6); if (move === 'bolts') this.bolts([[s.x, s.z]]); if (move === 'storm' && s.s === 'ring') { const at: [number, number][] = []; for (let i = 0; i < 60 && at.length < 15; i++) { const a = i * 2.4, d = Math.sqrt((i % 20 + 0.5) / 20) * ARENA.r, x = ARENA.x + Math.cos(a) * d, z = ARENA.z + Math.sin(a) * d; if (Math.hypot(x - s.x, z - s.z) > s.r0 + 1) at.push([x, z]); } this.bolts(at); for (const [x, z] of at) S.burst(x, 0.4, z, 6, 6, hot, 0.5, 0.5); return; } if (this.cold && big && move !== 'blink' && move !== 'tail') this.ice(s);
     if (s.s === 'circle') { this.wave(s.x, s.z, s.r, color, 0.5); const n = big ? 40 : 14; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * s.r; S.add(s.x + Math.cos(a) * d, 0.2, s.z + Math.sin(a) * d, Math.cos(a) * 2, rand(3, 8), Math.sin(a) * 2, Math.random() < 0.4 ? hot : color, rand(0.3, 0.9), rand(0.35, 0.8), -9); } }
     else if (s.s === 'ring') { this.wave(s.x, s.z, s.r, color, 0.6, s.r0); for (let i = 0; i < 80; i++) { const a = (i / 80) * 6.283, d = rand(s.r0, s.r); S.add(s.x + Math.cos(a) * d, 0.2, s.z + Math.sin(a) * d, 0, rand(3, 9), 0, Math.random() < 0.4 ? hot : color, rand(0.5, 1.3), rand(0.4, 0.8), -7); } }
     else if (s.s === 'fan') { this.arc(s.x, 1.1, s.z, s.rot, s.r, s.half * 2, color, 0.32, big ? 0 : 0.2); for (let i = 0; i < (big ? 34 : 9); i++) { const a = s.rot + rand(-s.half, s.half), d = rand(1.5, s.r); S.add(s.x + Math.sin(a) * d, 0.3, s.z + Math.cos(a) * d, Math.sin(a) * 4, rand(1, 5), Math.cos(a) * 4, color, rand(0.25, 0.7), rand(0.3, 0.6), -8); } }
-    else { const fx = Math.sin(s.rot), fz = Math.cos(s.rot), n = move === 'breath' ? 130 : move === 'spikes' ? 14 : 24; for (let i = 0; i < n; i++) { const d = rand(0, s.len) * 0.55, l = rand(-0.5, 0.5) * s.w * 0.5, v = move === 'breath' ? rand(14, 26) : 6; S.add(s.x + fx * d + fz * l, rand(0.3, 1.8), s.z + fz * d - fx * l, fx * v, rand(0, 2), fz * v, (this.cold ? ['#2f8cff', '#7fd0ff', '#e2f6ff'] : ['#ff4a10', '#ff8a2a', '#ffd06a'])[i % 3], rand(0.8, 2.1), rand(0.35, 0.75), 1); } }
+    else { const fx = Math.sin(s.rot), fz = Math.cos(s.rot), n = move === 'breath' ? 130 : move === 'gale' ? 46 : move === 'dive' ? 90 : move === 'spikes' ? 14 : 24; for (let i = 0; i < n; i++) { const d = rand(0, s.len) * 0.55, l = rand(-0.5, 0.5) * s.w * 0.5, v = move === 'breath' || move === 'gale' || move === 'dive' ? rand(14, 26) : 6; S.add(s.x + fx * d + fz * l, rand(0.3, 1.8), s.z + fz * d - fx * l, fx * v, rand(0, 2), fz * v, (this.foe === 3 && move !== 'charge' ? ['#8fd0ff', '#dff3ff', '#ffe9a0'] : this.cold ? ['#2f8cff', '#7fd0ff', '#e2f6ff'] : ['#ff4a10', '#ff8a2a', '#ffd06a'])[i % 3], rand(0.8, 2.1), rand(0.35, 0.75), 1); } }
+  }
+  /** สายฟ้าผ่าจากฟ้าลงพื้น รวมทุกเส้นเป็นก้อนเดียว */
+  private bolts(at: [number, number][]) {
+    const p: number[] = [], ix: number[] = []; for (const [x, z] of at) for (let b = 0; b < 2; b++) { let px = x, pz = z, a = Math.random() * 3.14; const from = b ? 4 + (Math.random() * 4 | 0) : 0, n = b ? 5 : 11; if (b) { px += rand(-0.6, 0.6); pz += rand(-0.6, 0.6); } for (let c = 0; c < 2; c++, a += 1.57) { let ox = px, oz = pz; const k = p.length / 3, dx = Math.cos(a), dz = Math.sin(a); for (let i = 0; i <= n; i++) { const w = (b ? 0.06 : 0.17) * (1 - i / n * 0.4), y = from + i * 1.35; p.push(ox - dx * w, y, oz - dz * w, ox + dx * w, y, oz + dz * w); if (i < n) { const q = k + i * 2; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } const h = Math.sin((i + 1) * 12.9898 + x * 7 + b * 3) * 0.75, g = Math.cos((i + 1) * 78.233 + z * 5 + b) * 0.75; ox += h * (b ? 1.3 : 1); oz += g * (b ? 1.3 : 1); } } }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix); const core = new T.BufferGeometry(), t = p.slice(); for (let i = 0; i < t.length; i += 6) for (let c = 0; c < 3; c++) { const m = (p[i + c] + p[i + 3 + c]) / 2; t[i + c] = m + (p[i + c] - m) * 0.42; t[i + 3 + c] = m + (p[i + 3 + c] - m) * 0.42; } core.setAttribute('position', new T.Float32BufferAttribute(t, 3)); core.setIndex(ix); for (const [c, o, s] of [['#ffc21a', 0.9, 1], ['#ffffff', 1, 0]] as const) { const m = new T.Mesh(s ? g : core, new T.MeshBasicMaterial({ color: c, transparent: true, side: T.DoubleSide, depthWrite: false })); m.frustumCulled = false; m.renderOrder = s ? 6 : 7; this.add(m, 0.34, (k) => { (m.material as T.MeshBasicMaterial).opacity = o * (1 - k) * (0.55 + 0.45 * Math.sin(k * 50)); }, () => m.geometry.dispose()); }
   }
   /** หนามน้ำแข็งแทงขึ้นเต็มพื้นที่แล้วจมหาย */
   private ice(s: Shape) {
@@ -143,7 +151,7 @@ export class FxWorld {
     const L = this.list; this.list = []; for (const f of L) { f.t += dt; const k = Math.min(1, f.t / f.life); f.run(k, dt); if (k < 1) this.list.push(f); else { if (f.o !== D) f.o.removeFromParent(); f.end?.(); } }
   }
   /** สร้างเอฟเฟกต์ทุกแบบไว้นอกจอหนึ่งชุด ให้เครื่องคอมไพล์เชดเดอร์ก่อนเริ่มสู้ (ไม่ dispose วัสดุ เพื่อไม่ให้ต้องคอมไพล์ซ้ำ) */
-  prewarm() { const f = new T.Vector3(0, -80, 0), g = f.clone().setZ(1); this.warn({ s: 'circle', x: 0, z: 0, r: 0.01 }, 0.01); this.wave(0, 0, 0.01, '#000', 0.05); this.rune(0, 0, 0.01, '#000', 0.05); this.pillar(0, 0, 0.01, 0.01, '#000', 0.05); this.arc(0, -80, 0, 0, 0.01, 1, '#000', 0.05); this.shot(f, g, '#000', 60, 0.01); if (this.cold) this.ice({ s: 'circle', x: 0, z: 60, r: 0.6 }); }
+  prewarm() { const f = new T.Vector3(0, -80, 0), g = f.clone().setZ(1); this.warn({ s: 'circle', x: 0, z: 0, r: 0.01 }, 0.01); this.wave(0, 0, 0.01, '#000', 0.05); this.rune(0, 0, 0.01, '#000', 0.05); this.pillar(0, 0, 0.01, 0.01, '#000', 0.05); this.arc(0, -80, 0, 0, 0.01, 1, '#000', 0.05); this.shot(f, g, '#000', 60, 0.01); if (this.foe === 3) this.bolts([[0, 60]]); if (this.cold) this.ice({ s: 'circle', x: 0, z: 60, r: 0.6 }); }
   clearWarns() { for (const w of this.warns) w.t = Math.max(w.t, w.dur); }
   dispose() { this.group.removeFromParent(); }
 }

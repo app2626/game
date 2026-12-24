@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Sim, inside, type Ev } from '../shared/sim';
-import { ATK_CD, BIND, BOSS, CLASSES, SHIELD_TIME, STILL, FOX, MOBS, SPEED, type ClassId } from '../shared/data';
+import { ATK_CD, BIND, BOSS, CLASSES, SHIELD_TIME, STILL, DRAGON, FOX, MOBS, SPEED, type ClassId } from '../shared/data';
 import { ARENA, WAVES, clampWalk } from '../shared/world';
 
 const make = (cls: ClassId[] = ['sword'], seed = 1) => new Sim({ players: cls.map((c, i) => ({ id: i + 1, cls: c })), tier: 1, seed });
@@ -140,6 +140,27 @@ describe('วงเตือนและการหลบ', () => {
     const ev: Ev[] = []; for (let i = 0; i < 1800; i++) { const b = s.debug.es.find((e) => e.k === 'boss'); if (b) b.hp = b.max * 0.6; for (const o of s.debug.es) if (o.k !== 'boss') o.busyUntil = 1e9; s.debug.ps.forEach((p) => { p.x = ARENA.x; p.z = ARENA.z + 5; }); s.step(0.1); const e = s.drain(); ev.push(...e); if (e.some((x) => x.e === 'boom' && x.move === 'moon')) expect(of(e, 'hurt')).toHaveLength(3); }
     expect(ev.some((x) => x.e === 'boom' && x.move === 'moon')).toBe(true);
   });
+  describe('มังกรเมฆา', () => {
+    const lab4 = (phase: number, seed = 5) => { const s = new Sim({ players: [{ id: 1, cls: 'sword' }, { id: 2, cls: 'bow' }], tier: 1, stage: 4, seed }); s.debug.setCleared(3); s.debug.ps.forEach((p, i) => { p.x = ARENA.x + i * 5; p.z = ARENA.z + 6; p.hp = p.max = 1e9; }); s.step(0.1); const b = s.debug.es.find((e) => e.k === 'boss')!; b.hp = b.max * [1, 0.6, 0.3][phase - 1]; return { s, b }; };
+    const booms = (move: string, phase: number) => { const { s } = lab4(phase), ticks: Extract<Ev, { e: 'boom' }>[][] = []; for (let i = 0; i < 2400; i++) { s.step(0.1); const l = of(s.drain(), 'boom').filter((e) => e.move === move); if (l.length) ticks.push(l); } return ticks; };
+    it('ทุกท่าเตือนอย่างน้อย 1.2 วินาที มีครบ 5 ท่า และไม่ออกนอกลาน', () => {
+      const seen = [1, 2, 3].map((ph) => { const { s, b } = lab4(ph), set = new Set<string>(); expect(s.snapshot().foe).toBe(3); for (let i = 0; i < 1500; i++) { s.step(0.1); expect(Math.hypot(b.x - ARENA.x, b.z - ARENA.z)).toBeLessThanOrEqual(ARENA.r); for (const e of s.drain()) if (e.e === 'warn' && e.id === b.id) { set.add(e.move); expect(e.dur).toBeGreaterThanOrEqual(1.2); } } return [...set].sort(); });
+      expect(seen).toEqual([['bolts', 'dive', 'lash'], ['bolts', 'dive', 'gale', 'lash'], ['bolts', 'dive', 'gale', 'lash', 'storm']]);
+    });
+    it('ช่องลมสลับกัน ที่ที่เพิ่งโดนจะปลอดภัยในรอบถัดไป', () => {
+      const g = booms('gale', 2); expect(g.length).toBeGreaterThan(3);
+      for (let i = 0; i + 1 < g.length; i += 2) for (const l of g[i]) { if (l.shape.s !== 'line') throw new Error(); const { x, z, rot, len } = l.shape, mx = x + Math.sin(rot) * len / 2, mz = z + Math.cos(rot) * len / 2; expect(inside(l.shape, mx, mz)).toBe(true); expect(g[i + 1].some((o) => inside(o.shape, mx, mz, 0.4))).toBe(false); }
+    });
+    it('ตาพายุอยู่ในลาน และวิ่งจากตาเดิมไปตาใหม่ทัน', () => {
+      const g = booms('storm', 3).map((l) => l[0].shape); expect(g.length).toBeGreaterThan(5);
+      g.forEach((s, i) => { if (s.s !== 'ring') throw new Error(); expect(Math.hypot(s.x - ARENA.x, s.z - ARENA.z)).toBeLessThan(ARENA.r - s.r0); expect(inside(s, s.x, s.z, 0.5)).toBe(false); for (let a = 0; a < 6; a++) expect(inside(s, ARENA.x + Math.sin(a) * (ARENA.r - 0.5), ARENA.z + Math.cos(a) * (ARENA.r - 0.5))).toBe(Math.hypot(ARENA.x + Math.sin(a) * (ARENA.r - 0.5) - s.x, ARENA.z + Math.cos(a) * (ARENA.r - 0.5) - s.z) > s.r0); if (i % 3) { const q = g[i - 1]; expect(Math.hypot(q.x - s.x, q.z - s.z)).toBeLessThanOrEqual(DRAGON.storm.again * SPEED); } });
+    });
+    it('สายฟ้าลงที่เท้าแต่ละคน 4 ครั้ง คนที่วิ่งต่อเนื่องไม่โดน', () => {
+      const { s, b } = lab4(1), p = s.debug.ps[0]; let hits = 0, n = 0; s.debug.ps[1].st = 'gone';
+      for (let i = 0; i < 1500; i++) { const a = i * 0.1 * SPEED / 12; p.x = ARENA.x + Math.sin(a) * 12; p.z = ARENA.z + Math.cos(a) * 12; b.x = ARENA.x; b.z = ARENA.z; s.step(0.1); const ev = s.drain(); if (of(ev, 'boom').some((e) => e.move === 'bolts')) { n++; hits += of(ev, 'hurt').length; } }
+      expect(n).toBeGreaterThan(7); expect(n % 4).toBe(0); expect(hits).toBe(0);
+    });
+  });
   describe('ศึกสองอสูร', () => {
     const duo = (n = 2) => { const s = new Sim({ players: Array.from({ length: n }, (_, i) => ({ id: i + 1, cls: 'sword' as const })), tier: 1, stage: 3, seed: 4 }); s.debug.ps.forEach((p) => { p.hp = p.max = 1e9; }); return s; };
     const boss = (s: Sim) => s.debug.es.find((e) => e.k === 'boss'), go = (s: Sim, sec: number) => { const ev: Ev[] = []; for (let i = 0; i < sec * 10; i++) { s.step(0.1); ev.push(...s.drain()); } return ev; };
@@ -164,7 +185,7 @@ describe('วงเตือนและการหลบ', () => {
       q.st = 'ok'; q.hp = 1; go(s, 0.3); expect(s.result).toBeNull(); expect(s.debug.ps.every((x) => x.st === 'ok')).toBe(true);
     });
   });
-  it('ด่านที่ไม่รู้จักกลับไปเป็นด่านแรก', () => { for (const stage of [0, 4, NaN, undefined]) expect(new Sim({ players: [{ id: 1, cls: 'sword' }], tier: 1, stage, seed: 1 }).stage).toBe(1); });
+  it('ด่านที่ไม่รู้จักกลับไปเป็นด่านแรก', () => { for (const stage of [0, 5, NaN, undefined]) expect(new Sim({ players: [{ id: 1, cls: 'sword' }], tier: 1, stage, seed: 1 }).stage).toBe(1); });
   it('รูปทรงพื้นที่ถูกต้อง', () => {
     expect(inside({ s: 'fan', x: 0, z: 0, r: 5, rot: 0, half: 0.5 }, 0, 4)).toBe(true);
     expect(inside({ s: 'fan', x: 0, z: 0, r: 5, rot: 0, half: 0.5 }, 0, -4)).toBe(false);

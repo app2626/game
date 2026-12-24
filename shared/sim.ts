@@ -1,5 +1,5 @@
 import {
-  ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, FOX, GRACE, MOBS, REGEN, REGEN_WAIT, REVIVE_HP,
+  ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FOX, GRACE, MOBS, REGEN, REGEN_WAIT, REVIVE_HP,
   REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, TIERS, hurtScale, partyScale, waveSize,
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
@@ -347,7 +347,7 @@ export class Sim {
   }
   private spawn(k: EnemyKind, x: number, z: number): Enemy {
     const scale = partyScale(this.size);
-    const hp = Math.round(k === 'boss' ? (this.foe === 2 ? FOX : BOSS).hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale);
+    const hp = Math.round(k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON }[this.foe].hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale);
     const e: Enemy = {
       id: this.nextId++, k, x, z, r: 0, hp, max: hp, dmg: this.tier.mob, busyUntil: this.t + (k === 'boss' ? 2.6 : 0.8 + this.rnd()),
       target: -1, retarget: 0, mv: false, lastMove: '', slowUntil: 0,
@@ -378,7 +378,7 @@ export class Sim {
       const s = Math.min(v * (this.t < e.slowUntil ? BOSS_SLOW : 1) * dt, d - stop);
       e.x += Math.sin(rot) * s; e.z += Math.cos(rot) * s; e.mv = true;
     };
-    if (e.k === 'boss') return this.foe === 2 ? this.foxThink(e, d, rot, walk) : this.bossThink(e, d, rot, walk);
+    if (e.k === 'boss') return (this.foe === 3 ? this.dragonThink : this.foe === 2 ? this.foxThink : this.bossThink).call(this, e, d, rot, walk);
     const def = MOBS[e.k], dmg = def.dmg * e.dmg, rest = (s: number) => { e.busyUntil += s + this.rnd() * 0.8; };
     if (e.k === 'leaf') {
       if (d < 2.4) { this.warn(e, { s: 'fan', x: e.x, z: e.z, r: 3, rot, half: 0.9 }, 0.8, dmg, 'claw'); rest(0.9); } else walk(def.speed, 1.8);
@@ -456,6 +456,64 @@ export class Sim {
       if (more && next) this.blink(e, next, more - 1, rest); else e.busyUntil += rest;
     });
     if (more) e.busyUntil += 0.5;
+  }
+  /** มังกร: กวาดหน้าหลัง สายฟ้าไล่ตาม พุ่งผ่าลาน ลมเป็นช่องแล้วสลับ และพายุที่ปลอดภัยเฉพาะในตา */
+  private dragonThink(e: Enemy, d: number, rot: number, walk: (v: number, stop: number) => void) {
+    const m = this.tier.mob, rest = this.phase === 3 ? 0.9 : 1.1, { x, z } = e, bored = this.t - e.busyUntil > 2;
+    if (!bored && d > 15) return walk(DRAGON.speed * 1.4, 9);
+    if (!bored && d > 9) { walk(DRAGON.speed, 8); if (this.rnd() < 0.94) return; }
+    const opts: [string, number][] = [['lash', d < 9 ? 3 : 0], ['bolts', 2], ['dive', d > 5 ? 2.2 : 1.2]];
+    if (this.phase >= 2) opts.push(['gale', 2.2]);
+    if (this.phase >= 3) opts.push(['storm', 2]);
+    const pool = opts.filter(([k, w]) => w > 0 && k !== e.lastMove);
+    let roll = this.rnd() * pool.reduce((s, o) => s + o[1], 0);
+    const k = pool.find((o) => (roll -= o[1]) <= 0)?.[0] ?? pool[0][0];
+    e.lastMove = k;
+    if (k === 'lash') {
+      const { r, half, warn, dmg } = DRAGON.lash;
+      this.warn(e, [0, Math.PI].map((a): Shape => ({ s: 'fan', x, z, r, rot: wrap(rot + a), half })), warn, dmg * m, 'lash');
+    } else if (k === 'bolts') {
+      const { n, gap, warn, dmg, r } = DRAGON.bolts, strike = () => this.warn(e, this.alive().map((p): Shape => ({ s: 'circle', x: r2(p.x), z: r2(p.z), r })), warn, dmg * m, 'bolts');
+      strike(); for (let i = 1; i < n; i++) this.later(i * gap, strike, e.id);
+      e.busyUntil = this.t + (n - 1) * gap + warn + 0.5;
+    } else if (k === 'dive') return this.dive(e, this.get(e.target)!, this.phase >= 2 ? 1 : 0, rest);
+    else if (k === 'gale') {
+      const { w, pitch, warn, again, dmg } = DRAGON.gale, a = this.rnd() * TAU;
+      const lanes = (off: number) => Array.from({ length: 6 }, (_, i) => (i - 3) * pitch + off).filter((o) => Math.abs(o) < ARENA.r - 1).map((o): Shape => {
+        const h = Math.sqrt(ARENA.r ** 2 - o * o);
+        return { s: 'line', x: r2(ARENA.x + Math.cos(a) * o - Math.sin(a) * h), z: r2(ARENA.z - Math.sin(a) * o - Math.cos(a) * h), rot: a, len: r2(h * 2), w };
+      });
+      this.warn(e, lanes(0), warn, dmg * m, 'gale', () => { this.warn(e, lanes(pitch / 2), again, dmg * m, 'gale'); e.busyUntil += rest; });
+      e.busyUntil += 0.5;
+      return;
+    } else {
+      const al = this.alive(), mid = (g: (p: Player) => number) => al.reduce((s, p) => s + g(p), 0) / al.length;
+      return this.storm(e, mid((p) => p.x), mid((p) => p.z), DRAGON.storm.n, rest);
+    }
+    e.busyUntil += rest;
+  }
+  /** พุ่งผ่าลานเป็นเส้นตรงผ่านเป้าหมาย ไปหยุดอีกฝั่ง */
+  private dive(e: Enemy, p: Player, more: number, rest: number) {
+    const { warn, dmg, w } = DRAGON.dive, [px, pz] = this.inArena(p.x, p.z), a = Math.atan2(px - e.x, pz - e.z), sx = Math.sin(a), sz = Math.cos(a);
+    const ox = px - ARENA.x, oz = pz - ARENA.z, along = ox * sx + oz * sz, h = Math.sqrt(Math.max(1, ARENA.r ** 2 - (ox * ox + oz * oz - along * along)));
+    const x = r2(px - sx * (along + h)), z = r2(pz - sz * (along + h));
+    this.warn(e, { s: 'line', x, z, rot: a, len: r2(h * 2), w }, warn, dmg * this.tier.mob, 'dive', () => {
+      [e.x, e.z] = this.inArena(x + sx * h * 2, z + sz * h * 2); e.r = a;
+      const rest2 = this.alive().filter((o) => o !== p), next = rest2[Math.floor(this.rnd() * rest2.length)] ?? this.alive()[0];
+      if (more && next) this.dive(e, next, more - 1, rest); else e.busyUntil += rest;
+    });
+    if (more) e.busyUntil += 0.5;
+  }
+  /** ตาพายุย้ายไปใกล้ๆ จุดเดิมทุกครั้ง วิ่งตามทัน */
+  private storm(e: Enemy, x0: number, z0: number, left: number, rest: number) {
+    const { warn, again, dmg, eye, n } = DRAGON.storm, a = this.rnd() * TAU, far = left === n ? 4 : 7;
+    let x = x0 + Math.sin(a) * far, z = z0 + Math.cos(a) * far; const c = Math.hypot(x - ARENA.x, z - ARENA.z);
+    if (c > 11) { x = ARENA.x + (x - ARENA.x) * 11 / c; z = ARENA.z + (z - ARENA.z) * 11 / c; }
+    x = r2(x); z = r2(z);
+    this.warn(e, { s: 'ring', x, z, r0: eye, r: r2(Math.hypot(x - ARENA.x, z - ARENA.z) + ARENA.r + 0.5) }, left === n ? warn : again, dmg * this.tier.mob, 'storm', () => {
+      if (left > 1) this.storm(e, x, z, left - 1, rest); else e.busyUntil += rest;
+    });
+    if (left > 1) e.busyUntil += 0.5;
   }
   private inArena(x: number, z: number): [number, number] {
     const dx = x - ARENA.x, dz = z - ARENA.z, d = Math.hypot(dx, dz), m = ARENA.r - 3;

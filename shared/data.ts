@@ -92,11 +92,23 @@ export const FOX = {
   tideIn: { warn: 1.5, dmg: 170, r: 6.5 },
   tideOut: { warn: 1.4, dmg: 170, r0: 6, r1: 19 },
 };
+/** มังกรเมฆา เน้นขยับไม่หยุด: สายฟ้าไล่ตาม พุ่งผ่าลาน ลมเป็นช่องสลับ และตาพายุที่ย้ายที่ */
+export const DRAGON = {
+  name: 'มังกรเมฆาอัสนี', hp: 23000, speed: 4.6,
+  /** กวาดหน้าและหลังพร้อมกัน ข้างลำตัวปลอดภัย */
+  lash: { warn: 1.3, dmg: 130, r: 9, half: 0.85 },
+  /** ผ่าลงที่เท้าทุกคนซ้ำๆ */
+  bolts: { warn: 1.2, dmg: 110, r: 2.8, n: 4, gap: 0.7 },
+  dive: { warn: 1.5, dmg: 170, w: 6 },
+  /** ช่องลม แล้วสลับช่อง */
+  gale: { warn: 1.6, again: 1.4, dmg: 150, w: 4, pitch: 7.8 },
+  /** ทั้งลานโดน ยกเว้นในตาพายุ */
+  storm: { warn: 2.6, again: 2, dmg: 170, eye: 4.6, n: 3 },
+};
 /** ด่านให้เลือก ทุกด่านใช้เส้นทางและลานบอสรูปเดียวกัน ต่างที่ฉาก ลำดับศัตรู และบอส */
-/** บอสตัวที่ 1 และ 2 */
-export type Foe = 1 | 2;
+export type Foe = 1 | 2 | 3;
 export const FOES: Record<Foe, { name: string; task: string }> = {
-  1: { name: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี' }, 2: { name: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง' },
+  1: { name: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี' }, 2: { name: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง' }, 3: { name: DRAGON.name, task: 'ปราบมังกรเมฆาอัสนี' },
 };
 /** foes = บอสที่ต้องสู้ตามลำดับ bonus = ตัวคูณ EXP และหยก ด่านที่ไม่มีระลอกเริ่มหน้าลานบอสเลย */
 export interface StageDef { name: string; boss: string; blurb: string; foes: Foe[]; bonus: number; waves: MobKind[][] }
@@ -104,6 +116,7 @@ export const STAGES: StageDef[] = [
   { name: 'หุบเขาใบไม้แดง', boss: BOSS.name, blurb: 'บอสพ่นไฟและกระโดดทับ ออกจากวงให้ทัน', foes: [1], bonus: 1, waves: [['leaf', 'leaf', 'lantern'], ['leaf', 'wolf', 'lantern'], ['wolf', 'leaf', 'wolf', 'lantern']] },
   { name: 'ทะเลสาบจันทร์เยือกแข็ง', boss: FOX.name, blurb: 'บอสหายตัวและปักหนามน้ำแข็ง ยืนในช่องว่าง แยกกันยืน', foes: [2], bonus: 1, waves: [['wolf', 'leaf', 'leaf'], ['lantern', 'leaf', 'wolf'], ['wolf', 'lantern', 'wolf', 'leaf']] },
   { name: 'ศึกสองอสูร', boss: 'พยัคฆ์ แล้วต่อด้วยจิ้งจอก', blurb: 'เจอบอสทันที ล้มตัวแรกแล้วพักสั้นๆ ก่อนตัวที่สองลงมา', foes: [1, 2], bonus: 1.5, waves: [] },
+  { name: 'ยอดเขาเหนือเมฆ', boss: DRAGON.name, blurb: 'สายฟ้าไล่ตามและพายุทั้งลาน ขยับตลอดและวิ่งเข้าตาพายุ', foes: [3], bonus: 1, waves: [['lantern', 'leaf', 'leaf'], ['wolf', 'lantern', 'leaf'], ['wolf', 'lantern', 'wolf', 'leaf']] },
 ];
 /** ความยาก 4 ระดับ: เลเวลที่ปลดล็อก ตัวคูณศัตรู และรางวัลเมื่อชนะ */
 export const TIERS = [

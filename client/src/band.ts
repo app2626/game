@@ -1,5 +1,5 @@
 /** วงดนตรีของเกม แต่งและสังเคราะห์สดทั้งหมด ใช้ได้ทั้งตอนเล่นจริงและตอนเรนเดอร์ออกมาตรวจ */
-export type Song = 'calm' | 'fight' | 'boss' | 'fox';
+export type Song = 'calm' | 'fight' | 'boss' | 'fox' | 'dragon';
 /** โน้ตหนึ่งตัว: เริ่มที่ช่องไหน (16 ช่องต่อห้อง) ขั้นเสียง และยาวกี่ช่อง */
 type Note = [at: number, deg: number, len: number];
 type Chord = [root: number, minor: 0 | 1];
@@ -25,6 +25,11 @@ export const SHEETS: Record<Song, Sheet> = {
   boss: {
     step: 0.12, loop: 16, chords: [[-3, 1], [-3, 1], [-7, 0], [-5, 0], [-3, 1], [0, 0], [2, 1], [-8, 1]],
     lead: [[[0, 4, 6], [6, 5, 2], [8, 7, 8]], [[0, 8, 2], [2, 7, 2], [4, 5, 4], [8, 4, 8]], [[0, 9, 6], [6, 8, 2], [8, 7, 4], [12, 5, 4]], [[0, 6, 8], [8, 8, 8]], [[0, 9, 4], [4, 10, 4], [8, 9, 4], [12, 8, 4]], [[0, 10, 6], [6, 8, 2], [8, 7, 8]], [[0, 6, 4], [4, 7, 4], [8, 9, 8]], [[0, 7, 4], [4, 8, 4], [8, 7, 8]]],
+  },
+  // มังกรเหนือเมฆ ขลุ่ยกับซอเดินคู่กัน เสียงกว้างและฮึกเหิม
+  dragon: {
+    step: 0.122, loop: 16, chords: [[-3, 1], [-7, 0], [-5, 0], [0, 0], [-7, 0], [-5, 0], [-8, 1], [-3, 1]],
+    lead: [[[0, 5, 3], [3, 7, 1], [4, 9, 8], [12, 8, 2], [14, 9, 2]], [[0, 10, 6], [6, 9, 2], [8, 8, 8]], [[0, 7, 3], [3, 8, 1], [4, 9, 4], [8, 11, 4], [12, 10, 4]], [[0, 9, 12]], [[0, 10, 3], [3, 11, 1], [4, 10, 4], [8, 9, 4], [12, 8, 4]], [[0, 7, 4], [4, 8, 4], [8, 10, 6], [14, 9, 2]], [[0, 8, 3], [3, 7, 1], [4, 6, 4], [8, 7, 2], [10, 8, 2], [12, 6, 4]], [[0, 5, 14]]],
   },
   // จิ้งจอกใต้จันทร์ ขลุ่ยนำ พิณระรัว ลึกลับกว่าเพลงพยัคฆ์
   fox: {
@@ -82,10 +87,11 @@ export class Band {
 
   /** เล่นช่องที่ n ของเพลง heat 1–3 คือความเดือดของบอส คืนเวลาที่ช่องนี้กินไป */
   play(song: Song, n: number, t: number, heat = 1): number {
-    const S = SHEETS[song], b = n % 16, bar = Math.floor(n / 16) % S.loop, i = bar % 8, sung = bar < 8 || (song !== 'calm' && song !== 'fight' && heat > 1), [root, minor] = S.chords[i], tri = [0, minor ? 3 : 4, 7, 12], step = S.step * (song === 'boss' || song === 'fox' ? [1, 0.96, 0.91][heat - 1] : 1);
+    const S = SHEETS[song], b = n % 16, bar = Math.floor(n / 16) % S.loop, i = bar % 8, sung = bar < 8 || (song !== 'calm' && song !== 'fight' && heat > 1), [root, minor] = S.chords[i], tri = [0, minor ? 3 : 4, 7, 12], step = S.step * (song !== 'calm' && song !== 'fight' ? [1, 0.96, 0.91][heat - 1] : 1);
     if (sung) for (const [at, d, len] of S.lead[i]) if (at === b) {
       const long = len * step, hi = semi(d);
       if (song === 'fox') { this.flute(hi, t, long, 0.085, at === 0 || len >= 4); if (heat > 1) this.fiddle(hi - 12, t, long, 0.028, at ? semi(d - 1) - 12 : hi - 12); if (heat > 2) this.pluck(hi + 12, t, 0.07, 0.04); }
+      else if (song === 'dragon') { this.flute(hi, t, long, 0.075, len >= 6); this.fiddle(hi - 12, t, long, 0.034, at ? semi(d - 1) - 12 : hi - 12); if (heat > 2) this.fiddle(hi, t, long, 0.026, hi); }
       else if (song === 'boss') { this.fiddle(hi, t, long, 0.05, at ? semi(d - 1) : hi); if (heat > 2) this.flute(hi + 12, t, long, 0.035); } else this.flute(hi, t, long, song === 'calm' ? 0.105 : 0.085, len >= 4 && (at === 0 || at === 8));
     }
     if (song === 'calm') {
@@ -94,7 +100,8 @@ export class Band {
       if (b % 4 === 2 || (!sung && b % 2 === 0 && b)) this.pluck(root + tri[[1, 2, 3, 2, 1, 3, 2, 1][(b >> 1) % 8]], t, sung ? 0.075 : 0.105);
       if (!sung && b === 12) this.pluck(root + 24, t, 0.07, 0.05); return step;
     }
-    const fox = song === 'fox', boss = song === 'boss' || fox;
+    const fox = song === 'fox', dragon = song === 'dragon', boss = song === 'boss' || fox || dragon;
+    if (dragon && b === 8 && heat > 1) this.pad(root + 7, t, step * 8, 0.022, 900); if (dragon && (b === 4 || b === 12)) this.drum(t, 88, 0.2);
     if (fox && b % 2 && (heat > 1 || b % 4 === 3)) this.pluck(root + tri[[3, 1, 2, 0][(b >> 1) % 4]] + 12, t, 0.045);
     if (b === 0 || b === 8 || (boss && (b === 3 || b === 11)) || (heat > 2 && b === 14)) this.drum(t, 62, b ? 0.32 : 0.42); if (b === 6 || (boss && b === 14)) this.drum(t, 105, 0.17); if (b % 4 === 2) this.hiss(t, 0.04, 0.05, 6200); if (heat > 1 && b % 2) this.hiss(t, 0.022, 0.035, 8200);
     if (boss && b === 0 && i === 0) this.gong(t, 0.07); if (b === 0) this.pad(root - 12, t, step * 16, boss ? 0.04 : 0.024, boss ? 520 : 650);

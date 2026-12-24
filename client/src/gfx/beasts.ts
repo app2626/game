@@ -1,5 +1,6 @@
 import * as T from 'three';
-import type { EnemyKind } from '../../../shared/data';
+import type { EnemyKind, Foe } from '../../../shared/data';
+import { Dragon } from './dragon';
 import { GLSL_N3, fbm, mat4, merge, rng, softDot } from './env';
 import { setFlash, toon } from './toon';
 
@@ -7,7 +8,7 @@ type P3 = [number, number, number];
 interface Cap { a: P3; b: P3; ra: number; rb: number; bone: number }
 
 /** ปั้นผิวจากแท่งกลมหลายแท่งที่หลอมรวมกัน (surface nets) แล้วผูกกระดูกให้อัตโนมัติ */
-function sculpt(caps: Cap[], cell: number, k: number, rough: number): T.BufferGeometry {
+export function sculpt(caps: Cap[], cell: number, k: number, rough: number): T.BufferGeometry {
   const lo: P3 = [9, 9, 9], hi: P3 = [-9, -9, -9];
   for (const c of caps) for (const [p, r] of [[c.a, c.ra], [c.b, c.rb]] as [P3, number][]) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i] - r - cell * 2); hi[i] = Math.max(hi[i], p[i] + r + cell * 2); }
   const n = [0, 1, 2].map((i) => Math.ceil((hi[i] - lo[i]) / cell) + 1), F = new Float32Array(n[0] * n[1] * n[2]).fill(9);
@@ -54,7 +55,7 @@ function beastCaps(kind: Beast): Cap[] {
   const T4: P3 = [0, 1.2, -1.84], tw = wolf ? 1.5 : 1; add('t1', JOINT.t1, JOINT.t2, 0.09, 0.075 * tw); add('t2', JOINT.t2, JOINT.t3, 0.075 * tw, 0.07 * tw); add('t3', JOINT.t3, JOINT.t4, 0.07 * tw, 0.06 * tw); add('t4', JOINT.t4, T4, 0.06 * tw, wolf ? 0.02 : 0.075); return c;
 }
 const geoCache = new Map<string, T.BufferGeometry>();
-const geo = (k: string, f: () => T.BufferGeometry) => { let g = geoCache.get(k); if (!g) geoCache.set(k, (g = f())); return g; };
+export const geo = (k: string, f: () => T.BufferGeometry) => { let g = geoCache.get(k); if (!g) geoCache.set(k, (g = f())); return g; };
 
 const flameMat = (color: string, hot: string) => new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { t: { value: 0 }, a: { value: 1 }, c: { value: new T.Color(color) }, h: { value: new T.Color(hot) } },
   vertexShader: 'attribute vec4 o; varying vec2 u; varying float k; uniform float t; void main(){ u = uv; k = o.w; vec4 v = viewMatrix * vec4(o.xyz, 1.); float s = abs(o.w) * (1. + .12 * sin(t * 9. + o.w * 77.)); v.xy += (position.xy + vec2(0., .32)) * vec2(s, s * 1.75); gl_Position = projectionMatrix * v; }',
@@ -196,6 +197,6 @@ class Spirit implements Actor {
   }
   dispose() { this.group.removeFromParent(); this.mats.forEach((m) => m.dispose()); }
 }
-/** cold = อสูรของทะเลสาบน้ำแข็ง */
-export function beast(k: EnemyKind, detail: number, cold = false): Actor { return k === 'boss' ? new Quad(cold ? 'fox' : 'tiger', cold ? 2.6 : 2.75, detail) : k === 'wolf' ? new Quad('wolf', 1.0, detail, cold) : new Spirit(k === 'lantern', cold); }
+/** f = บอสของช่วงนั้น ลูกน้องของจิ้งจอกเป็นร่างน้ำแข็ง */
+export function beast(k: EnemyKind, detail: number, f: Foe = 1): Actor { const cold = f === 2; return k === 'boss' && f === 3 ? new Dragon(detail) : k === 'boss' ? new Quad(cold ? 'fox' : 'tiger', cold ? 2.6 : 2.75, detail) : k === 'wolf' ? new Quad('wolf', 1.0, detail, cold) : new Spirit(k === 'lantern', cold); }
 export const isTiger = (a: Actor): a is Actor & { mouth(o: T.Vector3): T.Vector3 } => 'mouth' in a;

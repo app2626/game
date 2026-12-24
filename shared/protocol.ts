@@ -3,7 +3,7 @@ import { cleanGrow, type Grow } from './progress';
 import { cleanWear } from './shop';
 import type { Ev, Snap } from './sim';
 
-export const VERSION = 7;
+export const VERSION = 8;
 export const MAX_MSG = 512;
 export const NAME_MIN = 2, NAME_MAX = 16;
 
