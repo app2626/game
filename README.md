@@ -7,12 +7,12 @@
 ทำครั้งเดียว ใช้บัญชีฟรีสองบัญชี และทำจากมือถือได้
 
 1. โค้ดอยู่ใน GitHub ที่ `app2626/facebook` แล้ว ไม่ต้องทำอะไรเพิ่ม
-2. สมัคร [Cloudflare](https://dash.cloudflare.com/sign-up) แล้วเข้าเมนู **Workers & Pages** กด **Create** แล้วเลือกนำเข้าจาก Git
+2. สมัคร [Cloudflare](https://dash.cloudflare.com/sign-up) แล้วเข้าเมนู **Workers & Pages** กด **Create application** แล้วเลือก **GitHub**
 3. เลือก repository `app2626/facebook` แล้วใส่ค่าตามนี้
    - Project name: `mekha-game` (ต้องตรงกับชื่อใน `wrangler.jsonc`)
    - Build command: `npm run build`
    - Deploy command: `npx wrangler deploy`
-4. กด Deploy รอจนเสร็จ จะได้ลิงก์ลงท้ายด้วย `.workers.dev` เปิดลิงก์นั้นแล้วกด **สร้างห้อง** ส่งลิงก์ห้องให้เพื่อนได้เลย
+4. กด **Save and Deploy** รอจนเสร็จ จะได้ลิงก์ลงท้ายด้วย `.workers.dev` เปิดลิงก์นั้นแล้วกด **สร้างห้อง** ส่งลิงก์ห้องให้เพื่อนได้เลย
 
 หลังจากนั้นทุกครั้งที่โค้ดใน GitHub เปลี่ยน Cloudflare จะอัปเดตเกมให้เอง ห้องที่เปิดอยู่ตอนนั้นจะปิด จึงควรอัปเดตตอนไม่มีใครเล่น
 
