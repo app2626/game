@@ -7,7 +7,7 @@ export interface ToonOpts {
   color?: T.ColorRepresentation; map?: T.Texture | null; side?: T.Side; alphaTest?: number; transparent?: boolean; opacity?: number;
   rim?: T.ColorRepresentation; rimPower?: number; rimGain?: number; glow?: T.ColorRepresentation; vertexColors?: boolean;
   /** GLSL ปรับ diffuseColor.rgb โดยใช้ตำแหน่งท่าพัก p */
-  paint?: string; uniforms?: Record<string, T.IUniform>; rest?: T.Matrix4; depthWrite?: boolean; name?: string;
+  paint?: string; /** GLSL เพิ่มแสงในตัวลงใน glow (vec3) */ lit?: string; flat?: boolean; uniforms?: Record<string, T.IUniform>; rest?: T.Matrix4; depthWrite?: boolean; name?: string;
 }
 /** วัสดุลงสีเป็นชั้นแบบอนิเมะ มีขอบแสง และระบายลายด้วยตำแหน่งบนตัวได้ */
 export function toon(o: ToonOpts): T.MeshToonMaterial {
@@ -15,6 +15,7 @@ export function toon(o: ToonOpts): T.MeshToonMaterial {
     color: o.color ?? '#fff', map: o.map ?? null, gradientMap: ramp, side: o.side ?? T.FrontSide, alphaTest: o.alphaTest ?? 0,
     transparent: o.transparent ?? false, opacity: o.opacity ?? 1, vertexColors: o.vertexColors ?? false, emissive: o.glow ?? '#000', depthWrite: o.depthWrite ?? true,
   });
+  if (o.flat) (m as unknown as { flatShading: boolean }).flatShading = true;
   const u: Record<string, T.IUniform> = {
     uRim: { value: new T.Color(o.rim ?? '#cfe0ff') }, uRimP: { value: o.rimPower ?? 3 }, uRimG: { value: o.rimGain ?? 0.45 },
     uRest: { value: o.rest ?? new T.Matrix4() }, uFlash: { value: 0 }, uFlashC: { value: new T.Color('#fff') }, ...o.uniforms,
@@ -27,9 +28,9 @@ export function toon(o: ToonOpts): T.MeshToonMaterial {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vRest; uniform vec3 uRim; uniform float uRimP, uRimG, uFlash; uniform vec3 uFlashC;\n${decl}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 p = vRest; ${o.paint ?? ''} }`)
-      .replace('#include <opaque_fragment>', `float rimV = pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), uRimP);\noutgoingLight += uRim * rimV * uRimG; outgoingLight = mix(outgoingLight, uFlashC, uFlash);\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `float rimV = pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), uRimP);\noutgoingLight += uRim * rimV * uRimG; { vec3 p = vRest, glow = vec3(0.); ${o.lit ?? ''} outgoingLight += glow; } outgoingLight = mix(outgoingLight, uFlashC, uFlash);\n#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'toon' + (o.paint ?? '') + decl;
+  m.customProgramCacheKey = () => 'toon' + (o.paint ?? '') + (o.lit ?? '') + decl;
   return m;
 }
 /** เส้นขอบสีเข้มรอบตัว: วาดซ้ำแบบพลิกด้าน */

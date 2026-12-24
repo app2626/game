@@ -31,8 +31,9 @@ const seg = new Intl.Segmenter('th', { granularity: 'grapheme' });
 export function cleanName(raw: unknown): string | null {
   if (typeof raw !== 'string' || raw.length > 200) return null;
   const s = raw.normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
+  // ขั้นต่ำนับสระและวรรณยุกต์ด้วย ชื่ออย่าง "บี" หรือ "ตี๋" ต้องใช้ได้ ส่วนความยาวสูงสุดนับตามที่ตาเห็น
   const n = [...seg.segment(s)].length;
-  return n >= NAME_MIN && n <= NAME_MAX && s.length <= NAME_MAX * 3 ? s : null;
+  return [...s].length >= NAME_MIN && /[\p{L}\p{N}]/u.test(s) && n <= NAME_MAX && s.length <= NAME_MAX * 3 ? s : null;
 }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e4;
