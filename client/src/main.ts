@@ -2,7 +2,7 @@ import '@fontsource/charmonman/thai-700.css'; import '@fontsource/charmonman/lat
 import '@fontsource/bai-jamjuree/thai-500.css'; import '@fontsource/bai-jamjuree/latin-500.css'; import '@fontsource/bai-jamjuree/thai-700.css'; import '@fontsource/bai-jamjuree/latin-700.css';
 import './style.css';
 import * as T from 'three';
-import { CLASSES, CLASS_IDS, STAGES, type ClassId, type SkillKey } from '../../shared/data';
+import { CLASSES, CLASS_IDS, EMOTES, SAYS, STAGES, type ClassId, type SkillKey } from '../../shared/data';
 import { NAME_MAX, cleanName, type Member, type ServerMsg } from '../../shared/protocol';
 import { $ui, button, el, fmt, glyph, mmss } from './dom';
 import { ICON, icon } from './icons';
@@ -13,6 +13,7 @@ import { growChip, growDialog, growOf, loadSave, putSave, questDialog, rewardBox
 import { shopButton, shopPanel } from './shop';
 import { questButton, tally } from './quests';
 import { moveDialog, takeMove } from './move';
+import { note } from './records';
 import { hasPerf, perfDialog, perfEnd, perfFrame, perfModel, perfRest, perfSnap, perfStart } from './perf';
 import type { Quest } from '../../shared/quest';
 import { coachAgain, coachDone } from './coach';
@@ -32,7 +33,7 @@ const WHY: Record<EndWhy, [string, string]> = {
 };
 const code6 = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 let cls = (CLASS_IDS.includes(store.get('cls') as ClassId) ? store.get('cls') : 'sword') as ClassId, name = cleanName(store.get('name')) ?? '', renderer: T.WebGLRenderer, portraits: Record<ClassId, string>, court: Court, quality: Quality = 1, scale = 1;
-let link: Link | null = null, run: Run | null = null, room: Extract<ServerMsg, { t: 'room' }> | null = null, screen: HTMLElement | null = null, local = false, result: Extract<ServerMsg, { t: 'end' }> | null = null, tagEls: { key: string; e: HTMLElement }[] = [], runNames = new Map<number, Member>(), wait = 0, prize: { r: Reward; before: Save; after: Save; quests: Quest[] } | null = null, smooth = '', channel: Channel | null | undefined, refresh = () => {}, shopping = false; const jobs: (() => void)[] = [], thumbs = new Map<string, string>();
+let link: Link | null = null, run: Run | null = null, room: Extract<ServerMsg, { t: 'room' }> | null = null, screen: HTMLElement | null = null, local = false, result: Extract<ServerMsg, { t: 'end' }> | null = null, tagEls: { key: string; e: HTMLElement }[] = [], runNames = new Map<number, Member>(), wait = 0, prize: { r: Reward; before: Save; after: Save; quests: Quest[]; rec: string } | null = null, smooth = '', channel: Channel | null | undefined, refresh = () => {}, shopping = false; const jobs: (() => void)[] = [], thumbs = new Map<string, string>();
 
 function show(e: HTMLElement | null, pad: [number, number] | null = null) { screen?.remove(); screen = e; shopping = false; tagEls = []; if (e) ui.append(e); if (court) court.pad = pad ?? [0, 0]; }
 function fatal(h: string, p: string, label: string, on: () => void) { show(el('main', 'fatal', [el('h1', '', 'เมฆาพันธะ'), el('h2', '', h), el('p', '', p), button('gold', label, on)])); }
@@ -116,6 +117,16 @@ async function share(code: string) {
   if (touch && navigator.share) { try { await navigator.share({ title: 'เมฆาพันธะ', text, url: u }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(`${text}\n${u}`); toast('คัดลอกลิงก์แล้ว วางในแชตกลุ่มได้เลย'); } catch { const i = el('input', 'link', [], { readonly: '', 'aria-label': 'ลิงก์ห้อง' }), box = el('div', 'ask', [el('div', 'card', [el('h2', '', 'ลิงก์ห้อง'), i, button('gold', 'เสร็จ', () => box.remove())])]); i.value = u; ui.append(box); i.select(); }
 }
+/** คำพูดในห้องรอ เก็บไว้นอกหน้าจอ เพราะห้องรอวาดใหม่ทุกครั้งที่มีคนเปลี่ยนอะไร */
+const talks = new Map<number, { t: string; end: number }>(); let talking = false; const LOBBY_SAYS = [5, 4, 3, 2, 6, 7];
+function bubble(id: number) {
+  const x = talks.get(id), left = x ? x.end - performance.now() : 0, at = tagEls.find((t) => t.key === 'm' + id)?.e; at?.querySelector('.bub')?.remove(); if (!x || left <= 0) { talks.delete(id); return; }
+  const b = el('span', 'bub', x.t, { role: 'status' }); at?.append(b); setTimeout(() => b.remove(), left);
+}
+function talkMenu() {
+  const go = (m: { t: 'say' | 'emote'; i: number }) => { link?.send(m); talking = false; box.hidden = true; }, box = el('div', 'says', [...LOBBY_SAYS.map((i) => button('', SAYS[i], () => go({ t: 'say', i }))), ...EMOTES.map((t, i) => button('em', t, () => go({ t: 'emote', i })))]); box.hidden = !talking;
+  return [button('mini talk', [glyph(ICON.chat)], () => { sfx('tap'); talking = !talking; box.hidden = !talking; }, { 'aria-label': 'ทักทายเพื่อนในห้อง' }), box] as const;
+}
 function lobby() {
   let r = room!; if (local || !link?.code) return; music('calm'); const humans = r.members.filter((m) => !m.bot).length, bots = r.members.length - humans; if (r.phase === 'run') r = { ...r, members: r.members.filter((m) => !m.bot) }; const me = r.members.find((m) => m.id === r.you); if (!me) return; cls = me.cls; const host = r.host === r.you, others = r.members.filter((m) => m.id !== r.host && m.on), ready = others.every((m) => m.ready), busy = r.phase === 'run', c = link.code;
   const main = busy ? el('p', 'note', 'เพื่อนกำลังลุยอยู่ จบรอบแล้วเข้าไปด้วยกันได้') : host ? button('gold big', ready ? (r.members.length > 1 ? 'เริ่มลุย' : 'ลุยคนเดียว') : 'รอเพื่อนกดพร้อม', () => { unlock(); goWide(); link?.send({ t: 'start' }); }) : button(me.ready ? 'ghost big' : 'gold big', me.ready ? 'ยกเลิกพร้อม' : 'พร้อมแล้ว', () => { unlock(); goWide(); sfx('tap'); link?.send({ t: 'ready', on: !me.ready }); });
@@ -123,9 +134,9 @@ function lobby() {
   const lv = button(host && !busy ? 'jade' : 'ghost', [el('small', '', STAGES[r.stage - 1].name), el('span', '', `ระดับ ${r.tier}`)], () => { sfx('tap'); questDialog(r.stage, r.tier, 'ตกลง', (stage, n) => { keep(stage, n); link?.send({ t: 'stage', n: stage }); link?.send({ t: 'tier', n }); }); }, { 'aria-label': `ด่าน${STAGES[r.stage - 1].name} ความยากระดับ ${r.tier}` }); lv.classList.add('where'); lv.disabled = !host || busy;
   const free = 4 - humans, ai = host && !busy && free > 0 && button(bots ? 'jade' : 'ghost', [el('small', '', 'เพื่อน AI'), el('span', '', bots ? `${bots} คน` : 'ไม่มี')], () => { const n = bots >= free ? 0 : bots + 1; sfx('tap'); store.set('bots', String(n)); link?.send({ t: 'bots', n }); }, { 'aria-label': `เพื่อน AI ${bots} คน แตะเพื่อเปลี่ยนจำนวน` }); if (ai) ai.classList.add('where', 'ai');
   const bar = el('section', 'lobbybar', [el('div', 'rc', [el('span', '', 'รหัสห้อง'), el('strong', '', c)]), button(free > 0 ? 'jade' : 'ghost', 'ชวนเพื่อน', () => void share(c)), ai, lv, classPicker((k) => link?.send({ t: 'cls', cls: k })), main]);
-  const tags = el('div', r.members.length > 2 ? 'tags many' : 'tags'), e = el('main', 'lobby', [el('header', '', [button('mini', [glyph(ICON.exit)], quit, { 'aria-label': 'ออกจากห้อง' }), el('h2', '', `ปาร์ตี้ ${r.members.length}/4`), shopButton(() => openShop(() => (room ? lobby() : menu()))), growChip(cls, () => openGrow('m' + r.you, () => {}))]), tags, bar]); show(e, [0, 0]); court.pad = [0, Math.max(0, innerHeight - bar.getBoundingClientRect().top) * 0.9];
+  const [talk, says] = talkMenu(), tags = el('div', r.members.length > 2 ? 'tags many' : 'tags'), e = el('main', 'lobby', [el('header', '', [button('mini', [glyph(ICON.exit)], quit, { 'aria-label': 'ออกจากห้อง' }), el('h2', '', `ปาร์ตี้ ${r.members.length}/4`), shopButton(() => openShop(() => (room ? lobby() : menu()))), growChip(cls, () => openGrow('m' + r.you, () => {}))]), tags, talk, says, bar]); show(e, [0, 0]); court.pad = [0, Math.max(0, innerHeight - bar.getBoundingClientRect().top) * 0.9];
   court.set(r.members.map((m) => ({ key: 'm' + m.id, cls: m.cls, wear: m.wear })));
-  for (const m of r.members) { const t = el('div', `who${m.id === r.you ? ' me' : ''}`, [m.id === r.host && glyph(ICON.crown, 'crown'), el('b', '', [m.name, el('small', '', ` Lv.${m.lv}`)]), el('span', m.on && (m.ready || m.id === r.host) ? 'ok' : '', m.bot ? 'เพื่อน AI' : !m.on ? 'เน็ตหลุด' : m.run && busy ? 'กำลังลุย' : m.id === r.host ? 'หัวหน้าห้อง' : m.ready ? 'พร้อมแล้ว' : 'ยังไม่พร้อม')]); tags.append(t); tagEls.push({ key: 'm' + m.id, e: t }); }
+  for (const m of r.members) { const t = el('div', `who${m.id === r.you ? ' me' : ''}`, [m.id === r.host && glyph(ICON.crown, 'crown'), el('b', '', [m.name, el('small', '', ` Lv.${m.lv}`)]), el('span', m.on && (m.ready || m.id === r.host) ? 'ok' : '', m.bot ? 'เพื่อน AI' : !m.on ? 'เน็ตหลุด' : m.run && busy ? 'กำลังลุย' : m.id === r.host ? 'หัวหน้าห้อง' : m.ready ? 'พร้อมแล้ว' : 'ยังไม่พร้อม')]); tags.append(t); tagEls.push({ key: 'm' + m.id, e: t }); bubble(m.id); }
 }
 
 // ---------- ข้อความจากห้อง ----------
@@ -135,8 +146,8 @@ function onMsg(m: ServerMsg) {
     if (m.phase === 'run' && me.run) { if (!run) startRun(m); else run.members(m.members); m.members.forEach((x) => runNames.set(x.id, x)); }
     else if (run && !run.ended) { leaveRun(); toast('รอบที่แล้วจบไปแล้ว'); lobby(); }
     else if (!run && !result && !shopping) lobby();
-  } else if (m.t === 'end') { if (run && !result) { result = m; const before = loadSave(), r = rewardOf(m.win, m.tier, room?.stage), after = gain(before, r), me = runNames.get(room?.you ?? -1); putSave(after); prize = { r, before, after, quests: tally({ win: m.win, stage: room?.stage ?? 1, cls: me?.cls ?? cls, friends: [...runNames.values()].filter((x) => !x.bot && x.id !== room?.you).length, time: m.time }) }; tellGrow(); measure(m.time); clearTimeout(wait); wait = window.setTimeout(results, m.win ? 4200 : 2600); } }
-  else if (run) { if (m.t === 's') perfSnap(performance.now()); run.msg(m); } else if ((m.t === 'emote' || m.t === 'say') && room) court.play('m' + m.id, m.t === 'emote' ? `emote${m.i}` : 'emote0');
+  } else if (m.t === 'end') { if (run && !result) { result = m; const before = loadSave(), r = rewardOf(m.win, m.tier, room?.stage), after = gain(before, r), me = runNames.get(room?.you ?? -1); putSave(after); prize = { r, before, after, quests: tally({ win: m.win, stage: room?.stage ?? 1, cls: me?.cls ?? cls, friends: [...runNames.values()].filter((x) => !x.bot && x.id !== room?.you).length, time: m.time }), rec: m.win ? note(room?.stage ?? 1, m.tier, { t: m.time, who: [...runNames.values()].filter((x) => !x.bot).map((x) => x.name), ai: [...runNames.values()].filter((x) => x.bot).length }) : '' }; tellGrow(); measure(m.time); clearTimeout(wait); wait = window.setTimeout(results, m.win ? 4200 : 2600); } }
+  else if (run) { if (m.t === 's') perfSnap(performance.now()); run.msg(m); } else if ((m.t === 'emote' || m.t === 'say') && room) { court.play('m' + m.id, m.t === 'emote' ? `emote${m.i}` : 'emote0'); sfx('tap'); const t = (m.t === 'emote' ? EMOTES : SAYS)[m.i]; if (t) { talks.set(m.id, { t, end: performance.now() + 3000 }); bubble(m.id); } }
 }
 function startRun(m: Extract<ServerMsg, { t: 'room' }>) {
   perfStart(); runAt = performance.now(); clearTimeout(wait); result = null; runNames = new Map(m.members.map((x) => [x.id, x])); const me = m.members.find((x) => x.id === m.you)!; show(null);
@@ -151,7 +162,7 @@ function results() {
   const r = result!; leaveRun(); music('calm'); const top = Math.max(1, ...r.stats.map((s) => s.dealt)), best = r.stats.reduce((a, b) => (b.dealt > a.dealt ? b : a)), heal = r.stats.reduce((a, b) => (b.healed > a.healed ? b : a));
   const rows = [...r.stats].sort((a, b) => b.dealt - a.dealt).map((s) => { const m = runNames.get(s.id), i = el('i'); i.style.width = `${(s.dealt / top) * 100}%`; return el('li', s.id === room?.you ? 'me' : '', [el('img', '', [], { src: portraits[m?.cls ?? 'sword'], alt: '' }), el('div', '', [el('b', '', m?.name ?? 'เพื่อน'), el('div', 'dm', [i])]), el('span', '', [el('small', '', 'ดาเมจ'), fmt(s.dealt)]), el('span', 'hl', [el('small', '', 'รักษา'), fmt(s.healed)]), el('em', '', s.id === best.id ? 'ตัวทำดาเมจ' : s.id === heal.id && heal.healed > 0 ? 'ผู้พิทักษ์' : '')]); });
   const next = () => { result = null; if (local) { connecting(`กำลังเข้าสู่${STAGES[(room?.stage ?? 1) - 1].name}…`); link?.send({ t: 'start' }); } else if (room) lobby(); };
-  const card = el('section', 'panel res', [el('h1', r.win ? 'win' : 'lose', r.win ? 'ปราบสำเร็จ' : 'พ่ายแพ้'), el('p', '', r.win ? `ใช้เวลา ${mmss(r.time)} นาที${smooth && ` · ${smooth}`}` : 'ลองหลบวงแดงให้พ้นก่อนค่อยสวน และรีบชุบเพื่อนที่ล้ม'), prize && rewardBox(prize.r, prize.before, prize.after, prize.quests.map((q) => `ภารกิจสำเร็จ: ${q.text} +${q.jade} หยก`)), el('ul', '', rows), hasPerf() && button('chip mini-link', 'ดูผลวัดความลื่นของเครื่องนี้', perfDialog), el('div', 'row foot', [canGrow(loadSave()) && button('jade', 'อัปเกรด', () => openGrow('me', () => {})), button('ghost', local ? 'กลับหน้าแรก' : 'ออกจากห้อง', quit), button('gold', local ? 'ลุยอีกรอบ' : 'กลับห้อง', next)])]);
+  const card = el('section', 'panel res', [el('h1', r.win ? 'win' : 'lose', r.win ? 'ปราบสำเร็จ' : 'พ่ายแพ้'), el('p', '', r.win ? `ใช้เวลา ${mmss(r.time)} นาที${smooth && ` · ${smooth}`}` : 'ลองหลบวงแดงให้พ้นก่อนค่อยสวน และรีบชุบเพื่อนที่ล้ม'), prize && rewardBox(prize.r, prize.before, prize.after, [...(prize.rec ? [prize.rec] : []), ...prize.quests.map((q) => `ภารกิจสำเร็จ: ${q.text} +${q.jade} หยก`)]), el('ul', '', rows), hasPerf() && button('chip mini-link', 'ดูผลวัดความลื่นของเครื่องนี้', perfDialog), el('div', 'row foot', [canGrow(loadSave()) && button('jade', 'อัปเกรด', () => openGrow('me', () => {})), button('ghost', local ? 'กลับหน้าแรก' : 'ออกจากห้อง', quit), button('gold', local ? 'ลุยอีกรอบ' : 'กลับห้อง', next)])]);
   show(el('main', 'result', [card])); fit(card); stand(); if (r.win) setTimeout(() => court.play('me', 'emote2'), 400);
 }
 
