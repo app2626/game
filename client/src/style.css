@@ -189,3 +189,7 @@ kbd { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); 
 .waiting .lobby .tags, .offline .lobby .tags { visibility: hidden; }
 @media (orientation: portrait) { .coach { left: 12px; right: 12px; bottom: calc(var(--B) + 300px); } .waiting .lobby::after { top: calc(var(--T) + 64px); } .hud:has(.coach:not([hidden])) .toasts { bottom: calc(var(--B) + 372px); } }
 @media (prefers-reduced-motion: reduce) { .teach { animation: none; box-shadow: 0 0 0 4px #fff; } }
+/* ภารกิจประจำวัน */
+.daily { display: inline-flex; align-items: center; gap: 9px; margin-top: 8px; pointer-events: auto; } .daily b { color: var(--gold); font-variant-numeric: tabular-nums; } .daily.all b { color: var(--jade); }
+@media (orientation: portrait) { .daily { position: absolute; left: 12px; top: -10px; flex-direction: column; gap: 0; margin: 0; padding: 4px 9px; font-size: 12px; line-height: 1.5; } }
+.qs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; } .qs li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 9px 12px; border-radius: 6px; background: #0c1230aa; } .qs li > div { display: grid; } .qs small { color: var(--mist); } .qs .ok small { color: var(--jade); } .qs .coin { flex: none; }

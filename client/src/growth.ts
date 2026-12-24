@@ -50,8 +50,8 @@ export function questDialog(stage: number, tier: number, go: string, pick: (stag
 }
 
 /** กล่องรางวัลหลังจบรอบ */
-export function rewardBox(r: Reward, before: Save, after: Save) {
-  const news = [after.lv > before.lv && `เลื่อนเป็นเลเวล ${after.lv}`, tierMax(after.lv) > tierMax(before.lv) && `ปลดล็อกความยากระดับ ${tierMax(after.lv)}`, atGate(after) && 'ถึงคอขวดแล้ว ทะลวงขั้นเพื่อขึ้นเลเวลต่อ'].filter((x): x is string => !!x);
+export function rewardBox(r: Reward, before: Save, after: Save, extra: string[] = []) {
+  const news = [...extra, after.lv > before.lv && `เลื่อนเป็นเลเวล ${after.lv}`, tierMax(after.lv) > tierMax(before.lv) && `ปลดล็อกความยากระดับ ${tierMax(after.lv)}`, atGate(after) && 'ถึงคอขวดแล้ว ทะลวงขั้นเพื่อขึ้นเลเวลต่อ'].filter((x): x is string => !!x);
   return el('div', 'reward', [el('div', 'purse', [before.lv < MAX_LV && el('span', 'coin', [el('b', '', `+${fmt(r.xp)}`), ' EXP']), r.jade > 0 && coin('jade', r.jade, 'ได้หยก'), r.core > 0 && coin('core', r.core, 'ได้แก่นอัคคี')]), el('div', 'lvl', [el('span', 'lv', String(after.lv)), xpBar(after)]), ...news.map((t) => el('p', 'news', t))]);
 }
 
