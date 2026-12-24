@@ -122,3 +122,7 @@ kbd { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); 
 .rotate { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; background: #131a3aee; } .phone { width: 46px; height: 78px; border: 3px solid var(--gold); border-radius: 9px; animation: turn 2.2s infinite; } @keyframes turn { 40%, 80% { transform: rotate(-90deg); } }
 @media (orientation: portrait) { .hud { --u: 52px; } .bossbox { top: calc(var(--T) + 58px); width: 64vw; } .party { top: calc(var(--T) + 118px); } .quest { top: calc(var(--T) + 118px); } .auto { right: var(--R); bottom: calc(var(--B) + var(--u) * 3.5); } .toasts { width: 80vw; bottom: calc(var(--B) + 230px); } .banner { padding-inline: 24px; } }
 @media (prefers-reduced-motion: reduce) { .phone, .sk.pop, .vig.hit { animation: none; } }
+
+.online { display: grid; gap: 8px; }
+.room { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; } .room b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.7; } .room span { flex: none; font-size: 13px; }
+.steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; } .steps li { display: grid; grid-template-columns: 24px 1fr; gap: 8px; line-height: 1.55; } .steps b { color: var(--gold); }

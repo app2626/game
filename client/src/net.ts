@@ -4,7 +4,7 @@ import { RoomCore, TICK } from '../../shared/room';
 import { inside, type Shape, type Snap } from '../../shared/sim';
 import { ARENA } from '../../shared/world';
 
-export type EndWhy = CloseWhy | 'net' | 'quota' | 'busy';
+export type EndWhy = CloseWhy | 'net' | 'quota' | 'busy' | 'left';
 export interface Handlers { msg(m: ServerMsg): void; state(s: 'on' | 'retry'): void; end(why: EndWhy): void }
 export interface Link { send(m: ClientMsg): void; close(): void; code: string | null }
 export interface Me { key: string; name: string; cls: ClassId }

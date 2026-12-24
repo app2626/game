@@ -21,10 +21,16 @@ export const LOOKS: Record<ClassId, Look> = {
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // โหลดภาพผ่าน <img> แทน fetch(blob:) เพราะบางหน้าเว็บที่ฝังเกมไว้ห้าม fetch แบบนั้น
 loader.register((p) => { (p as unknown as { textureLoader: T.TextureLoader }).textureLoader = new T.TextureLoader(p.options.manager); return { name: 'img-textures' }; });
+/** หน้าเกมบน claude.ai ส่งไฟล์ .glb ให้เพื่อนบางคนไม่ได้ จึงฝังตัวละครไว้ในไฟล์สคริปต์ */
+const PREVIEW = import.meta.env.VITE_PREVIEW === '1';
+async function embedded(cls: ClassId): Promise<GLTF> {
+  const m = (await import(/* @vite-ignore */ new URL(`heroes/${cls}.js`, document.baseURI).href)) as { default: string }, s = atob(m.default), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  return loader.parseAsync(b.buffer, '');
+}
 const cache = new Map<ClassId, Promise<GLTF>>();
 export function loadHero(cls: ClassId): Promise<GLTF> {
   let p = cache.get(cls);
-  if (!p) { p = loader.loadAsync(`heroes/${cls}.glb`); p.catch(() => cache.delete(cls)); cache.set(cls, p); }
+  if (!p) { p = PREVIEW ? embedded(cls) : loader.loadAsync(`heroes/${cls}.glb`); p.catch(() => cache.delete(cls)); cache.set(cls, p); }
   return p;
 }
 
