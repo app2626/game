@@ -1,4 +1,4 @@
-import { CLASSES, DODGE_CD, EMOTES, SAYS, type ClassId, type SkillKey, type StageDef } from '../../shared/data';
+import { CLASSES, DODGE_CD, EMOTES, FOES, SAYS, type ClassId, type SkillKey, type StageDef } from '../../shared/data';
 import type { Snap, SnapPlayer } from '../../shared/sim';
 import { button, el, fmt, glyph, mmss } from './dom';
 import { ICON, icon } from './icons';
@@ -9,6 +9,7 @@ const bar = (cls: string) => { const i = el('i'), g = el('b'), n = el('em'), e =
 
 /** หน้าปัดระหว่างลุย */
 export class Hud {
+  /** กำลังพักระหว่างบอสสองตัว */ rest = false; private bossN = el('strong');
   root: HTMLElement; pad = el('div', 'pad'); stick: HTMLElement; knob = el('i'); private btn: Record<string, { b: HTMLElement; ring: HTMLElement; n: HTMLElement; was: boolean }> = {}; private me = bar('hp'); private boss = bar('boss'); private bossBox: HTMLElement; private party = el('div', 'party'); private rows = new Map<number, { e: HTMLElement; b: ReturnType<typeof bar> }>(); private task = el('p'); private clock = el('span', 'clock'); private banner = el('div', 'banner'); private toastBox = el('div', 'toasts', [], { role: 'status' }); private vig = el('div', 'vig'); private help: HTMLElement; private autoB: HTMLElement; private menu: HTMLElement; private phaseN = el('span', 'phase'); private net = el('div', 'net', 'กำลังเชื่อมต่อใหม่…'); private bt = 0; private last = ''; private downBox: HTMLElement; private downT = el('p'); tags = el('div', 'tags'); private pct = { v: -1 };
   constructor(private cls: ClassId, myName: string, private portraits: Record<ClassId, string>, private def: StageDef, o: HudOut) {
     const C = CLASSES[cls]; this.stick = el('div', 'stick', [this.knob]);
@@ -21,7 +22,7 @@ export class Hud {
     const snd = button('mini', [glyph(isMuted() ? ICON.mute : ICON.sound)], () => { setMuted(!isMuted()); snd.replaceChildren(glyph(isMuted() ? ICON.mute : ICON.sound)); }, { 'aria-label': 'เปิดหรือปิดเสียง' });
     const quit = button('mini', [glyph(ICON.exit)], () => { ask.hidden = false; }, { 'aria-label': 'ออกจากรอบนี้' }), ask = el('div', 'ask', [el('div', 'card', [el('h2', '', 'ออกจากรอบนี้?'), el('p', '', 'เพื่อนจะลุยต่อโดยไม่มีคุณ'), el('div', 'row', [button('ghost', 'เล่นต่อ', () => { ask.hidden = true; }), button('gold', 'ออก', () => o.leave())])])]); ask.hidden = true;
     const talk = button('mini', [glyph(ICON.chat)], () => { sfx('tap'); says.hidden = !says.hidden; }, { 'aria-label': 'ข้อความด่วนและท่าทาง' });
-    this.bossBox = el('div', 'bossbox', [el('div', 'bn', [el('strong', '', def.boss), this.phaseN]), this.boss.e]); this.bossBox.hidden = true;
+    this.bossBox = el('div', 'bossbox', [el('div', 'bn', [this.bossN, this.phaseN]), this.boss.e]); this.bossBox.hidden = true;
     this.downBox = el('div', 'downbox', [el('h2', '', 'คุณล้มแล้ว'), this.downT]); this.downBox.hidden = true; this.net.hidden = true;
     this.root = el('div', 'hud', [this.pad, this.tags, this.vig, el('div', 'mebox', [el('img', '', [], { src: portraits[cls], alt: '' }), el('div', '', [el('div', 'nm', [myName]), this.me.e])]), this.party, el('div', 'quest', [el('h3', '', ['ภารกิจ', this.clock]), this.task]), this.bossBox, el('div', 'tools', [talk, snd, quit]), says, this.stick, cluster, this.autoB, this.help, this.banner, this.toastBox, this.downBox, this.net, ask]);
   }
@@ -30,8 +31,8 @@ export class Hud {
     this.me.set(p.hp, p.max); if (this.pct.v !== p.hp) { this.pct.v = p.hp; this.vig.classList.toggle('low', p.hp > 0 && p.hp / p.max < 0.3); }
     for (const [k, b] of Object.entries(this.btn)) { if (k === 'atk') continue; const left = cd(k), tot = k === 'dodge' ? DODGE_CD : CLASSES[this.cls].skills[k as SkillKey].cd, ok = left <= 0.05; b.ring.style.setProperty('--p', `${Math.min(1, left / tot) * 360}deg`); b.n.textContent = ok ? '' : left >= 1 ? String(Math.ceil(left)) : left.toFixed(1); b.b.classList.toggle('cool', !ok); if (ok && !b.was && k !== 'dodge') { sfx('ready'); b.b.classList.remove('pop'); void b.b.offsetWidth; b.b.classList.add('pop'); } b.was = ok; }
     this.autoB.classList.toggle('on', !!p.auto); this.autoB.setAttribute('aria-pressed', String(!!p.auto));
-    const boss = s.es.find((e) => e.k === 'boss'); this.bossBox.hidden = !boss; if (boss) { this.boss.set(boss.hp, boss.max, false); this.boss.e.querySelector('em')!.textContent = `${Math.ceil((boss.hp / boss.max) * 100)}%`; this.phaseN.textContent = `ขั้น ${s.phase || 1}/3`; }
-    const mobs = s.es.filter((e) => e.k !== 'boss').length, cleared = s.gate === -999 ? 3 : [-35, -59, -79].indexOf(s.gate); const t = boss ? (mobs ? `ปราบบอส ระวังภูตโคมไฟ ${mobs} ตัว` : this.def.task) : mobs ? `ระลอก ${s.wave}/3 เหลือศัตรู ${mobs} ตัว` : cleared >= 3 ? 'เข้าลานศิลาไปเผชิญบอส' : `เดินหน้าไประลอกที่ ${Math.min(3, cleared + 1)}`; if (t !== this.last) { this.last = t; this.task.textContent = t; }
+    const boss = s.es.find((e) => e.k === 'boss'); this.bossBox.hidden = !boss; if (boss) { this.boss.set(boss.hp, boss.max, false); this.boss.e.querySelector('em')!.textContent = `${Math.ceil((boss.hp / boss.max) * 100)}%`; this.bossN.textContent = FOES[s.foe].name; const all = this.def.foes; this.phaseN.textContent = `${all.length > 1 ? `ตัวที่ ${all.indexOf(s.foe) + 1}/${all.length} · ` : ''}ขั้น ${s.phase || 1}/3`; }
+    const mobs = s.es.filter((e) => e.k !== 'boss').length, cleared = s.gate === -999 ? 3 : [-35, -59, -79].indexOf(s.gate); const t = boss ? (mobs ? `ปราบบอส ระวังภูตโคมไฟ ${mobs} ตัว` : FOES[s.foe].task) : this.rest ? 'พักหายใจ อสูรตัวต่อไปกำลังลงมา' : mobs ? `ระลอก ${s.wave}/3 เหลือศัตรู ${mobs} ตัว` : cleared >= 3 ? 'เข้าลานศิลาไปเผชิญบอส' : `เดินหน้าไประลอกที่ ${Math.min(3, cleared + 1)}`; if (t !== this.last) { this.last = t; this.task.textContent = t; }
     this.help.hidden = !canHelp; this.help.classList.toggle('on', helping); this.downBox.hidden = p.st !== 'down'; if (p.st === 'down') this.downT.textContent = p.rev > 0 ? `กำลังลุก ${Math.round(p.rev * 100)}%` : s.ps.length > 1 ? 'รอเพื่อนมาชุบ' : 'ใช้พลังฟื้นครั้งเดียวไปแล้ว';
     for (const q of s.ps) if (q.id !== you) this.row(q, names.get(q.id) ?? 'เพื่อน', on.get(q.id) !== false);
   }

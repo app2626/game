@@ -39,7 +39,14 @@ export function bakeSky(r: T.WebGLRenderer, o: SkyOpts, q: Quality) {
   });
   const s = new T.Scene(), qd = new T.Mesh(new T.PlaneGeometry(2, 2), m); qd.frustumCulled = false; s.add(qd); const cam = new T.Camera(), prev = r.getRenderTarget(); r.setRenderTarget(rt); r.render(s, cam); r.setRenderTarget(prev); m.dispose();
   const dome = new T.Mesh(new T.SphereGeometry(180, 32, 20), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, depthTest: false, uniforms: { m: { value: rt.texture } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); }', fragmentShader: 'varying vec3 d; uniform sampler2D m; void main(){ vec3 n = normalize(d); vec2 u = vec2(atan(n.x, n.z) / 6.28318, asin(n.y) / 3.14159 + .5); vec2 g = vec2(fract(u.x), u.y); gl_FragColor = vec4(textureLod(m, g, 0.).rgb, 1.); }' }));
-  dome.renderOrder = -10; dome.frustumCulled = false; return dome;
+  dome.material.addEventListener('dispose', () => rt.dispose()); dome.renderOrder = -10; dome.frustumCulled = false; return dome;
+}
+
+/** ให้ฟ้าผืนแรกค่อยๆ เปลี่ยนเป็นผืนที่สองได้ คืนตัวปรับ 0–1 ต้องเรียกก่อนวาดครั้งแรก */
+export function blendSky(a: T.Mesh, b: T.Mesh) {
+  const m = a.material as T.ShaderMaterial, o = b.material as T.ShaderMaterial, k = { value: 0 }; m.uniforms.m2 = o.uniforms.m; m.uniforms.k = k;
+  m.fragmentShader = m.fragmentShader.replace('uniform sampler2D m;', 'uniform sampler2D m, m2; uniform float k;').replace('textureLod(m, g, 0.).rgb', 'mix(textureLod(m, g, 0.).rgb, textureLod(m2, g, 0.).rgb, k)');
+  b.geometry.dispose(); m.addEventListener('dispose', () => o.dispose()); return k;
 }
 
 /** รวมเรขาคณิตหลายชิ้นเป็นชิ้นเดียว พร้อมสีประจำชิ้น */

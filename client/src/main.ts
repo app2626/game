@@ -130,7 +130,7 @@ function onMsg(m: ServerMsg) {
     if (m.phase === 'run' && me.run) { if (!run) startRun(m); else run.members(m.members); m.members.forEach((x) => runNames.set(x.id, x)); }
     else if (run && !run.ended) { leaveRun(); toast('รอบที่แล้วจบไปแล้ว'); lobby(); }
     else if (!run && !result && !shopping) lobby();
-  } else if (m.t === 'end') { if (run && !result) { result = m; const before = loadSave(), r = rewardOf(m.win, m.tier), after = gain(before, r); putSave(after); prize = { r, before, after }; tellGrow(); clearTimeout(wait); wait = window.setTimeout(results, m.win ? 4200 : 2600); } }
+  } else if (m.t === 'end') { if (run && !result) { result = m; const before = loadSave(), r = rewardOf(m.win, m.tier, room?.stage), after = gain(before, r); putSave(after); prize = { r, before, after }; tellGrow(); clearTimeout(wait); wait = window.setTimeout(results, m.win ? 4200 : 2600); } }
   else if (run) run.msg(m); else if ((m.t === 'emote' || m.t === 'say') && room) court.play('m' + m.id, m.t === 'emote' ? `emote${m.i}` : 'emote0');
 }
 function startRun(m: Extract<ServerMsg, { t: 'room' }>) {

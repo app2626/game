@@ -1,5 +1,5 @@
 /** การเติบโตของผู้เล่น: เลเวล ทะลวงขั้น อาวุธ รางวัล และรหัสเซฟ เป็นกติกาล้วน ไม่รู้จักหน้าจอหรือเครือข่าย */
-import { CLASSES, TIERS, type ClassId } from './data';
+import { CLASSES, STAGES, TIERS, type ClassId } from './data';
 import { OWN_MAX, cleanWear, honest } from './shop';
 
 /** ส่วนที่มีผลในการต่อสู้ ส่งให้ห้องรู้ */
@@ -45,9 +45,9 @@ function settle(s: Save): Save {
 }
 
 /** แพ้ได้ EXP ครึ่งเดียว ไม่ได้หยกและแก่น */
-export function rewardOf(win: boolean, tier: number): Reward {
-  const t = TIERS[tier - 1] ?? TIERS[0];
-  return win ? { xp: t.xp, jade: t.jade, core: t.core } : { xp: t.xp / 2, jade: 0, core: 0 };
+export function rewardOf(win: boolean, tier: number, stage = 1): Reward {
+  const t = TIERS[tier - 1] ?? TIERS[0], k = STAGES[stage - 1]?.bonus ?? 1;
+  return win ? { xp: Math.round(t.xp * k), jade: Math.round(t.jade * k), core: t.core } : { xp: t.xp / 2, jade: 0, core: 0 };
 }
 export const gain = (s: Save, r: Reward) => cleanSave({ ...s, xp: s.xp + r.xp, jade: s.jade + r.jade, core: s.core + r.core });
 /** ติดคอขวดอยู่ ต้องทะลวงขั้นก่อนถึงขึ้นเลเวลต่อได้ */

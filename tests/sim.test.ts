@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Sim, inside, type Ev } from '../shared/sim';
 import { ATK_CD, BOSS, CLASSES, FOX, MOBS, SPEED, type ClassId } from '../shared/data';
-import { ARENA, WAVES } from '../shared/world';
+import { ARENA, WAVES, clampWalk } from '../shared/world';
 
 const make = (cls: ClassId[] = ['sword'], seed = 1) => new Sim({ players: cls.map((c, i) => ({ id: i + 1, cls: c })), tier: 1, seed });
 const run = (s: Sim, sec: number, each?: () => void) => { const ev: Ev[] = []; for (let i = 0; i < Math.round(sec * 10); i++) { each?.(); s.step(0.1); ev.push(...s.drain()); } return ev; };
@@ -117,7 +117,31 @@ describe('วงเตือนและการหลบ', () => {
     const ev: Ev[] = []; for (let i = 0; i < 1800; i++) { const b = s.debug.es.find((e) => e.k === 'boss'); if (b) b.hp = b.max * 0.6; for (const o of s.debug.es) if (o.k !== 'boss') o.busyUntil = 1e9; s.debug.ps.forEach((p) => { p.x = ARENA.x; p.z = ARENA.z + 5; }); s.step(0.1); const e = s.drain(); ev.push(...e); if (e.some((x) => x.e === 'boom' && x.move === 'moon')) expect(of(e, 'hurt')).toHaveLength(3); }
     expect(ev.some((x) => x.e === 'boom' && x.move === 'moon')).toBe(true);
   });
-  it('ด่านที่ไม่รู้จักกลับไปเป็นด่านแรก', () => { for (const stage of [0, 3, NaN, undefined]) expect(new Sim({ players: [{ id: 1, cls: 'sword' }], tier: 1, stage, seed: 1 }).stage).toBe(1); });
+  describe('ศึกสองอสูร', () => {
+    const duo = (n = 2) => { const s = new Sim({ players: Array.from({ length: n }, (_, i) => ({ id: i + 1, cls: 'sword' as const })), tier: 1, stage: 3, seed: 4 }); s.debug.ps.forEach((p) => { p.hp = p.max = 1e9; }); return s; };
+    const boss = (s: Sim) => s.debug.es.find((e) => e.k === 'boss'), go = (s: Sim, sec: number) => { const ev: Ev[] = []; for (let i = 0; i < sec * 10; i++) { s.step(0.1); ev.push(...s.drain()); } return ev; };
+    const slay = (s: Sim) => { const b = boss(s)!, p = s.debug.ps[0]; b.hp = 1; p.x = b.x; p.z = b.z + 3; p.st = 'ok'; p.ready.atk = 0; s.act(p.id, 'atk', Math.PI); return go(s, 0.5); };
+    it('เริ่มหน้าลานบอส ไม่มีม่านและไม่มีระลอก เดินเข้าไปก็เจอพยัคฆ์', () => {
+      const s = duo(4), a = s.snapshot(); expect(a.gate).toBe(-999); expect(a.foe).toBe(1);
+      for (const p of a.ps) { const d = Math.hypot(p.x - ARENA.x, p.z - ARENA.z); expect(d).toBeGreaterThan(ARENA.r - 3); expect(d).toBeLessThan(ARENA.r + 6); expect(Math.hypot(...clampWalk(p.x, p.z).map((v, i) => v - [p.x, p.z][i]) as [number, number])).toBeLessThan(0.02); }
+      expect(go(s, 3).some((e) => e.e === 'wave' || e.e === 'boss')).toBe(false);
+      s.debug.ps[0].x = ARENA.x; s.debug.ps[0].z = ARENA.z + 10; expect(of(go(s, 0.2), 'boss')).toHaveLength(1); expect(boss(s)!.max).toBe(Math.round(26000 * 3.85));
+    });
+    it('ล้มพยัคฆ์แล้วยังไม่จบ ทุกคนฟื้นเต็มหลอด พัก แล้วจิ้งจอกมา ล้มตัวที่สองจึงชนะ', () => {
+      const s = duo(), [p, q] = s.debug.ps; p.x = ARENA.x; p.z = ARENA.z + 10; go(s, 0.2); boss(s)!.hp *= 0.3; go(s, 8); expect(s.snapshot().phase).toBe(3); expect(s.debug.es.some((e) => e.k === 'lantern')).toBe(true);
+      q.max = 1000; q.hp = 0; q.st = 'down'; const ev = slay(s);
+      expect(of(ev, 'next')).toHaveLength(1); expect(s.result).toBeNull(); expect(s.debug.es).toHaveLength(0); expect(q.st).toBe('ok'); expect(q.hp).toBe(q.max); expect(s.snapshot()).toMatchObject({ foe: 1, phase: 1 });
+      q.max = q.hp = 1e9; const rest = go(s, 5); expect(rest.some((e) => e.e === 'boss' || e.e === 'hurt' || e.e === 'warn')).toBe(false);
+      expect(of(go(s, 1.5), 'boss')).toHaveLength(1); expect(s.snapshot()).toMatchObject({ foe: 2, phase: 1 });
+      const moves = new Set(of(go(s, 40), 'warn').map((e) => (e as { move: string }).move)); expect(moves.has('spikes') || moves.has('tail')).toBe(true); expect(moves.has('swipe')).toBe(false);
+      const end = slay(s); expect(s.result).toBe('win'); expect(of(end, 'next')).toHaveLength(0); expect(of(end, 'end')).toHaveLength(1);
+    });
+    it('ล้มหมดทั้งทีมในจังหวะเดียวกับที่พยัคฆ์ตาย ยังได้สู้ต่อ', () => {
+      const s = duo(), [p, q] = s.debug.ps; p.x = ARENA.x; p.z = ARENA.z + 10; go(s, 0.2); const b = boss(s)!; b.hp = 1; q.hp = 0; q.st = 'down'; p.x = b.x; p.z = b.z + 3; s.act(1, 'atk', Math.PI); p.hp = 0; p.st = 'down';
+      q.st = 'ok'; q.hp = 1; go(s, 0.3); expect(s.result).toBeNull(); expect(s.debug.ps.every((x) => x.st === 'ok')).toBe(true);
+    });
+  });
+  it('ด่านที่ไม่รู้จักกลับไปเป็นด่านแรก', () => { for (const stage of [0, 4, NaN, undefined]) expect(new Sim({ players: [{ id: 1, cls: 'sword' }], tier: 1, stage, seed: 1 }).stage).toBe(1); });
   it('รูปทรงพื้นที่ถูกต้อง', () => {
     expect(inside({ s: 'fan', x: 0, z: 0, r: 5, rot: 0, half: 0.5 }, 0, 4)).toBe(true);
     expect(inside({ s: 'fan', x: 0, z: 0, r: 5, rot: 0, half: 0.5 }, 0, -4)).toBe(false);

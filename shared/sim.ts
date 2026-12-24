@@ -1,10 +1,10 @@
 import {
-  ATK_CD, BOSS, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, FOX, GRACE, MOBS, REGEN, REGEN_WAIT, REVIVE_HP,
+  ATK_CD, BOSS, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, FOX, GRACE, MOBS, REGEN, REGEN_WAIT, REVIVE_HP,
   REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SPEED, STAGES, TIERS, hurtScale, partyScale, waveSize,
-  type ActKey, type ClassId, type EnemyKind, type SkillKey,
+  type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
 import { NEW_SAVE, statsOf, type Grow } from './progress';
-import { ARENA, WAVES, clampWalk, pathX, spawnPoint } from './world';
+import { ARENA, WAVES, bossDoor, clampWalk, pathX, spawnPoint } from './world';
 
 /** รูปทรงพื้นที่เตือน/พื้นที่โดน */
 export type Shape =
@@ -27,6 +27,8 @@ export type Ev =
   | { e: 'wave'; n: number }
   | { e: 'clear'; n: number }
   | { e: 'boss' }
+  /** ล้มบอสตัวแรกแล้ว ตัวถัดไปกำลังมา */
+  | { e: 'next' }
   | { e: 'phase'; n: number }
   | { e: 'end'; win: boolean };
 
@@ -36,7 +38,7 @@ export interface SnapPlayer {
   guard: 0 | 1; pow: 0 | 1; cd: Record<Exclude<ActKey, 'atk'>, number>;
 }
 export interface SnapEnemy { id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; mv: 0 | 1 }
-export interface Snap { t: number; left: number; wave: number; gate: number; phase: number; ps: SnapPlayer[]; es: SnapEnemy[] }
+export interface Snap { t: number; left: number; wave: number; gate: number; phase: number; /** บอสตัวที่กำลังสู้หรือกำลังจะเจอ */ foe: Foe; ps: SnapPlayer[]; es: SnapEnemy[] }
 
 interface Player {
   id: number; cls: ClassId; x: number; z: number; r: number; hp: number; max: number; atk: number;
@@ -84,7 +86,8 @@ export class Sim {
   private seed: number;
   readonly size: number;
   private tier: { boss: number; mob: number };
-  /** 1 = หุบเขา 2 = ทะเลสาบ */
+  private foeAt = 0;
+  /** 1 = หุบเขา 2 = ทะเลสาบ 3 = ศึกสองอสูร */
   readonly stage: number;
 
   constructor(o: { players: { id: number; cls: ClassId; grow?: Grow }[]; tier: number; stage?: number; seed: number }) {
@@ -92,8 +95,9 @@ export class Sim {
     this.size = o.players.length;
     this.tier = TIERS[o.tier - 1] ?? TIERS[0];
     this.stage = STAGES[(o.stage ?? 1) - 1] ? o.stage ?? 1 : 1;
+    const direct = !this.def.waves.length; if (direct) this.wave = this.cleared = WAVES.length;
     this.ps = o.players.map((p, i) => {
-      const c = statsOf(p.cls, p.grow ?? NEW_SAVE), [x, z] = spawnPoint(i);
+      const c = statsOf(p.cls, p.grow ?? NEW_SAVE), [x, z] = direct ? bossDoor(i) : spawnPoint(i);
       return {
         id: p.id, cls: p.cls, x, z, r: Math.PI, hp: c.hp, max: c.hp, atk: c.atk, st: 'ok',
         ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0,
@@ -103,6 +107,8 @@ export class Sim {
     });
   }
 
+  private get def() { return STAGES[this.stage - 1]; }
+  private get foe(): Foe { return this.def.foes[this.foeAt]; }
   private rnd() { // mulberry32
     let a = (this.seed = (this.seed + 0x6d2b79f5) | 0);
     a = Math.imul(a ^ (a >>> 15), a | 1); a ^= a + Math.imul(a ^ (a >>> 7), a | 61);
@@ -184,7 +190,23 @@ export class Sim {
       this.evs.push({ e: 'kill', id: e.id, k: e.k });
       this.es = this.es.filter((o) => o !== e);
       this.queue = this.queue.filter((q) => q.owner !== e.id);
-      if (e.k === 'boss') this.finish(true);
+      if (e.k === 'boss') this.bossDown();
+    }
+  }
+  /** ล้มบอสตัวสุดท้ายคือชนะ ถ้ายังมีตัวต่อไป ทุกคนฟื้นเต็มหลอดแล้วพักสั้นๆ */
+  private bossDown() {
+    if (this.foeAt + 1 >= this.def.foes.length) return this.finish(true);
+    for (const o of this.es) o.hp = 0;
+    this.es = []; this.phase = 1; this.nextSummon = Infinity; this.evs.push({ e: 'next' });
+    this.queue = this.queue.filter((q) => q.owner === undefined);
+    this.refill();
+    this.later(BREAK, () => { this.foeAt++; this.callBoss(); });
+  }
+  private callBoss() { this.spawn('boss', ARENA.x, ARENA.z - 7); this.evs.push({ e: 'boss' }); }
+  private refill() {
+    for (const p of this.ps) {
+      if (p.st === 'down') this.standUp(p);
+      if (p.st === 'ok') this.heal(p, p, 1);
     }
   }
   private heal(p: Player, by: Player, frac: number) {
@@ -306,7 +328,7 @@ export class Sim {
   }
   private spawn(k: EnemyKind, x: number, z: number): Enemy {
     const scale = partyScale(this.size);
-    const hp = Math.round(k === 'boss' ? (this.stage === 2 ? FOX : BOSS).hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale);
+    const hp = Math.round(k === 'boss' ? (this.foe === 2 ? FOX : BOSS).hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale);
     const e: Enemy = {
       id: this.nextId++, k, x, z, r: 0, hp, max: hp, dmg: this.tier.mob, busyUntil: this.t + (k === 'boss' ? 2.6 : 0.8 + this.rnd()),
       target: -1, retarget: 0, mv: false, lastMove: '',
@@ -337,7 +359,7 @@ export class Sim {
       const s = Math.min(v * dt, d - stop);
       e.x += Math.sin(rot) * s; e.z += Math.cos(rot) * s; e.mv = true;
     };
-    if (e.k === 'boss') return this.stage === 2 ? this.foxThink(e, d, rot, walk) : this.bossThink(e, d, rot, walk);
+    if (e.k === 'boss') return this.foe === 2 ? this.foxThink(e, d, rot, walk) : this.bossThink(e, d, rot, walk);
     const def = MOBS[e.k], dmg = def.dmg * e.dmg, rest = (s: number) => { e.busyUntil += s + this.rnd() * 0.8; };
     if (e.k === 'leaf') {
       if (d < 2.4) { this.warn(e, { s: 'fan', x: e.x, z: e.z, r: 3, rot, half: 0.9 }, 0.8, dmg, 'claw'); rest(0.9); } else walk(def.speed, 1.8);
@@ -466,7 +488,7 @@ export class Sim {
     if (this.wave < WAVES.length && this.cleared === this.wave) {
       const w = WAVES[this.wave];
       if (al.some((p) => p.z < w.z + 13)) {
-        const kinds = STAGES[this.stage - 1].waves[this.wave];
+        const kinds = this.def.waves[this.wave];
         const n = waveSize(this.size);
         for (let i = 0; i < n; i++) {
           const a = (i / n) * TAU, [x, z] = clampWalk(w.x + Math.sin(a) * 5, w.z - 3 + Math.cos(a) * 4);
@@ -477,13 +499,10 @@ export class Sim {
     } else if (this.wave > this.cleared && this.es.length === 0) {
       this.cleared++; this.evs.push({ e: 'clear', n: this.cleared });
       // พักหายใจ: เคลียร์ระลอกแล้วเต็มหลอด คนที่ล้มลุกได้
-      for (const p of this.ps) {
-        if (p.st === 'down') this.standUp(p);
-        else if (p.st === 'ok') this.heal(p, p, 1);
-      }
+      this.refill();
     }
     if (!this.bossOn && this.cleared === WAVES.length && al.some((p) => Math.hypot(p.x - ARENA.x, p.z - ARENA.z) < ARENA.r - 3)) {
-      this.bossOn = true; this.spawn('boss', ARENA.x, ARENA.z - 7); this.evs.push({ e: 'boss' });
+      this.bossOn = true; this.callBoss();
     }
   }
   private separate() {
@@ -529,7 +548,7 @@ export class Sim {
   snapshot(): Snap {
     const cd = (p: Player, k: ActKey) => r2(Math.max(0, p.ready[k] - this.t));
     return {
-      t: r2(this.t), left: Math.max(0, Math.round(RUN_LIMIT - this.t)), wave: this.wave, gate: this.gate === -Infinity ? -999 : this.gate, phase: this.phase,
+      t: r2(this.t), left: Math.max(0, Math.round(RUN_LIMIT - this.t)), wave: this.wave, gate: this.gate === -Infinity ? -999 : this.gate, phase: this.phase, foe: this.foe,
       ps: this.ps.map((p) => ({
         id: p.id, cls: p.cls, x: r2(p.x), z: r2(p.z), r: r2(p.r), hp: Math.ceil(p.hp), max: p.max, st: p.st, mv: this.t - p.moving < 0.18 ? 1 : 0, fix: p.fix,
         rev: r2(p.rev / REVIVE_TIME), helping: p.helping ? 1 : 0, auto: p.auto ? 1 : 0, guard: this.t < p.guardUntil ? 1 : 0, pow: this.t < p.powUntil ? 1 : 0,

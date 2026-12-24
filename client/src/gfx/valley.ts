@@ -2,7 +2,7 @@ import * as T from 'three';
 import { ARENA, START_Z, WAVES, clampWalk, pathHalf, pathX } from '../../../shared/world';
 import { wind } from './cloth';
 import { mason } from './mason';
-import { bakeSky, disposeAll, fbm, mat4, merge, noise, puff, rng, rockGeo, sstep, type Quality, type Stage } from './env';
+import { bakeSky, blendSky, disposeAll, fbm, mat4, merge, noise, puff, rng, rockGeo, sstep, type Quality, type Stage } from './env';
 
 /** ระยะห่างจากขอบทางเดิน (ลบ = อยู่ข้างใน) */
 export function edge(x: number, z: number) {
@@ -79,12 +79,15 @@ export function seeThrough<M extends T.Material>(m: M, fd: { value: number }) {
 void main() { { float d = vViewPosition.z, w = length(vViewPosition.xy) / max(d, .01); float k = max(smoothstep(uFocus - .6, uFocus - 2.6, d) * smoothstep(.8, .45, w), smoothstep(4.5, 2.5, d)); if (k * 1.02 > fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }`); };
   m.customProgramCacheKey = () => key() + '|see'; return m;
 }
-export interface Valley extends Stage { setGate(z: number): void }
-export function buildValley(r: T.WebGLRenderer, q: Quality): Valley {
-  const focusD = { value: 9 }, group = new T.Group(), rnd = rng(77), u = { t: { value: 0 } }, sunDir = new T.Vector3(-0.55, 0.5, -0.62);
+export interface Valley extends Stage { setGate(z: number): void; /** เปลี่ยนเป็นกลางคืน now = ทันทีไม่ต้องค่อยๆ เปลี่ยน */ night?(on: boolean, now?: boolean): void }
+const DAY = { fog: '#f0cfa6', sky: '#ffeccf', soil: '#b99086', sun: '#ffe6bb', mist: '#fff0da', hemi: 2.5, dir: 2.7 }, NIGHT = { fog: '#5d4f8c', sky: '#a9a8f4', soil: '#5a4a8a', sun: '#dfe2ff', mist: '#8f86c4', hemi: 1.45, dir: 1.6 };
+/** dusk = ฉากนี้เปลี่ยนเป็นกลางคืนได้ (ศึกสองอสูร) */
+export function buildValley(r: T.WebGLRenderer, q: Quality, dusk = false): Valley {
+  const focusD = { value: 9 }, group = new T.Group(), rnd = rng(77), u = { t: { value: 0 } }, day = { value: 1 }, sunDir = new T.Vector3(-0.55, 0.5, -0.62);
   const dome = bakeSky(r, { top: '#5f8fc4', mid: '#f0c79a', low: '#ffe2b4', sun: new T.Vector3(-0.45, 0.24, -0.86), sunColor: '#ffcf8a', cloud: '#fff1dc', mountFar: '#c3a7a8', mountNear: '#7d6f86', sea: '#d9b9a4', stars: 0, moon: 0, peaks: 1.15 }, q); group.add(dome);
-  const fog = new T.Fog('#f0cfa6', 26, 135);
-  group.add(new T.HemisphereLight('#ffeccf', '#b99086', 2.5)); const sun = new T.DirectionalLight('#ffe6bb', 2.7); sun.position.copy(sunDir).multiplyScalar(40); group.add(sun, sun.target);
+  const dark = dusk ? blendSky(dome, bakeSky(r, { top: '#0e0d33', mid: '#43307a', low: '#a873a8', sun: new T.Vector3(-0.45, 0.34, -0.86), sunColor: '#c9b4ff', cloud: '#7a64a8', mountFar: '#7f669f', mountNear: '#352a58', sea: '#6a5490', stars: 1, moon: 2.4, peaks: 1.15 }, q)) : null;
+  const fog = new T.Fog(DAY.fog, 26, 135);
+  const hemi = new T.HemisphereLight(DAY.sky, DAY.soil, DAY.hemi); group.add(hemi); const sun = new T.DirectionalLight(DAY.sun, DAY.dir); sun.position.copy(sunDir).multiplyScalar(40); group.add(sun, sun.target);
   if (q) { sun.castShadow = true; sun.shadow.mapSize.setScalar(q === 2 ? 2048 : 1024); const c = sun.shadow.camera; c.left = c.bottom = -17; c.right = c.top = 17; c.near = 5; c.far = 85; sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; sun.shadow.radius = 3; }
   // ---- พื้น ----
   const X = q ? 104 : 72, Z = q ? 190 : 130, W = 96, z0 = 30, z1 = -146, tg = new T.BufferGeometry(), tp: number[] = [], tc: number[] = [], ti: number[] = [];
@@ -129,17 +132,20 @@ export function buildValley(r: T.WebGLRenderer, q: Quality): Valley {
   // ---- เจดีย์ไกลและหมอก ----
   const far: { g: T.BufferGeometry; c: string; m: T.Matrix4 }[] = []; for (let i = 0; i < 5; i++) { const w = 5.2 - i * 0.75; far.push({ g: new T.CylinderGeometry(w * 0.5, w * 0.52, 2.3, 8), c: '#c08a72', m: mat4(0, i * 3, 0) }, { g: new T.CylinderGeometry(w * 0.34, w * 0.88, 0.9, 8), c: '#5b6f7c', m: mat4(0, i * 3 + 1.55, 0) }); } far.push({ g: new T.ConeGeometry(0.3, 3.4, 6), c: '#e6bd62', m: mat4(0, 16, 0) });
   const pagoda = new T.Mesh(merge(far), new T.MeshLambertMaterial({ vertexColors: true })); pagoda.position.set(62, 6, -82); pagoda.scale.setScalar(1.25); group.add(pagoda); const hill = new T.Mesh(rockGeo(8, 3), new T.MeshLambertMaterial({ color: '#98867f' })); hill.position.set(62, -13, -82); hill.scale.set(17, 17, 17); group.add(hill);
-  const mist = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: puff(), transparent: true, depthWrite: false, opacity: 0.5, color: '#fff0da', fog: false }), 34), mp: [number, number, number, number][] = []; for (let i = 0; i < 34; i++) { const z = 12 - rnd() * 150; mp.push([pathX(Math.max(-98, z)) + 17 + rnd() * 34 + (z < -78 ? 12 : 0), -7 + rnd() * 5, z, 16 + rnd() * 18]); } mist.frustumCulled = false; mist.renderOrder = 1; group.add(mist);
-  const rays = new T.InstancedMesh(new T.PlaneGeometry(1, 1).translate(0, -0.5, 0), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { t: u.t }, vertexShader: 'varying vec2 u; varying float s; void main(){ u = uv; s = instanceMatrix[3].x + instanceMatrix[3].z; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; varying float s; uniform float t; void main(){ float a = smoothstep(0., .5, u.x) * smoothstep(1., .5, u.x) * smoothstep(0., .5, u.y) * smoothstep(1., .7, u.y); gl_FragColor = vec4(1., .86, .58, a * (.13 + .05 * sin(t * .5 + s))); }' }), 16); for (let i = 0; i < 16; i++) { const z = 2 - i * 7.2; rays.setMatrixAt(i, mat4(pathX(Math.max(-98, z)) - 5 + rnd() * 6, 13, z, 0.35, 0.5, -0.5, 2.2 + rnd() * 2.4, 17, 1)); } rays.frustumCulled = false; rays.renderOrder = 3; if (q) group.add(rays);
+  const mist = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: puff(), transparent: true, depthWrite: false, opacity: 0.5, color: DAY.mist, fog: false }), 34), mp: [number, number, number, number][] = []; for (let i = 0; i < 34; i++) { const z = 12 - rnd() * 150; mp.push([pathX(Math.max(-98, z)) + 17 + rnd() * 34 + (z < -78 ? 12 : 0), -7 + rnd() * 5, z, 16 + rnd() * 18]); } mist.frustumCulled = false; mist.renderOrder = 1; group.add(mist);
+  const rays = new T.InstancedMesh(new T.PlaneGeometry(1, 1).translate(0, -0.5, 0), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { t: u.t, day }, vertexShader: 'varying vec2 u; varying float s; void main(){ u = uv; s = instanceMatrix[3].x + instanceMatrix[3].z; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; varying float s; uniform float t, day; void main(){ float a = day * smoothstep(0., .5, u.x) * smoothstep(1., .5, u.x) * smoothstep(0., .5, u.y) * smoothstep(1., .7, u.y); gl_FragColor = vec4(1., .86, .58, a * (.13 + .05 * sin(t * .5 + s))); }' }), 16); for (let i = 0; i < 16; i++) { const z = 2 - i * 7.2; rays.setMatrixAt(i, mat4(pathX(Math.max(-98, z)) - 5 + rnd() * 6, 13, z, 0.35, 0.5, -0.5, 2.2 + rnd() * 2.4, 17, 1)); } rays.frustumCulled = false; rays.renderOrder = 3; if (q) group.add(rays);
   // ---- ใบไม้ร่วง ----
   const N = [70, 170, 280][q], fl = new T.InstancedBufferGeometry(), base = new T.CircleGeometry(0.075, 5).scale(0.75, 1.1, 1); fl.index = base.index; fl.attributes.position = base.attributes.position; const sd = new Float32Array(N * 4); for (let i = 0; i < sd.length; i++) sd[i] = rnd(); fl.setAttribute('s', new T.InstancedBufferAttribute(sd, 4)); fl.instanceCount = N;
   const fu = { t: u.t, c: { value: new T.Vector3() } }, fall = new T.Mesh(fl, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: fu, vertexShader: `attribute vec4 s; uniform float t; uniform vec3 c; varying vec3 k; void main(){ vec3 b = vec3(26., 11., 26.); vec3 p = s.xyz * b + vec3(t * (.7 + s.w * .5), -t * (.7 + s.w * .6), t * .35); p.x += sin(t * 1.3 + s.w * 40.) * .6; p.z += cos(t * 1.1 + s.x * 40.) * .5; p = mod(p - c, b) - b * vec3(.5, .08, .5) + c; float a = t * (1.5 + s.w * 2.) + s.x * 20., e = t * 1.7 + s.y * 20.; vec3 q = position; q.yz = mat2(cos(a), sin(a), -sin(a), cos(a)) * q.yz; q.xz = mat2(cos(e), sin(e), -sin(e), cos(e)) * q.xz; k = mix(vec3(.95,.36,.14), vec3(1.,.72,.28), s.w) * (.8 + .2 * sin(a)); q *= smoothstep(1.5, 5., distance(p, c)); gl_Position = projectionMatrix * viewMatrix * vec4(p + q, 1.); }`, fragmentShader: 'varying vec3 k; void main(){ gl_FragColor = vec4(k, 1.); }' })); fall.frustumCulled = false; group.add(fall);
   const gate = gateMesh(u); group.add(gate); let gz = NaN, ga = 0;
-  const v = new T.Vector3();
+  const v = new T.Vector3(); let dim = 0, goal = 0; const a = new T.Color(), b = new T.Color(), mixTo = (c: T.Color, k: 'fog' | 'sky' | 'soil' | 'sun' | 'mist') => c.copy(a.set(DAY[k])).lerp(b.set(NIGHT[k]), dim);
+  const shade = () => { if (dark) dark.value = dim; day.value = 1 - dim; mixTo(fog.color, 'fog'); mixTo(hemi.color, 'sky'); mixTo(hemi.groundColor, 'soil'); mixTo(sun.color, 'sun'); mixTo((mist.material as T.MeshBasicMaterial).color, 'mist'); hemi.intensity = DAY.hemi + (NIGHT.hemi - DAY.hemi) * dim; sun.intensity = DAY.dir + (NIGHT.dir - DAY.dir) * dim; };
   return {
     group, fog, sun,
+    night: dusk ? (on, now) => { goal = on ? 1 : 0; if (now && dim !== goal) { dim = goal; shade(); } } : undefined,
     setGate(z) { const ok = Number.isFinite(z) && z > ARENA.z + 5 && z < START_Z; if (ok) { gz = z; gate.position.set(pathX(z), 0, z); gate.scale.x = (pathHalf(z) * 2 + 2) / 22; } ga = ok ? 1 : 0; },
     update(dt, cam, focus) {
+      if (dim !== goal) { dim = goal > dim ? Math.min(goal, dim + dt / 4) : Math.max(goal, dim - dt / 4); shade(); }
       u.t.value += dt; wind.t = u.t.value; const m = gate.material as T.ShaderMaterial; m.uniforms.a.value += (ga - m.uniforms.a.value) * Math.min(1, dt * 4); gate.visible = m.uniforms.a.value > 0.02 && !Number.isNaN(gz);
       cam.getWorldPosition(v); fu.c.value.copy(v); focusD.value = v.distanceTo(focus); sun.target.position.set(focus.x, 0, focus.z); sun.position.copy(sunDir).multiplyScalar(45).add(sun.target.position);
       mp.forEach(([x, y, z, s], i) => { dummy.position.set(x + Math.sin(u.t.value * 0.05 + i) * 3, y, z); dummy.quaternion.copy(cam.quaternion); dummy.scale.set(s, s * 0.45, 1); dummy.updateMatrix(); mist.setMatrixAt(i, dummy.matrix); }); mist.instanceMatrix.needsUpdate = true;

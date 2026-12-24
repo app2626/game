@@ -18,3 +18,5 @@ export function clampWalk(x: number, z: number): [number, number] {
 }
 /** จุดเกิดของผู้เล่นคนที่ i */
 export const spawnPoint = (i: number): [number, number] => [(i % 2 ? 1 : -1) * (1 + (i >> 1) * 1.8), 2 + (i >> 1) * 1.2];
+/** จุดเกิดหน้าลานบอส สำหรับด่านที่ไม่มีระลอก */
+export const bossDoor = (i: number): [number, number] => { const [x, z] = spawnPoint(i), at = ARENA.z + ARENA.r + z; return [pathX(at) + x, at]; };

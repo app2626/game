@@ -101,7 +101,7 @@ describe('ระดับความยากและเลเวล', () => {
     say('2', { t: 'tier', n: 2 }); expect(last('1', 'room')!.tier).toBe(1); say('1', { t: 'tier', n: 4 }); expect(last('2', 'room')!.tier).toBe(2);
     say('1', { t: 'tier', n: 9 }); say('1', { t: 'tier', n: 0 }); expect(last('2', 'room')!.tier).toBe(2);
     expect(last('2', 'room')!.stage).toBe(1); say('2', { t: 'stage', n: 2 }); expect(last('1', 'room')!.stage).toBe(1); say('1', { t: 'stage', n: 2 }); expect(last('2', 'room')!.stage).toBe(2);
-    say('1', { t: 'stage', n: 3 }); say('1', { t: 'stage', n: 0 }); expect(last('2', 'room')!.stage).toBe(2);
+    say('1', { t: 'stage', n: 4 }); say('1', { t: 'stage', n: 0 }); expect(last('2', 'room')!.stage).toBe(2);
     say('1', { t: 'bye' }); expect(last('2', 'room')).toMatchObject({ host: 2, tier: 4 });
   });
   it('เปลี่ยนชุดแล้วทุกคนเห็น ไม่ต้องกดพร้อมใหม่ และค่าเพี้ยนเป็นชุดเริ่มต้น', () => {

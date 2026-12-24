@@ -83,10 +83,17 @@ export const FOX = {
   tideOut: { warn: 1.4, dmg: 170, r0: 6, r1: 19 },
 };
 /** ด่านให้เลือก ทุกด่านใช้เส้นทางและลานบอสรูปเดียวกัน ต่างที่ฉาก ลำดับศัตรู และบอส */
-export interface StageDef { name: string; boss: string; task: string; blurb: string; waves: MobKind[][] }
+/** บอสตัวที่ 1 และ 2 */
+export type Foe = 1 | 2;
+export const FOES: Record<Foe, { name: string; task: string }> = {
+  1: { name: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี' }, 2: { name: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง' },
+};
+/** foes = บอสที่ต้องสู้ตามลำดับ bonus = ตัวคูณ EXP และหยก ด่านที่ไม่มีระลอกเริ่มหน้าลานบอสเลย */
+export interface StageDef { name: string; boss: string; blurb: string; foes: Foe[]; bonus: number; waves: MobKind[][] }
 export const STAGES: StageDef[] = [
-  { name: 'หุบเขาใบไม้แดง', boss: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี', blurb: 'บอสพ่นไฟและกระโดดทับ ออกจากวงให้ทัน', waves: [['leaf', 'leaf', 'lantern'], ['leaf', 'wolf', 'lantern'], ['wolf', 'leaf', 'wolf', 'lantern']] },
-  { name: 'ทะเลสาบจันทร์เยือกแข็ง', boss: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง', blurb: 'บอสหายตัวและปักหนามน้ำแข็ง ยืนในช่องว่าง แยกกันยืน', waves: [['wolf', 'leaf', 'leaf'], ['lantern', 'leaf', 'wolf'], ['wolf', 'lantern', 'wolf', 'leaf']] },
+  { name: 'หุบเขาใบไม้แดง', boss: BOSS.name, blurb: 'บอสพ่นไฟและกระโดดทับ ออกจากวงให้ทัน', foes: [1], bonus: 1, waves: [['leaf', 'leaf', 'lantern'], ['leaf', 'wolf', 'lantern'], ['wolf', 'leaf', 'wolf', 'lantern']] },
+  { name: 'ทะเลสาบจันทร์เยือกแข็ง', boss: FOX.name, blurb: 'บอสหายตัวและปักหนามน้ำแข็ง ยืนในช่องว่าง แยกกันยืน', foes: [2], bonus: 1, waves: [['wolf', 'leaf', 'leaf'], ['lantern', 'leaf', 'wolf'], ['wolf', 'lantern', 'wolf', 'leaf']] },
+  { name: 'ศึกสองอสูร', boss: 'พยัคฆ์ แล้วต่อด้วยจิ้งจอก', blurb: 'เจอบอสทันที ล้มตัวแรกแล้วพักสั้นๆ ก่อนตัวที่สองลงมา', foes: [1, 2], bonus: 1.5, waves: [] },
 ];
 /** ความยาก 4 ระดับ: เลเวลที่ปลดล็อก ตัวคูณศัตรู และรางวัลเมื่อชนะ */
 export const TIERS = [
@@ -97,6 +104,8 @@ export const TIERS = [
 export const partyScale = (n: number) => 1 + 0.95 * (Math.max(1, Math.min(4, n)) - 1);
 /** ดาเมจศัตรูตามจำนวนคน มาน้อยไม่มีใครช่วยชุบหรือรักษา จึงโดนเบาลง */
 export const hurtScale = (n: number) => [0.65, 0.8, 1, 1][Math.max(1, Math.min(4, n)) - 1];
+/** เวลาพักระหว่างบอสสองตัว */
+export const BREAK = 6;
 export const waveSize = (n: number) => 6 + 2 * (n - 1);
 
 export const SAYS = ['ช่วยด้วย!', 'หลบ!', 'รวมกัน', 'เก่งมาก!', 'รอแป๊บ', 'ลุยเลย!', 'ขอโทษที', 'ขอบคุณนะ'];

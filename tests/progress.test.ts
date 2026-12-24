@@ -42,4 +42,7 @@ describe('ข้อมูลเพี้ยนและรหัสเซฟ', (
     expect(decodeSave(c)).toEqual(s); expect(decodeSave(` ${c.toLowerCase()} `)).toEqual(s);
     expect(decodeSave(c.replace('-C-', '-K-'))).toBeNull(); for (const bad of ['', 'MK1', c.slice(0, -1), `${c}-1`, 'MK1-1-1-1-1-1-1-0000']) expect(decodeSave(bad)).toBeNull();
   });
+  it('ศึกสองอสูรให้ EXP และหยกมากขึ้น แต่แพ้ได้เท่าเดิม', () => {
+    expect(rewardOf(true, 1, 3)).toEqual({ xp: 1200, jade: 150, core: 1 }); expect(rewardOf(true, 2, 2)).toEqual(rewardOf(true, 2)); expect(rewardOf(false, 1, 3)).toEqual(rewardOf(false, 1)); expect(rewardOf(true, 1, 9)).toEqual(rewardOf(true, 1));
+  });
 });
