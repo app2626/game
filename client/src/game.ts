@@ -24,14 +24,19 @@ export class Run {
   scene = new T.Scene(); cam = new T.PerspectiveCamera(52, 1, 0.1, 420); hud: Hud; input: Input; ended = false;
   private fx: FxWorld; private ps = new Map<number, P>(); private es = new Map<number, E>(); private dying: Actor[] = []; private snap: Snap | null = null; private names = new Map<number, string>(); private on = new Map<number, boolean>(); private cd: Record<string, number> = {}; private t = 0;
   private x = 0; private z = 2; private r = Math.PI; private fix = -1; private sentAt = 0; private sent = [0, 0, 0]; private dash: { x: number; z: number; t: number } | null = null; private hold = false; private faceT = 0; private manual = -9; private auto = false; private combo = 0; private pred: Record<string, number> = {}; private helping = false;
-  private yaw = 0; private pitch = 0.36; private dist = 8.6; private free = -9; private cx = new T.Vector3(0, 1.4, 2); private slow = 1; private beacon: T.Mesh; private bossSeen = false; private emoting = -9; private spare: Actor | null;
+  private yaw = 0; private pitch = 0.36; private dist = 8.6; private free = -9; private cx = new T.Vector3(0, 1.4, 2); private slow = 1; private beacon: T.Mesh; private bossSeen = false; private emoting = -9; private spare: Actor | null; private park: Actor[] = []; private wake: { release(): Promise<void> } | null = null;
   constructor(private s: Shared, private stage: Valley, private link: Link, private you: number, private cls: ClassId, name: string, leave: () => void) {
     this.scene.add(stage.group); this.scene.fog = stage.fog; this.fx = new FxWorld(s.quality); this.scene.add(this.fx.group);
     this.hud = new Hud(cls, name, s.portraits, { act: (k, d) => this.press(k, d), say: (i) => link.send({ t: 'say', i }), emote: (i) => link.send({ t: 'emote', i }), leave });
     this.input = new Input(this.hud.pad, this.hud.stick, this.hud.knob, (k, d) => this.press(k, d)); this.input.on = true;
     this.beacon = new T.Mesh(new T.OctahedronGeometry(0.34).scale(0.75, 1.5, 0.75), new T.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.9 })); this.scene.add(this.beacon); stage.setGate(WAVES[0].gate);
     this.spare = beast('boss', s.quality ? 1 : 0); this.spare.pos.set(0, -60, 0); this.spare.update(0.01); this.scene.add(this.spare.group); music('fight');
+    // คอมไพล์เชดเดอร์ของลูกน้องและเอฟเฟกต์ให้เสร็จก่อนเจอศัตรูตัวแรก
+    for (const k of ['leaf', 'lantern', 'wolf'] as const) { const a = beast(k, s.quality ? 1 : 0); a.group.visible = false; this.scene.add(a.group); this.park.push(a); } this.fx.prewarm(); s.renderer.compile(this.scene, this.cam);
   }
+  /** กันจอดับระหว่างสู้ */
+  async awake() { try { const l = await navigator.wakeLock?.request('screen'); if (this.dead) void l?.release(); else this.wake = l ?? null; } catch { /* บางเครื่องไม่รองรับ */ } }
+  private dead = false;
   members(ms: Member[]) { for (const m of ms) { this.names.set(m.id, m.name); this.on.set(m.id, m.on); } }
   resize(a: number) { this.cam.aspect = a; this.cam.fov = a < 1.4 ? 60 : 52; this.cam.updateProjectionMatrix(); }
   private player(p: Snap['ps'][number]) {
@@ -144,10 +149,12 @@ export class Run {
     const W = innerWidth, H = innerHeight, put = (e: HTMLElement, x: number, y: number, z: number) => { v.set(x, y, z).project(this.cam); const ok = v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.2; e.style.visibility = ok ? '' : 'hidden'; if (ok) e.style.transform = `translate(${((v.x + 1) / 2) * W}px,${((1 - v.y) / 2) * H}px) translate(-50%,-100%)`; };
     for (const p of this.ps.values()) put(p.tag, p.h.pos.x, p.h.down ? 1.5 : 2.05, p.h.pos.z); for (const e of this.es.values()) if (e.k !== 'boss') put(e.tag, e.a.pos.x, e.a.height + 0.35, e.a.pos.z);
   }
-  dispose() { this.input.dispose(); this.hud.root.remove(); this.stage.setGate(NaN); this.scene.remove(this.stage.group); this.ps.forEach((p) => p.h.dispose()); this.es.forEach((e) => e.a.dispose()); this.dying.forEach((a) => a.dispose()); this.spare?.dispose(); this.fx.dispose(); }
+  dispose() { this.dead = true; void this.wake?.release().catch(() => {}); this.park.forEach((a) => a.dispose()); this.input.dispose(); this.hud.root.remove(); this.stage.setGate(NaN); this.scene.remove(this.stage.group); this.ps.forEach((p) => p.h.dispose()); this.es.forEach((e) => e.a.dispose()); this.dying.forEach((a) => a.dispose()); this.spare?.dispose(); this.fx.dispose(); }
 }
 const ready = new Map<ClassId, Awaited<ReturnType<typeof loadHero>>>();
 export async function loadAll(step: () => void) { await Promise.all((['sword', 'bow', 'fan'] as ClassId[]).map(async (c) => { ready.set(c, await loadHero(c)); step(); })); }
 export const asset = (c: ClassId) => ready.get(c)!;
+/** ปั้นอสูรไว้ล่วงหน้าในห้องรอ */
+export function warmBeasts(q: Quality) { for (const k of ['leaf', 'lantern', 'wolf', 'boss'] as const) beast(k, q ? 1 : 0).dispose(); }
 let valley: Valley | null = null, vq = -1;
 export function getValley(r: T.WebGLRenderer, q: Quality) { if (!valley || vq !== q) { valley?.dispose(); valley = buildValley(r, q); vq = q; } return valley; }

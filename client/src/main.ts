@@ -9,7 +9,7 @@ import { ICON, icon } from './icons';
 import { isMuted, music, setMuted, sfx, unlock } from './audio';
 import { playerKey, store } from './store';
 import { LocalLink, WsLink, createRoom, type EndWhy, type Link } from './net';
-import { Run, getValley, loadAll } from './game';
+import { Run, getValley, loadAll, warmBeasts } from './game';
 import { Court, shootPortraits } from './court';
 import type { Quality } from './gfx/env';
 
@@ -91,7 +91,7 @@ function onMsg(m: ServerMsg) {
 }
 function startRun(m: Extract<ServerMsg, { t: 'room' }>) {
   clearTimeout(wait); result = null; runNames = new Map(m.members.map((x) => [x.id, x])); const me = m.members.find((x) => x.id === m.you)!; show(null);
-  run = new Run({ renderer, quality, portraits }, getValley(renderer, quality), link!, m.you, me.cls, me.name, quit); run.members(m.members); run.resize(innerWidth / innerHeight); ui.append(run.hud.root);
+  run = new Run({ renderer, quality, portraits }, getValley(renderer, quality), link!, m.you, me.cls, me.name, quit); run.members(m.members); run.resize(innerWidth / innerHeight); ui.append(run.hud.root); void run.awake();
   run.hud.say('หุบเขาใบไม้แดง', touch ? 'นิ้วซ้ายเดิน นิ้วขวาลากหมุนกล้อง' : 'WASD เดิน ลากเมาส์หมุนกล้อง คลิกโจมตี', 3600);
   if (touch && portrait()) { const h = el('div', 'rotate', [el('div', 'phone'), el('h2', '', 'หมุนเครื่องเป็นแนวนอน'), el('p', '', 'จะเห็นสนามรบกว้างกว่ามาก'), button('ghost', 'เล่นแนวตั้งต่อ', () => h.remove())]); run.hud.root.append(h); }
 }
@@ -123,10 +123,10 @@ async function boot() {
   let n = 0; const step = () => { i.style.width = `${(++n / 5) * 100}%`; }, breathe = () => new Promise((r) => setTimeout(r, 20));
   try { await loadAll(step); } catch { return fatal('โหลดตัวละครไม่สำเร็จ', 'อินเทอร์เน็ตอาจสะดุด ลองใหม่อีกครั้ง', 'ลองอีกครั้ง', () => void boot()); }
   try { portraits = shootPortraits(renderer); step(); await breathe(); court = new Court(renderer, quality); step(); await breathe(); } catch (e) { console.error(e); return fatal('เปิดฉากไม่สำเร็จ', 'ลองโหลดใหม่ หรือเปิดใน Chrome หรือ Safari', 'โหลดใหม่', () => location.reload()); }
-  resize(); addEventListener('resize', resize); let dx: number | null = null; canvas.addEventListener('pointerdown', (e) => { dx = e.clientX; }); addEventListener('pointermove', (e) => { if (dx !== null) { court.drag(e.clientX - dx); dx = e.clientX; } }); addEventListener('pointerup', () => { dx = null; }); addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
+  resize(); addEventListener('resize', resize); let dx: number | null = null; canvas.addEventListener('pointerdown', (e) => { dx = e.clientX; }); addEventListener('pointermove', (e) => { if (dx !== null) { court.drag(e.clientX - dx); dx = e.clientX; } }); addEventListener('pointerup', () => { dx = null; }); for (const k of ['pointerdown', 'pointerup', 'click', 'touchend']) addEventListener(k, unlock); document.addEventListener('visibilitychange', () => { if (!document.hidden) void run?.awake(); }); addEventListener('keydown', unlock);
   menu(); last = performance.now(); requestAnimationFrame(loop);
   // เตรียมหุบเขาไว้ล่วงหน้า ตอนเริ่มจะได้ไม่สะดุด
-  setTimeout(() => { if (!run) getValley(renderer, quality); }, 1500);
+  setTimeout(() => { if (!run) getValley(renderer, quality); }, 1200); setTimeout(() => { if (!run) warmBeasts(quality); }, 2200);
 }
 if (import.meta.env.DEV || params.has('probe')) Object.assign(window, { mekha: { get run() { return run; }, get link() { return link; }, get info() { return renderer.info.render; }, get room() { return room; } } });
 void boot();

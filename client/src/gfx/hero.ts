@@ -19,6 +19,8 @@ export const LOOKS: Record<ClassId, Look> = {
 };
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+// โหลดภาพผ่าน <img> แทน fetch(blob:) เพราะบางหน้าเว็บที่ฝังเกมไว้ห้าม fetch แบบนั้น
+loader.register((p) => { (p as unknown as { textureLoader: T.TextureLoader }).textureLoader = new T.TextureLoader(p.options.manager); return { name: 'img-textures' }; });
 const cache = new Map<ClassId, Promise<GLTF>>();
 export function loadHero(cls: ClassId): Promise<GLTF> {
   let p = cache.get(cls);
