@@ -195,3 +195,4 @@ kbd { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); 
 .qs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; } .qs li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 9px 12px; border-radius: 6px; background: #0c1230aa; } .qs li > div { display: grid; } .qs small { color: var(--mist); } .qs .ok small { color: var(--jade); } .qs .coin { flex: none; }
 /* ผลวัดเครื่อง */
 .perf { margin: 0; padding: 11px 13px; border-radius: 6px; background: #0c1230aa; font: 500 13px/1.7 var(--body); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; } .mini-link { align-self: flex-start; font-size: 13px; }
+a.gold { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
