@@ -1,5 +1,6 @@
 import type { ClassId } from './data';
-import { VERSION, parseClientMsg, type CloseWhy, type ServerMsg } from './protocol';
+import { Pal } from './pal';
+import { VERSION, parseClientMsg, type ClientMsg, type CloseWhy, type Member, type ServerMsg } from './protocol';
 import { tierMax, type Grow } from './progress';
 import { Sim } from './sim';
 
@@ -12,6 +13,8 @@ interface M {
   id: number; key: string; conn: string | null; name: string; cls: ClassId; g: Grow; wear: number; ready: boolean; seq: number;
   offAt: number; run: boolean; auto: boolean; left: boolean; chatAt: number;
 }
+interface Bot { id: number; cls: ClassId; pal: Pal }
+const BOT_NAME: Record<ClassId, string> = { sword: 'หลิงเซวีย (AI)', bow: 'ไป๋ลู่ (AI)', fan: 'อวิ๋นซี (AI)' }, BOT_ORDER: ClassId[] = ['fan', 'sword', 'bow'];
 interface Out { send(conn: string, m: ServerMsg): void; close(conn: string, why: CloseWhy): void; now(): number; seed?: () => number }
 
 /** ห้องปาร์ตี้หนึ่งห้อง ใช้เหมือนกันทั้งบนเซิร์ฟเวอร์และโหมดฝึกในเครื่อง */
@@ -20,6 +23,9 @@ export class RoomCore {
   private host = 0;
   private want = 1;
   private stage = 1;
+  /** จำนวนเพื่อน AI ที่หัวห้องขอ และตัวที่อยู่จริง คนจริงได้ที่ก่อนเสมอ */
+  private wantBots = 0;
+  private bots: Bot[] = [];
   private sim: Sim | null = null;
   private seq = 0;
   private conns = new Map<string, { m: M | null; tokens: number; at: number; junk: number }>();
@@ -57,6 +63,7 @@ export class RoomCore {
       case 'wear': if (msg.n !== m.wear) { m.wear = msg.n; this.tell(); } break;
       case 'tier': if (!this.sim && m.id === this.host && msg.n !== this.want) { this.want = msg.n; this.tell(); } break;
       case 'stage': if (!this.sim && m.id === this.host && msg.n !== this.stage) { this.stage = msg.n; this.tell(); } break;
+      case 'bots': if (!this.sim && m.id === this.host && msg.n !== this.wantBots) { this.wantBots = msg.n; this.tell(); } break;
       case 'ready': if (!this.sim) { m.ready = msg.on; this.tell(); } break;
       case 'start': this.start(m); break;
       case 'bye': this.remove(m); this.kick(conn, 'bye'); this.tell(); break;
@@ -113,10 +120,10 @@ export class RoomCore {
     const team = this.online();
     if (team.some((x) => x.id !== this.host && !x.ready)) return;
     for (const x of this.ms) { x.run = !!x.conn; x.left = false; x.auto = false; x.ready = false; }
-    this.runTier = this.tier;
-    this.sim = new Sim({ players: team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), tier: this.runTier, stage: this.stage, seed: this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31) });
+    this.runTier = this.tier; this.seat(); const g = m.g;
+    this.sim = new Sim({ players: [...team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, grow: g }))], tier: this.runTier, stage: this.stage, seed: this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31) });
     this.last = this.o.now(); this.acc = 0;
-    this.tell(); this.all({ t: 'start' });
+    this.tell(); this.all({ t: 'start' }); for (const b of this.bots) b.pal.on({ t: 'start' });
   }
 
   tick() {
@@ -129,7 +136,8 @@ export class RoomCore {
     while (this.acc >= TICK - 5 && !this.sim.result) { this.sim.step(TICK / 1000); this.acc -= TICK; n++; }
     if (!n) return;
     const sim = this.sim;
-    this.all({ t: 's', s: sim.snapshot(), ev: sim.drain() });
+    const s: ServerMsg = { t: 's', s: sim.snapshot(), ev: sim.drain() }; this.all(s);
+    if (!sim.result) for (const b of this.bots) { b.pal.follow = this.host; b.pal.on(s); }
     if (sim.result) {
       this.all({ t: 'end', win: sim.result === 'win', tier: this.runTier, time: Math.round(sim.t), stats: sim.stats() });
       this.sim = null;
@@ -167,9 +175,20 @@ export class RoomCore {
     if (m && m.conn === conn) { m.conn = null; m.offAt = this.o.now(); this.sim?.setAuto(m.id, true); if (!this.online().length) this.pausedAt = this.o.now(); }
     this.o.close(conn, why);
   }
+  /** จัดที่นั่งเพื่อน AI ใหม่ทุกครั้งที่ห้องรอเปลี่ยน เลือกสายที่ทีมยังขาดก่อน และเก่งเท่าหัวห้อง */
+  private seat() {
+    if (this.sim) return; const ids = new Set(this.ms.map((m) => m.id)), n = Math.min(this.wantBots, MAX_PLAYERS - this.ms.length), has = (c: ClassId) => +this.ms.some((m) => m.cls === c);
+    this.bots = [...BOT_ORDER].sort((a, b) => has(a) - has(b)).slice(0, Math.max(0, n)).map((cls) => { let id = 1; while (ids.has(id)) id++; ids.add(id); const pal = new Pal((m) => this.drive(id, m)); pal.id = id; return { id, cls, pal }; });
+  }
+  private drive(id: number, m: ClientMsg) {
+    const s = this.sim; if (!s) return;
+    if (m.t === 'mv') s.move(id, m.x, m.z, m.r); else if (m.t === 'act') s.act(id, m.k, m.r); else if (m.t === 'help') s.revive(id, m.on); else if (m.t === 'auto') s.setAuto(id, m.on);
+  }
   private all(msg: ServerMsg) { for (const m of this.ms) if (m.conn) this.o.send(m.conn, msg); }
   private tell() {
-    const members = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, lv: m.g.lv, wear: m.wear, ready: m.ready, on: !!m.conn, run: m.run }));
+    this.seat(); const lv = this.ms.find((m) => m.id === this.host)?.g.lv ?? 1;
+    const members: Member[] = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, lv: m.g.lv, wear: m.wear, ready: m.ready, on: !!m.conn, run: m.run }));
+    for (const b of this.bots) members.push({ id: b.id, name: BOT_NAME[b.cls], cls: b.cls, lv, wear: 0, ready: true, on: true, run: !!this.sim, bot: true });
     for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, stage: this.stage, members });
   }
   /** สำหรับทดสอบเท่านั้น */

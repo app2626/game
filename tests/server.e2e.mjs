@@ -7,7 +7,7 @@ const key = (n) => String(n).repeat(32);
 function open(code, n, headers) {
   const s = new WebSocket(`${ws}/api/rooms/${code}/ws`, { headers }), box = [];
   s.on('message', (d) => box.push(JSON.parse(d))); s.on('error', () => box.push({ t: 'neterr' }));
-  s.on('open', () => s.send(JSON.stringify({ t: 'hi', v: 4, key: key(n), name: `เพื่อน${n}`, cls: ['sword', 'bow', 'fan'][n % 3] })));
+  s.on('open', () => s.send(JSON.stringify({ t: 'hi', v: 5, key: key(n), name: `เพื่อน${n}`, cls: ['sword', 'bow', 'fan'][n % 3] })));
   return { s, box, say: (m) => s.send(JSON.stringify(m)), last: (t) => box.filter((m) => m.t === t).at(-1) };
 }
 const { code } = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json();
@@ -26,5 +26,8 @@ assert.ok(n >= 44 && n <= 56, `สถานะ ${n / 5} ครั้ง/วิ`)
 const bytes = ps[1].box.reduce((a, m) => a + JSON.stringify(m).length, 0) / 5 / 1024;
 ps[2].s.terminate(); await sleep(400); assert.equal(ps[1].last('room').members.filter((m) => m.on).length, 3);
 const again = open(code, 3); await sleep(400); assert.equal(again.last('room').members.length, 4);
+const two = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json(), solo = open(two.code, 8); await sleep(400);
+solo.say({ t: 'bots', n: 3 }); await sleep(200); assert.equal(solo.last('room').members.filter((m) => m.bot).length, 3);
+solo.say({ t: 'start' }); await sleep(1500); assert.equal(solo.last('s').s.ps.length, 4);
 console.log(`ผ่าน: ห้อง ${code} · ${n / 5} ครั้ง/วิ · ${bytes.toFixed(1)} KB/วิ ต่อคน`);
 process.exit(0);

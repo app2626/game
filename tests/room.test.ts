@@ -115,3 +115,31 @@ describe('ระดับความยากและเลเวล', () => {
     p.selfUsed = true; room.debug.sim!.debug.hurt(p, 1e9); wait(300); expect(last('1', 'end')).toMatchObject({ win: false, tier: 2 }); expect(last('1', 'room')!.members[0].lv).toBe(20);
   });
 });
+
+describe('เพื่อน AI', () => {
+  const bots = (c: string) => last(c, 'room')!.members.filter((m) => m.bot);
+  it('หัวห้องเติมได้ เลือกสายที่ทีมขาด เก่งเท่าหัวห้อง และคนอื่นสั่งไม่ได้', () => {
+    join('1', 1, 'sword'); join('2', 2, 'fan'); say('2', { t: 'bots', n: 2 }); expect(bots('1')).toHaveLength(0);
+    say('1', { t: 'grow', g: { lv: 12, st: 2, w: 6 } }); say('1', { t: 'bots', n: 1 }); expect(bots('2').map((m) => [m.cls, m.lv, m.ready])).toEqual([['bow', 12, true]]);
+    say('1', { t: 'bots', n: 3 }); expect(last('1', 'room')!.members).toHaveLength(4); expect(new Set(last('1', 'room')!.members.map((m) => m.id)).size).toBe(4);
+    say('1', { t: 'bots', n: 9 }); expect(bots('1')).toHaveLength(2);
+  });
+  it('เพื่อนจริงเข้ามาได้ที่ก่อน ออกแล้ว AI กลับมาแทน', () => {
+    join('1'); say('1', { t: 'bots', n: 3 }); expect(bots('1')).toHaveLength(3);
+    for (const n of ['2', '3', '4']) join(n); expect(bots('1')).toHaveLength(0); expect(closed['4']).toBeUndefined(); expect(last('4', 'room')!.members).toHaveLength(4);
+    say('4', { t: 'bye' }); expect(bots('1')).toHaveLength(1);
+  });
+  it('ไม่ต้องรอ AI กดพร้อม และ AI ไม่มีวันได้เป็นหัวห้อง', () => {
+    join('1'); say('1', { t: 'bots', n: 3 }); join('2'); say('2', { t: 'ready', on: true }); say('1', { t: 'start' }); wait(500);
+    expect(last('2', 's')!.s.ps).toHaveLength(4); say('1', { t: 'bye' }); wait(300); expect(last('2', 'room')!.host).toBe(2);
+  });
+  it('เข้ามาระหว่างที่ AI ลุยอยู่ ได้รอในห้องและไม่ชนเลขกัน', () => {
+    join('1'); say('1', { t: 'bots', n: 3 }); say('1', { t: 'start' }); wait(300); join('2');
+    const r = last('2', 'room')!, me = r.members.find((m) => m.id === r.you)!; expect(me.run).toBe(false); expect(new Set(r.members.map((m) => m.id)).size).toBe(5);
+    const d = room.debug.sim!.debug; d.ps.forEach((p) => { p.selfUsed = true; }); d.ps.forEach((p) => d.hurt(p, 1e9)); wait(1000); expect(last('2', 'room')!.phase).toBe('lobby'); expect(last('2', 'room')!.members).toHaveLength(4); expect(bots('2')).toHaveLength(2);
+  });
+  it('AI ลุยไปกับหัวห้องจนถึงบอสและตีโดน', () => {
+    join('1'); say('1', { t: 'bots', n: 3 }); say('1', { t: 'start' }); say('1', { t: 'auto', on: true }); wait(420_000);
+    const st = last('1', 'end')?.stats ?? room.debug.sim!.stats(); expect(st).toHaveLength(4); expect(st.filter((x) => x.dealt > 500)).toHaveLength(4);
+  });
+});

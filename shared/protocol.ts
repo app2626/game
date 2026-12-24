@@ -3,13 +3,13 @@ import { cleanGrow, type Grow } from './progress';
 import { cleanWear } from './shop';
 import type { Ev, Snap } from './sim';
 
-export const VERSION = 4;
+export const VERSION = 5;
 export const MAX_MSG = 512;
 export const NAME_MIN = 2, NAME_MAX = 16;
 
 export type ClientMsg =
   | { t: 'hi'; v: number; key: string; name: string; cls: ClassId; g: Grow; wear: number }
-  | { t: 'grow'; g: Grow } | { t: 'wear'; n: number } | { t: 'tier'; n: number } | { t: 'stage'; n: number }
+  | { t: 'grow'; g: Grow } | { t: 'wear'; n: number } | { t: 'tier'; n: number } | { t: 'stage'; n: number } | { t: 'bots'; n: number }
   | { t: 'cls'; cls: ClassId }
   | { t: 'ready'; on: boolean }
   | { t: 'start' } | { t: 'bye' } | { t: 'ping' }
@@ -19,7 +19,7 @@ export type ClientMsg =
   | { t: 'help'; on: boolean }
   | { t: 'say'; i: number } | { t: 'emote'; i: number };
 
-export interface Member { id: number; name: string; cls: ClassId; lv: number; /** ชุดและสี ดู shop.ts */ wear: number; ready: boolean; on: boolean; run: boolean }
+export interface Member { id: number; name: string; cls: ClassId; lv: number; /** ชุดและสี ดู shop.ts */ wear: number; ready: boolean; on: boolean; run: boolean; bot?: boolean }
 export type CloseWhy = 'full' | 'version' | 'gone' | 'idle' | 'replaced' | 'spam' | 'bye';
 export type ServerMsg =
   | { t: 'room'; you: number; host: number; phase: 'lobby' | 'run'; tier: number; /** ด่านที่เลือก หรือที่กำลังลุย ดู STAGES */ stage: number; members: Member[] }
@@ -61,6 +61,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'wear': return { t: 'wear', n: cleanWear(m.n) };
     case 'tier': return idx(m.n, TIERS.length + 1) && m.n > 0 ? { t: 'tier', n: m.n } : null;
     case 'stage': return idx(m.n, STAGES.length + 1) && m.n > 0 ? { t: 'stage', n: m.n } : null;
+    case 'bots': return idx(m.n, 4) ? { t: 'bots', n: m.n } : null;
     case 'start': case 'bye': case 'ping': return { t: m.t };
     case 'mv': return num(m.x) && num(m.z) && num(m.r) ? { t: 'mv', x: m.x, z: m.z, r: m.r } : null;
     case 'act': return ACTS.includes(m.k) && num(m.r) ? { t: 'act', k: m.k as ActKey, r: m.r } : null;

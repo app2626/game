@@ -177,3 +177,6 @@ kbd { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); 
 .where { display: grid; justify-items: center; gap: 1px; line-height: 1.2; } .where small { font-size: 11.5px; opacity: .9; }
 @media (max-height: 430px) and (orientation: landscape) { .card.tiers { width: min(700px, 92vw); padding: 14px 16px; gap: 9px; } .tiers h2 { display: none; } .map { min-height: 86px; } .tier { min-height: 44px; padding: 5px 12px; } }
 @media (orientation: portrait) { .tlist { grid-template-columns: 1fr; } .map { min-height: 128px; } }
+/* ป้ายชื่อเมื่อมาหลายคน */
+.tags.many .who { max-width: 24vw; } .tags.many .who b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding-top: 6px; margin-top: -6px; } .tags.many .who small { display: none; }
+@media (orientation: portrait) { .tags.many .who { padding-inline: 6px; font-size: 12px; } .tags.many .who b { font-size: 13px; } }

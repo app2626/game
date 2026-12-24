@@ -105,7 +105,7 @@ export class HostLink implements Link {
     const low = Math.min(Infinity, ...[...this.live.values()].map((l) => l.ack)), rooms = this.log.filter((i) => i.m.t === 'room').at(-1), snap = this.log.filter((i) => i.s).at(-1);
     this.log = this.log.filter((i) => i === rooms || (i.n > low || i.m.t === 'close') && t - i.at < (i.s || i.ev ? KEEP_SNAP : KEEP));
     const wire = (skip: number) => { let k = 0; return this.log.filter((i) => !(i.ev && i !== snap && k++ < skip)).map((i) => [i.n, i.to.join(), i.ev ? (i === snap ? { t: 's', s: i.s, ev: i.ev } : { t: 's', ev: i.ev }) : i.m]); };
-    const v: Bag = { k: 'h', v: VERSION, r: this.code, b: ++this.beat, o: this.room && { name: this.me.name, n: this.room.members.length, run: this.room.phase === 'run' }, ack: Object.fromEntries([...this.live.values()].map((l) => [l.c, l.last])), log: wire(0) };
+    const v: Bag = { k: 'h', v: VERSION, r: this.code, b: ++this.beat, o: this.room && { name: this.me.name, n: this.room.members.filter((m) => !m.bot).length, run: this.room.phase === 'run' }, ack: Object.fromEntries([...this.live.values()].map((l) => [l.c, l.last])), log: wire(0) };
     // ใหญ่เกินให้ทิ้งเอฟเฟกต์เก่าก่อน ตำแหน่งกับเลือดล่าสุดยังอยู่ครบ
     for (let skip = 1; bytes({ mekha: v }) > LIMIT && skip < 20; skip++) v.log = wire(skip);
     if (bytes({ mekha: v }) > LIMIT) v.log = (v.log as unknown[][]).map((i) => { const m = bag(i[2])!; return m.ev ? [i[0], i[1], { ...m, ev: (m.ev as Ev[]).filter((e) => e.e !== 'hit' && e.e !== 'heal').slice(0, 14) }] : i; });
@@ -137,7 +137,7 @@ export class GuestLink implements Link {
   private take(b: Bag) {
     if (b.t === 'room') {
       const you = bag(b.ids)?.[this.c]; if (typeof you !== 'number' || !Array.isArray(b.members) || typeof b.host !== 'number' || (b.phase !== 'run' && b.phase !== 'lobby')) return;
-      const members = b.members.map(bag).flatMap((x) => { const name = cleanName(x?.name); return x && name && typeof x.id === 'number' && CLASS_IDS.includes(x.cls as ClassId) ? [{ id: x.id, name, cls: x.cls as ClassId, lv: typeof x.lv === 'number' ? x.lv : 1, wear: cleanWear(x.wear), ready: x.ready === true, on: x.on === true, run: x.run === true }] : []; });
+      const members = b.members.map(bag).flatMap((x) => { const name = cleanName(x?.name); return x && name && typeof x.id === 'number' && CLASS_IDS.includes(x.cls as ClassId) ? [{ id: x.id, name, cls: x.cls as ClassId, lv: typeof x.lv === 'number' ? x.lv : 1, wear: cleanWear(x.wear), ready: x.ready === true, on: x.on === true, run: x.run === true, ...(x.bot === true && { bot: true }) }] : []; });
       if (!members.some((x) => x.id === you)) return; if (!this.ever) { this.ever = true; this.lost = 0; this.h.state('on'); }
       return this.h.msg({ t: 'room', you, host: b.host, phase: b.phase, tier: TIERS[Number(b.tier) - 1] ? Number(b.tier) : 1, stage: STAGES[Number(b.stage) - 1] ? Number(b.stage) : 1, members });
     }

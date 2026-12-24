@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Pal, type EndWhy, type Link } from '../client/src/net';
+import type { EndWhy, Link } from '../client/src/net';
+import { Pal } from '../shared/pal';
 import { GuestLink, HostLink, newCode, openRooms, pack, unpack, type Channel, type Peer } from '../client/src/peer';
 import type { ClassId } from '../shared/data';
 import type { ServerMsg } from '../shared/protocol';
@@ -67,6 +68,12 @@ describe('ห้องผ่านหน้าเกมบน claude.ai', () => 
     b.page.back(); a.page.back(); await wait(2500); expect(b.states.at(-1)).toBe('on'); expect(last(a, 'room')!.members[1].on).toBe(true); const n = b.got.length; await wait(1000); expect(b.got.length).toBeGreaterThan(n + 4);
     b.page.leave(); await wait(500); const c = enter(2, 'bow'); await wait(1500); expect(last(c, 'room')).toMatchObject({ you: 2, phase: 'run' }); expect(last(c, 's')!.s.ps).toHaveLength(2); expect(last(a, 'room')!.members).toHaveLength(2);
   });
+  it('สองคนกับ AI สองตัว เพื่อนเห็นครบ ห้องไม่ขึ้นว่าเต็ม และข้อมูลไม่เกินที่ส่งได้', async () => {
+    grow = { lv: 12, st: 2, w: 6 }; const a = enter(1, 'sword', true); a.link.send({ t: 'bots', n: 3 }); a.link.send({ t: 'stage', n: 2 }); await wait(500); expect(last(a, 'room')!.members).toHaveLength(4);
+    const b = enter(2, 'bow', true); await wait(1500); expect(openRooms(b.page)[0].n).toBe(2); expect(last(b, 'room')!.members.filter((m) => m.bot).map((m) => m.cls)).toEqual(['fan', 'sword']);
+    b.link.send({ t: 'ready', on: true }); await wait(500); a.link.send({ t: 'start' }); for (let i = 0; i < 1300 && !last(a, 'end'); i++) await wait(1000); await wait(1500);
+    const end = last(a, 'end')!; console.log('2 คน + AI 2', end.win, end.time, 'ใหญ่สุด', hub.max); expect(last(b, 'end')).toEqual(end); expect(end.stats).toHaveLength(4); expect(end.stats.every((x) => x.dealt > 0)).toBe(true); expect(hub.max).toBeLessThanOrEqual(4096); expect(b.states).not.toContain('retry');
+  }, 60_000);
   it.each([[1, 1, { lv: 1, st: 0, w: 0 }], [4, 1, { lv: 20, st: 3, w: 10 }], [1, 2, { lv: 8, st: 1, w: 4 }]])('4 คนลุยระดับ %i ด่าน %i จนจบรอบ ทุกคนได้ผลเดียวกัน และข้อมูลไม่เกินที่ส่งได้', async (tier, stage, g) => {
     grow = g; const all = (['sword', 'bow', 'fan', 'bow'] as ClassId[]).map((c, i) => enter(i + 1, c, true)); await wait(1500); for (const p of all.slice(1)) p.link.send({ t: 'ready', on: true }); all[0].link.send({ t: 'tier', n: tier }); all[0].link.send({ t: 'stage', n: stage }); await wait(800); expect(last(all[3], 'room')).toMatchObject({ tier, stage }); expect(last(all[3], 'room')!.members[0].lv).toBe(g.lv); for (const m of last(all[3], 'room')!.members) expect(m.wear).toBe(100 + Number(m.name.at(-1))); all[1].link.send({ t: 'wear', n: 107 }); await wait(500); expect(last(all[2], 'room')!.members.find((m) => m.name === 'เพื่อน2')!.wear).toBe(107); all[1].link.send({ t: 'ready', on: true }); await wait(300); all[0].link.send({ t: 'start' });
     for (let i = 0; i < 1300 && !last(all[0], 'end'); i++) await wait(1000); await wait(1500);

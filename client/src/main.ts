@@ -96,7 +96,7 @@ function settings(changed: () => void) {
 const handlers = { msg: onMsg, state: (s: 'on' | 'retry') => { run?.hud.retry(s === 'retry'); document.body.classList.toggle('offline', s === 'retry'); if (s === 'retry' && !run && !room) connecting('กำลังเชื่อมต่อใหม่…'); }, end: (w: EndWhy) => { leaveRun(); link = null; room = null; document.body.classList.remove('offline'); if (w === 'gone' || w === 'full') { setUrl(null); params.delete('r'); } menu(w === 'bye' ? undefined : w); } };
 function connecting(t: string) { show(el('main', 'wait', [el('div', 'spin'), el('p', '', t), button('ghost', 'ยกเลิก', quit)])); }
 function join(code: string) { local = false; room = null; params.set('r', code); setUrl(code); connecting('กำลังเข้าห้อง…'); if (PREVIEW) { if (channel) link = new GuestLink(channel, code, { key: playerKey('peer'), ...self() }, handlers); else menu('net'); } else link = new WsLink(code, { key: playerKey(), ...self() }, handlers); }
-function hostRoom() { if (!channel) return menu('net'); local = false; room = null; connecting('กำลังเปิดห้อง…'); link = new HostLink(channel, newCode(), { key: playerKey('peer'), ...self() }, handlers); link.send({ t: 'tier', n: wantTier() }); link.send({ t: 'stage', n: wantStage() }); }
+function hostRoom() { if (!channel) return menu('net'); local = false; room = null; connecting('กำลังเปิดห้อง…'); link = new HostLink(channel, newCode(), { key: playerKey('peer'), ...self() }, handlers); link.send({ t: 'tier', n: wantTier() }); link.send({ t: 'stage', n: wantStage() }); link.send({ t: 'bots', n: Number(store.get('bots')) || 0 }); }
 function solo(stage: number, tier: number) { store.set('stage', String(stage)); store.set('tier', String(tier)); local = true; room = null; link = new LocalLink({ key: playerKey(), ...self() }, 2, handlers); link.send({ t: 'tier', n: tier }); link.send({ t: 'stage', n: stage }); connecting(`กำลังเข้าสู่${STAGES[stage - 1].name}…`); setTimeout(() => link?.send({ t: 'start' }), 60); }
 function quit() { const l = link; link = null; l?.close(); leaveRun(); room = null; document.body.classList.remove('offline'); params.delete('r'); setUrl(null); menu(); }
 function invite() {
@@ -109,14 +109,15 @@ async function share(code: string) {
   try { await navigator.clipboard.writeText(`${text}\n${u}`); toast('คัดลอกลิงก์แล้ว วางในแชตกลุ่มได้เลย'); } catch { const i = el('input', 'link', [], { readonly: '', 'aria-label': 'ลิงก์ห้อง' }), box = el('div', 'ask', [el('div', 'card', [el('h2', '', 'ลิงก์ห้อง'), i, button('gold', 'เสร็จ', () => box.remove())])]); i.value = u; ui.append(box); i.select(); }
 }
 function lobby() {
-  const r = room!; if (local || !link?.code) return; music('calm'); const me = r.members.find((m) => m.id === r.you); if (!me) return; cls = me.cls; const host = r.host === r.you, others = r.members.filter((m) => m.id !== r.host && m.on), ready = others.every((m) => m.ready), busy = r.phase === 'run', c = link.code;
+  let r = room!; if (local || !link?.code) return; music('calm'); const humans = r.members.filter((m) => !m.bot).length, bots = r.members.length - humans; if (r.phase === 'run') r = { ...r, members: r.members.filter((m) => !m.bot) }; const me = r.members.find((m) => m.id === r.you); if (!me) return; cls = me.cls; const host = r.host === r.you, others = r.members.filter((m) => m.id !== r.host && m.on), ready = others.every((m) => m.ready), busy = r.phase === 'run', c = link.code;
   const main = busy ? el('p', 'note', 'เพื่อนกำลังลุยอยู่ จบรอบแล้วเข้าไปด้วยกันได้') : host ? button('gold big', ready ? (r.members.length > 1 ? 'เริ่มลุย' : 'ลุยคนเดียว') : 'รอเพื่อนกดพร้อม', () => { unlock(); goWide(); link?.send({ t: 'start' }); }) : button(me.ready ? 'ghost big' : 'gold big', me.ready ? 'ยกเลิกพร้อม' : 'พร้อมแล้ว', () => { unlock(); goWide(); sfx('tap'); link?.send({ t: 'ready', on: !me.ready }); });
   if (host && !ready && main instanceof HTMLButtonElement) main.disabled = true;
   const lv = button(host && !busy ? 'jade' : 'ghost', [el('small', '', STAGES[r.stage - 1].name), el('span', '', `ระดับ ${r.tier}`)], () => { sfx('tap'); questDialog(r.stage, r.tier, 'ตกลง', (stage, n) => { keep(stage, n); link?.send({ t: 'stage', n: stage }); link?.send({ t: 'tier', n }); }); }, { 'aria-label': `ด่าน${STAGES[r.stage - 1].name} ความยากระดับ ${r.tier}` }); lv.classList.add('where'); lv.disabled = !host || busy;
-  const bar = el('section', 'lobbybar', [el('div', 'rc', [el('span', '', 'รหัสห้อง'), el('strong', '', c)]), button(r.members.length < 4 ? 'jade' : 'ghost', 'ชวนเพื่อน', () => void share(c)), lv, classPicker((k) => link?.send({ t: 'cls', cls: k })), main]);
-  const tags = el('div', 'tags'), e = el('main', 'lobby', [el('header', '', [button('mini', [glyph(ICON.exit)], quit, { 'aria-label': 'ออกจากห้อง' }), el('h2', '', `ปาร์ตี้ ${r.members.length}/4`), shopButton(() => openShop(() => (room ? lobby() : menu()))), growChip(cls, () => openGrow('m' + r.you, () => {}))]), tags, bar]); show(e, [0, 0]); court.pad = [0, Math.max(0, innerHeight - bar.getBoundingClientRect().top) * 0.9];
+  const free = 4 - humans, ai = host && !busy && free > 0 && button(bots ? 'jade' : 'ghost', [el('small', '', 'เพื่อน AI'), el('span', '', bots ? `${bots} คน` : 'ไม่มี')], () => { const n = bots >= free ? 0 : bots + 1; sfx('tap'); store.set('bots', String(n)); link?.send({ t: 'bots', n }); }, { 'aria-label': `เพื่อน AI ${bots} คน แตะเพื่อเปลี่ยนจำนวน` }); if (ai) ai.classList.add('where', 'ai');
+  const bar = el('section', 'lobbybar', [el('div', 'rc', [el('span', '', 'รหัสห้อง'), el('strong', '', c)]), button(free > 0 ? 'jade' : 'ghost', 'ชวนเพื่อน', () => void share(c)), ai, lv, classPicker((k) => link?.send({ t: 'cls', cls: k })), main]);
+  const tags = el('div', r.members.length > 2 ? 'tags many' : 'tags'), e = el('main', 'lobby', [el('header', '', [button('mini', [glyph(ICON.exit)], quit, { 'aria-label': 'ออกจากห้อง' }), el('h2', '', `ปาร์ตี้ ${r.members.length}/4`), shopButton(() => openShop(() => (room ? lobby() : menu()))), growChip(cls, () => openGrow('m' + r.you, () => {}))]), tags, bar]); show(e, [0, 0]); court.pad = [0, Math.max(0, innerHeight - bar.getBoundingClientRect().top) * 0.9];
   court.set(r.members.map((m) => ({ key: 'm' + m.id, cls: m.cls, wear: m.wear })));
-  for (const m of r.members) { const t = el('div', `who${m.id === r.you ? ' me' : ''}`, [m.id === r.host && glyph(ICON.crown, 'crown'), el('b', '', [m.name, el('small', '', ` Lv.${m.lv}`)]), el('span', m.on && (m.ready || m.id === r.host) ? 'ok' : '', !m.on ? 'เน็ตหลุด' : m.run && busy ? 'กำลังลุย' : m.id === r.host ? 'หัวหน้าห้อง' : m.ready ? 'พร้อมแล้ว' : 'ยังไม่พร้อม')]); tags.append(t); tagEls.push({ key: 'm' + m.id, e: t }); }
+  for (const m of r.members) { const t = el('div', `who${m.id === r.you ? ' me' : ''}`, [m.id === r.host && glyph(ICON.crown, 'crown'), el('b', '', [m.name, el('small', '', ` Lv.${m.lv}`)]), el('span', m.on && (m.ready || m.id === r.host) ? 'ok' : '', m.bot ? 'เพื่อน AI' : !m.on ? 'เน็ตหลุด' : m.run && busy ? 'กำลังลุย' : m.id === r.host ? 'หัวหน้าห้อง' : m.ready ? 'พร้อมแล้ว' : 'ยังไม่พร้อม')]); tags.append(t); tagEls.push({ key: 'm' + m.id, e: t }); }
 }
 
 // ---------- ข้อความจากห้อง ----------
@@ -150,6 +151,13 @@ function resize() { const cap = [1, 1.5, 2][quality]; renderer.setPixelRatio(Mat
 let odd = false, last = 0, slow = 0, frames = 0, seen = 0, since = 0, meter: HTMLElement | null = null;
 /** ตัวเลขเฟรมต่อวินาทีกับระดับภาพที่ใช้อยู่ ไว้แจ้งตอนเครื่องไหนกระตุก */
 function gauge(now: number) { if (!run || store.get('fps') !== '1') { meter?.remove(); meter = null; seen = 0; since = now; return; } if (!meter) { meter = el('div', 'fps', '…'); ui.append(meter); } seen++; if (now - since < 1000) return; meter.textContent = `${Math.round((seen * 1000) / (now - since))} ภาพ/วิ · ${['ต่ำ', 'กลาง', 'สูง'][quality]} ${Math.round(scale * 100)}%`; seen = 0; since = now; }
+/** ป้ายชื่ออยู่เหนือหัว ถ้าคนยืนชิดกันให้ขยับป้ายออกข้างจนไม่ทับกัน */
+function placeTags() {
+  const l = tagEls.flatMap((t) => { const p = court.above(t.key, innerWidth, innerHeight); return p ? [{ e: t.e, x: p[0], y: p[1], w: t.e.offsetWidth + 5 }] : []; }).sort((a, b) => a.x - b.x); if (!l.length) return;
+  const mid = l.reduce((a, t) => a + t.x, 0) / l.length; for (let i = 1; i < l.length; i++) l[i].x = Math.max(l[i].x, l[i - 1].x + (l[i - 1].w + l[i].w) / 2);
+  const off = mid - l.reduce((a, t) => a + t.x, 0) / l.length, lo = 6 - (l[0].x - l[0].w / 2), hi = innerWidth - 6 - (l.at(-1)!.x + l.at(-1)!.w / 2), dx = l.length > 1 ? Math.max(lo, Math.min(hi, off)) : 0;
+  for (const t of l) t.e.style.transform = `translate(${t.x + dx}px,${t.y}px) translate(-50%,-100%)`;
+}
 function loop(now: number) {
   requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (document.hidden || dt <= 0) return; gauge(now);
   // เครื่องตามไม่ทันให้ลดความละเอียดลงทีละขั้น
@@ -157,7 +165,7 @@ function loop(now: number) {
   if (!run) jobs.shift()?.();
   // เงาของภาพระดับกลางวาดเฟรมเว้นเฟรม ตาแทบไม่เห็นความต่าง แต่ลดงานการ์ดจอมือถือได้มาก
   if (quality === 1) renderer.shadowMap.needsUpdate = odd = !odd;
-  if (run) { run.frame(dt); renderer.render(run.scene, run.cam); } else { court.frame(dt, innerWidth, innerHeight); renderer.render(court.scene, court.cam); for (const t of tagEls) { const p = court.above(t.key, innerWidth, innerHeight); if (p) t.e.style.transform = `translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`; } }
+  if (run) { run.frame(dt); renderer.render(run.scene, run.cam); } else { court.frame(dt, innerWidth, innerHeight); renderer.render(court.scene, court.cam); placeTags(); }
 }
 async function boot() {
   const i = el('i'), bar = el('div', 'load', [i]); show(el('main', 'boot', [el('h1', '', 'เมฆาพันธะ'), bar, el('p', '', 'กำลังเปิดม่านเมฆ…')]));

@@ -1,7 +1,7 @@
 /** ลุยเต็มรอบ 4 คนผ่านเซิร์ฟเวอร์จริง: npx wrangler dev แล้ว npx vitest run -c tools/online.config.ts --silent=false */
 import { expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { Pal } from '../client/src/net';
+import { Pal } from '../shared/pal';
 import { VERSION, type ServerMsg } from '../shared/protocol';
 const BASE = process.env.BASE ?? 'http://127.0.0.1:8787';
 it('ปาร์ตี้ 4 คนลุยจนจบรอบ', async () => {
