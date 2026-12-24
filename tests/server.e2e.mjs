@@ -1,0 +1,30 @@
+// ทดสอบกับเซิร์ฟเวอร์จริงที่รันอยู่: node tests/server.e2e.mjs http://127.0.0.1:8787
+import WebSocket from 'ws';
+import assert from 'node:assert/strict';
+const base = process.argv[2] ?? 'http://127.0.0.1:8787', ws = base.replace('http', 'ws');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const key = (n) => String(n).repeat(32);
+function open(code, n, headers) {
+  const s = new WebSocket(`${ws}/api/rooms/${code}/ws`, { headers }), box = [];
+  s.on('message', (d) => box.push(JSON.parse(d))); s.on('error', () => box.push({ t: 'neterr' }));
+  s.on('open', () => s.send(JSON.stringify({ t: 'hi', v: 1, key: key(n), name: `เพื่อน${n}`, cls: ['sword', 'bow', 'fan'][n % 3] })));
+  return { s, box, say: (m) => s.send(JSON.stringify(m)), last: (t) => box.filter((m) => m.t === t).at(-1) };
+}
+const { code } = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json();
+assert.match(code, /^[A-Z2-9]{6}$/);
+const ps = [1, 2, 3, 4].map((n) => open(code, n)); await sleep(500);
+assert.equal(ps[0].last('room').members.length, 4);
+const fifth = open(code, 5); await sleep(300); assert.equal(fifth.last('close').why, 'full');
+const none = open('ZZZZZZ', 6); await sleep(300); assert.equal(none.last('close').why, 'gone');
+const evil = open(code, 7, { origin: 'https://evil.example' }); await sleep(300); assert.equal(evil.box[0].t, 'neterr');
+const host = ps.find((p) => p.last('room').you === p.last('room').host);
+ps.filter((p) => p !== host).forEach((p) => p.say({ t: 'ready', on: true })); await sleep(150);
+host.say({ t: 'start' }); await sleep(200);
+ps.forEach((p) => { p.box.length = 0; p.say({ t: 'auto', on: true }); }); await sleep(5000);
+const n = ps[1].box.filter((m) => m.t === 's').length;
+assert.ok(n >= 44 && n <= 56, `สถานะ ${n / 5} ครั้ง/วิ`);
+const bytes = ps[1].box.reduce((a, m) => a + JSON.stringify(m).length, 0) / 5 / 1024;
+ps[2].s.terminate(); await sleep(400); assert.equal(ps[1].last('room').members.filter((m) => m.on).length, 3);
+const again = open(code, 3); await sleep(400); assert.equal(again.last('room').members.length, 4);
+console.log(`ผ่าน: ห้อง ${code} · ${n / 5} ครั้ง/วิ · ${bytes.toFixed(1)} KB/วิ ต่อคน`);
+process.exit(0);
