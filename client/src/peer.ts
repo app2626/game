@@ -3,6 +3,7 @@
 import { CLASS_IDS, TIERS, type ClassId, type EnemyKind } from '../../shared/data';
 import { VERSION, cleanName, type ClientMsg, type ServerMsg } from '../../shared/protocol';
 import { MAX_PLAYERS, RoomCore } from '../../shared/room';
+import { cleanWear } from '../../shared/shop';
 import type { Ev, Snap } from '../../shared/sim';
 import { note, type Handlers, type Link, type Me } from './net';
 
@@ -136,7 +137,7 @@ export class GuestLink implements Link {
   private take(b: Bag) {
     if (b.t === 'room') {
       const you = bag(b.ids)?.[this.c]; if (typeof you !== 'number' || !Array.isArray(b.members) || typeof b.host !== 'number' || (b.phase !== 'run' && b.phase !== 'lobby')) return;
-      const members = b.members.map(bag).flatMap((x) => { const name = cleanName(x?.name); return x && name && typeof x.id === 'number' && CLASS_IDS.includes(x.cls as ClassId) ? [{ id: x.id, name, cls: x.cls as ClassId, lv: typeof x.lv === 'number' ? x.lv : 1, ready: x.ready === true, on: x.on === true, run: x.run === true }] : []; });
+      const members = b.members.map(bag).flatMap((x) => { const name = cleanName(x?.name); return x && name && typeof x.id === 'number' && CLASS_IDS.includes(x.cls as ClassId) ? [{ id: x.id, name, cls: x.cls as ClassId, lv: typeof x.lv === 'number' ? x.lv : 1, wear: cleanWear(x.wear), ready: x.ready === true, on: x.on === true, run: x.run === true }] : []; });
       if (!members.some((x) => x.id === you)) return; if (!this.ever) { this.ever = true; this.lost = 0; this.h.state('on'); }
       return this.h.msg({ t: 'room', you, host: b.host, phase: b.phase, tier: TIERS[Number(b.tier) - 1] ? Number(b.tier) : 1, members });
     }

@@ -9,10 +9,11 @@ import { Input } from './input';
 import { music, sfx, type Sfx } from './audio';
 import type { Link } from './net';
 import { beast, isTiger, type Actor } from './gfx/beasts';
-import { Hero, LOOKS, loadHero } from './gfx/hero';
+import { Hero, loadHero } from './gfx/hero';
 import { buildValley, type Valley } from './gfx/valley';
 import { FxWorld, aura } from './gfx/fx';
 import type { Quality } from './gfx/env';
+import { colorOf } from '../../shared/shop';
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt), v = new T.Vector3(), w = new T.Vector3();
 interface P { id: number; h: Hero; au: ReturnType<typeof aura>; tag: HTMLElement; bub: HTMLElement; bubT: number; x: number; z: number; r: number; mv: boolean; st: string; act: number }
@@ -22,7 +23,7 @@ export interface Shared { renderer: T.WebGLRenderer; quality: Quality; portraits
 /** ฉากลุยหนึ่งรอบ: วาดภาพ รับปุ่ม และเดาการเดินของตัวเองล่วงหน้า */
 export class Run {
   scene = new T.Scene(); cam = new T.PerspectiveCamera(52, 1, 0.1, 420); hud: Hud; input: Input; ended = false;
-  private fx: FxWorld; private ps = new Map<number, P>(); private es = new Map<number, E>(); private dying: Actor[] = []; private snap: Snap | null = null; private names = new Map<number, string>(); private on = new Map<number, boolean>(); private cd: Record<string, number> = {}; private t = 0;
+  private fx: FxWorld; private ps = new Map<number, P>(); private es = new Map<number, E>(); private dying: Actor[] = []; private snap: Snap | null = null; private names = new Map<number, string>(); private on = new Map<number, boolean>(); private wears = new Map<number, number>(); private cd: Record<string, number> = {}; private t = 0;
   private x = 0; private z = 2; private r = Math.PI; private fix = -1; private sentAt = 0; private sent = [0, 0, 0]; private dash: { x: number; z: number; t: number } | null = null; private hold = false; private faceT = 0; private manual = -9; private auto = false; private combo = 0; private pred: Record<string, number> = {}; private helping = false;
   private yaw = 0; private pitch = 0.36; private dist = 8.6; private free = -9; private cx = new T.Vector3(0, 1.4, 2); private slow = 1; private beacon: T.Mesh; private bossSeen = false; private emoting = -9; private spare: Actor | null; private park: Actor[] = []; private wake: { release(): Promise<void> } | null = null;
   constructor(private s: Shared, private stage: Valley, private link: Link, private you: number, private cls: ClassId, name: string, leave: () => void) {
@@ -37,11 +38,11 @@ export class Run {
   /** กันจอดับระหว่างสู้ */
   async awake() { try { const l = await navigator.wakeLock?.request('screen'); if (this.dead) void l?.release(); else this.wake = l ?? null; } catch { /* บางเครื่องไม่รองรับ */ } }
   private dead = false;
-  members(ms: Member[]) { for (const m of ms) { this.names.set(m.id, m.name); this.on.set(m.id, m.on); } }
+  members(ms: Member[]) { for (const m of ms) { this.names.set(m.id, m.name); this.on.set(m.id, m.on); this.wears.set(m.id, m.wear); } }
   resize(a: number) { this.cam.aspect = a; this.cam.fov = a < 1.4 ? 60 : 52; this.cam.updateProjectionMatrix(); }
   private player(p: Snap['ps'][number]) {
-    let q = this.ps.get(p.id); if (q) return q; const asset = ready.get(p.cls)!, me = p.id === this.you, rich = this.s.quality === 2 || (me && this.s.quality === 1), h = new Hero(p.cls, asset, rich ? 1 : 0), au = aura(), bub = el('div', 'bub'); bub.hidden = true;
-    h.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = rich; }); au.color(LOOKS[p.cls].accent, me ? 0.85 : 0.35); this.scene.add(h.group, au.group); h.pos.set(p.x, 0, p.z); h.yaw = p.r; const tag = el('div', `tag${me ? ' me' : ''}`, [bub, el('span', '', this.names.get(p.id) ?? '')]); this.hud.tags.append(tag);
+    let q = this.ps.get(p.id); if (q) return q; const asset = ready.get(p.cls)!, me = p.id === this.you, rich = this.s.quality === 2 || (me && this.s.quality === 1), h = new Hero(p.cls, asset, rich ? 1 : 0, this.wears.get(p.id)), au = aura(), bub = el('div', 'bub'); bub.hidden = true;
+    h.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = rich; }); au.color(h.glow, me ? 0.85 : 0.35); this.scene.add(h.group, au.group); h.pos.set(p.x, 0, p.z); h.yaw = p.r; const tag = el('div', `tag${me ? ' me' : ''}`, [bub, el('span', '', this.names.get(p.id) ?? '')]); this.hud.tags.append(tag);
     q = { id: p.id, h, au, tag, bub, bubT: 0, x: p.x, z: p.z, r: p.r, mv: false, st: p.st, act: -9 }; this.ps.set(p.id, q); return q;
   }
   private enemy(e: SnapEnemy) {
@@ -90,7 +91,7 @@ export class Run {
     q.r = e.r; if (e.p === this.you) this.r = e.r; this.show(q, e.k, e.r, e.x, e.z, e.n);
   }
   private show(q: P, k: ActKey, r: number, tx: number, tz: number, n: number) {
-    q.act = this.t; q.h.yaw = r; q.h.play(k === 'atk' ? `atk${n}` : k); q.h.hand(v); this.fx.gain = q.id === this.you ? 1 : 0.4; this.fx.skill(q.h.cls, k, n, q.h.pos.x, q.h.pos.z, r, tx, tz, v); this.fx.gain = 1; const c = q.h.cls, mine = q.id === this.you ? 1 : 0.4;
+    q.act = this.t; q.h.yaw = r; q.h.play(k === 'atk' ? `atk${n}` : k); q.h.hand(v); this.fx.gain = q.id === this.you ? 1 : 0.4; this.fx.skill(q.h.cls, k, n, q.h.pos.x, q.h.pos.z, r, tx, tz, v, colorOf(q.h.wear)); this.fx.gain = 1; const c = q.h.cls, mine = q.id === this.you ? 1 : 0.4;
     this.near(q.x, q.z, k === 'dodge' ? 'dodge' : k === 's3' ? 'ult' : k === 's2' && c === 'sword' ? 'guard' : c === 'sword' ? 'slash' : c === 'bow' ? 'arrow' : 'gust', mine);
   }
   private aim(range: number) { let b: E | undefined, bs = 1e9; for (const e of this.es.values()) { const d = Math.hypot(e.x - this.x, e.z - this.z) - e.a.radius; if (d > range) continue; const s = d + Math.abs(wrap(Math.atan2(e.x - this.x, e.z - this.z) - this.r)) * 2; if (s < bs) { bs = s; b = e; } } return b; }

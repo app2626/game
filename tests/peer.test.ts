@@ -32,7 +32,7 @@ let hub: Hub, code: string, grow: Grow;
 const key = (n: number) => String(n).repeat(32).slice(0, 32), wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 function enter(n: number, cls: ClassId, bot = false, k = n): Player {
   const page = hub.page();
-  const p: Player = { page, got: [], states: [], end: null, pal: null, link: null as unknown as Link }, me = { key: key(k), name: `เพื่อน${n}`, cls, g: grow };
+  const p: Player = { page, got: [], states: [], end: null, pal: null, link: null as unknown as Link }, me = { key: key(k), name: `เพื่อน${n}`, cls, g: grow, wear: 100 + n };
   const h = { msg: (m: ServerMsg) => { p.got.push(m); p.pal?.on(m); }, state: (s: string) => { p.states.push(s); }, end: (w: EndWhy) => { p.end = w; } };
   p.link = n === 1 ? new HostLink(page, code, me, h, () => Date.now()) : new GuestLink(page, code, me, h, () => Date.now()); if (bot) p.pal = new Pal((m) => p.link.send(m)); return p;
 }
@@ -68,7 +68,7 @@ describe('ห้องผ่านหน้าเกมบน claude.ai', () => 
     b.page.leave(); await wait(500); const c = enter(2, 'bow'); await wait(1500); expect(last(c, 'room')).toMatchObject({ you: 2, phase: 'run' }); expect(last(c, 's')!.s.ps).toHaveLength(2); expect(last(a, 'room')!.members).toHaveLength(2);
   });
   it.each([[1, { lv: 1, st: 0, w: 0 }], [4, { lv: 20, st: 3, w: 10 }]])('4 คนลุยระดับ %i จนจบรอบ ทุกคนได้ผลเดียวกัน และข้อมูลไม่เกินที่ส่งได้', async (tier, g) => {
-    grow = g;     const all = (['sword', 'bow', 'fan', 'bow'] as ClassId[]).map((c, i) => enter(i + 1, c, true)); await wait(1500); for (const p of all.slice(1)) p.link.send({ t: 'ready', on: true }); all[0].link.send({ t: 'tier', n: tier }); await wait(800); expect(last(all[3], 'room')).toMatchObject({ tier }); expect(last(all[3], 'room')!.members[0].lv).toBe(g.lv); all[0].link.send({ t: 'start' });
+    grow = g; const all = (['sword', 'bow', 'fan', 'bow'] as ClassId[]).map((c, i) => enter(i + 1, c, true)); await wait(1500); for (const p of all.slice(1)) p.link.send({ t: 'ready', on: true }); all[0].link.send({ t: 'tier', n: tier }); await wait(800); expect(last(all[3], 'room')).toMatchObject({ tier }); expect(last(all[3], 'room')!.members[0].lv).toBe(g.lv); for (const m of last(all[3], 'room')!.members) expect(m.wear).toBe(100 + Number(m.name.at(-1))); all[1].link.send({ t: 'wear', n: 107 }); await wait(500); expect(last(all[2], 'room')!.members.find((m) => m.name === 'เพื่อน2')!.wear).toBe(107); all[1].link.send({ t: 'ready', on: true }); await wait(300); all[0].link.send({ t: 'start' });
     for (let i = 0; i < 1300 && !last(all[0], 'end'); i++) await wait(1000); await wait(1500);
     const end = last(all[0], 'end')!; expect(end.tier).toBe(tier); const count = (p: Player, e: string) => p.got.flatMap((m) => (m.t === 's' ? m.ev : [])).filter((x) => x.e === e).length;
     console.log('จบรอบ', end.win, end.time, 'ใหญ่สุด', hub.max, 'hit', all.map((p) => count(p, 'hit')), 'warn', all.map((p) => count(p, 'warn')), 'ภาพ/วิ', all.map((p) => +(p.got.filter((m) => m.t === 's').length / end.time).toFixed(1)));

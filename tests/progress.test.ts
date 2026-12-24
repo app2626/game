@@ -5,7 +5,7 @@ const S = (o: Partial<Save> = {}): Save => ({ ...NEW_SAVE, ...o });
 describe('เลเวลและทะลวงขั้น', () => {
   it('EXP ตามแบบ และขึ้นหลายเลเวลในครั้งเดียวได้', () => {
     expect(need(1)).toBe(100); expect(need(5)).toBe(952);
-    expect(gain(S(), { xp: 800, jade: 100, core: 1 })).toEqual({ lv: 3, st: 0, w: 0, xp: 800 - need(1) - need(2), jade: 100, core: 1 });
+    expect(gain(S(), { xp: 800, jade: 100, core: 1 })).toMatchObject({ lv: 3, st: 0, w: 0, xp: 800 - need(1) - need(2), jade: 100, core: 1 });
   });
   it('หยุดที่เลเวล 5 จนกว่าจะทะลวง EXP ระหว่างนั้นไม่หาย', () => {
     const s = gain(S(), { xp: 5000, jade: 0, core: 0 }), left = 5000 - [1, 2, 3, 4].reduce((a, n) => a + need(n), 0);

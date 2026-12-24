@@ -15,10 +15,15 @@ export function shootPortraits(r: T.WebGLRenderer): Record<ClassId, string> {
   r.setPixelRatio(pr); r.setSize(size.x, size.y, false); return out;
 }
 
-export interface Stand { key: string; cls: ClassId; dim?: boolean }
+/** ภาพเต็มตัวของหนึ่งชุด ต้องเรียกก่อนวาดเฟรม เพราะยืมจอเดียวกัน */
+export function shootOutfit(r: T.WebGLRenderer, cls: ClassId, wear: number) {
+  const size = r.getSize(new T.Vector2()), pr = r.getPixelRatio(), s = new T.Scene(), h = new Hero(cls, asset(cls), 1, wear), cam = new T.PerspectiveCamera(20, 0.8, 0.1, 20), sun = new T.DirectionalLight('#fff3df', 2.6); s.background = new T.Color({ sword: '#7d74b8', bow: '#4d9484', fan: '#5a8fc0' }[cls]); sun.position.set(1.2, 2, 3); s.add(h.group, sun, new T.HemisphereLight('#dfe8ff', '#8a7fa8', 1.9)); h.yaw = 0.35; for (let i = 0; i < 30; i++) h.update(1 / 30);
+  r.setPixelRatio(1); r.setSize(192, 240, false); cam.position.set(0, h.height * 0.84, 3.6); cam.lookAt(0, h.height * 0.76, 0); r.render(s, cam); const u = r.domElement.toDataURL('image/webp', 0.86); h.dispose(); r.setPixelRatio(pr); r.setSize(size.x, size.y, false); return u;
+}
+export interface Stand { key: string; cls: ClassId; wear: number }
 /** ลานหินเหนือเมฆ ใช้เป็นหน้าแรก ห้องรอ และหน้าสรุปผล */
 export class Court {
-  scene = new T.Scene(); cam = new T.PerspectiveCamera(30, 1, 0.1, 400); private stage: Stage; private hs = new Map<string, { h: Hero; cls: ClassId; x: number; z: number }>(); private spin = 0; private t = 0; private back = 7.4; private wantBack = 7.4; private o = new T.Vector3();
+  scene = new T.Scene(); cam = new T.PerspectiveCamera(30, 1, 0.1, 400); private stage: Stage; private hs = new Map<string, { h: Hero; cls: ClassId; wear: number; x: number; z: number }>(); private spin = 0; private t = 0; private back = 7.4; private wantBack = 7.4; private o = new T.Vector3();
   /** พื้นที่ที่แผงเมนูบังอยู่ หน่วยพิกเซล: [ขวา, ล่าง] */
   pad: [number, number] = [0, 0];
   constructor(r: T.WebGLRenderer, private q: Quality) { this.stage = buildTerrace(r, q); this.scene.add(this.stage.group); this.scene.fog = this.stage.fog; }
@@ -27,20 +32,21 @@ export class Court {
     const keep = new Set(list.map((l) => l.key)), n = list.length; for (const [k, v] of this.hs) if (!keep.has(k)) { v.h.dispose(); this.hs.delete(k); }
     list.forEach((l, i) => {
       let v = this.hs.get(l.key); const x = (i - (n - 1) / 2) * 1.32, z = n > 2 && (i === 0 || i === n - 1) ? -0.35 : 0.25;
-      if (v && v.cls !== l.cls) { v.h.dispose(); this.hs.delete(l.key); v = undefined; }
-      if (!v) { const h = new Hero(l.cls, asset(l.cls), this.q ? 1 : 0); h.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = this.q > 0; }); h.pos.set(x, 0, z); this.scene.add(h.group); v = { h, cls: l.cls, x, z }; this.hs.set(l.key, v); }
+      if (v && (v.cls !== l.cls || v.wear !== l.wear)) { v.h.dispose(); this.hs.delete(l.key); v = undefined; }
+      if (!v) { const h = new Hero(l.cls, asset(l.cls), this.q ? 1 : 0, l.wear); h.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = this.q > 0; }); h.pos.set(x, 0, z); this.scene.add(h.group); v = { h, cls: l.cls, wear: l.wear, x, z }; this.hs.set(l.key, v); }
       v.x = x; v.z = z;
     });
     this.wantBack = n > 2 ? 10.2 : n > 1 ? 8.6 : 7.4; if (n !== 1) this.spin = 0;
   }
   private fx: { m: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>; t: number; beam: boolean }[] = [];
-  /** แสงทะลวงขั้น: วงพลังแผ่ออกและลำแสงพุ่งขึ้นรอบตัวละคร */
-  burst(key: string) {
+  /** แสงทะลวงขั้น: วงพลังแผ่ออกและลำแสงพุ่งขึ้นรอบตัวละคร ถ้าใส่ tint มีแค่วงพลังสีนั้น */
+  burst(key: string, tint = '') {
     const v = this.hs.get(key); if (!v) return; const mat = (c: string, add = false) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, blending: add ? T.AdditiveBlending : T.NormalBlending, side: T.DoubleSide, fog: false });
-    for (let i = 0; i < 3; i++) { const m = new T.Mesh(new T.RingGeometry(0.86, 1, 64).rotateX(-Math.PI / 2), mat(i % 2 ? '#3fc9a8' : '#f2b84a')); m.position.set(v.x, 0.03 + i * 0.01, v.z); this.fx.push({ m, t: -i * 0.28, beam: false }); }
-    for (const [r, c] of [[0.62, '#ffc45a'], [0.85, '#4a7dff']] as const) { const g = new T.CylinderGeometry(r, r, 5, 40, 12, true).translate(0, 2.5, 0), p = g.attributes.position, col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) col.fill(Math.pow(1 - p.getY(i) / 5, 2) * 0.3, i * 3, i * 3 + 3); g.setAttribute('color', new T.BufferAttribute(col, 3)); const m = new T.Mesh(g, mat(c, true)); m.material.vertexColors = true; m.material.side = T.BackSide; m.position.set(v.x, 0, v.z); this.fx.push({ m, t: 0, beam: true }); }
+    for (let i = 0; i < 3; i++) { const m = new T.Mesh(new T.RingGeometry(0.86, 1, 64).rotateX(-Math.PI / 2), mat(tint || (i % 2 ? '#3fc9a8' : '#f2b84a'))); m.position.set(v.x, 0.03 + i * 0.01, v.z); this.fx.push({ m, t: -i * 0.28, beam: false }); }
+    if (!tint) for (const [r, c] of [[0.62, '#ffc45a'], [0.85, '#4a7dff']] as const) { const g = new T.CylinderGeometry(r, r, 5, 40, 12, true).translate(0, 2.5, 0), p = g.attributes.position, col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) col.fill(Math.pow(1 - p.getY(i) / 5, 2) * 0.3, i * 3, i * 3 + 3); g.setAttribute('color', new T.BufferAttribute(col, 3)); const m = new T.Mesh(g, mat(c, true)); m.material.vertexColors = true; m.material.side = T.BackSide; m.position.set(v.x, 0, v.z); this.fx.push({ m, t: 0, beam: true }); }
     for (const f of this.fx) this.scene.add(f.m);
   }
+  glow(key: string) { return this.hs.get(key)?.h.glow ?? ''; }
   play(key: string, clip: string) { this.hs.get(key)?.h.play(clip); }
   /** ตำแหน่งบนจอเหนือหัวตัวละคร */
   above(key: string, w: number, h: number): [number, number] | null { const v = this.hs.get(key); if (!v) return null; this.o.set(v.h.pos.x, v.h.height + 0.18, v.h.pos.z).project(this.cam); return [((this.o.x + 1) / 2) * w, ((1 - this.o.y) / 2) * h]; }

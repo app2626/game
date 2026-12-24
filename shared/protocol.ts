@@ -1,14 +1,15 @@
 import { CLASS_IDS, EMOTES, SAYS, TIERS, type ActKey, type ClassId } from './data';
 import { cleanGrow, type Grow } from './progress';
+import { cleanWear } from './shop';
 import type { Ev, Snap } from './sim';
 
-export const VERSION = 2;
+export const VERSION = 3;
 export const MAX_MSG = 512;
 export const NAME_MIN = 2, NAME_MAX = 16;
 
 export type ClientMsg =
-  | { t: 'hi'; v: number; key: string; name: string; cls: ClassId; g: Grow }
-  | { t: 'grow'; g: Grow } | { t: 'tier'; n: number }
+  | { t: 'hi'; v: number; key: string; name: string; cls: ClassId; g: Grow; wear: number }
+  | { t: 'grow'; g: Grow } | { t: 'wear'; n: number } | { t: 'tier'; n: number }
   | { t: 'cls'; cls: ClassId }
   | { t: 'ready'; on: boolean }
   | { t: 'start' } | { t: 'bye' } | { t: 'ping' }
@@ -18,7 +19,7 @@ export type ClientMsg =
   | { t: 'help'; on: boolean }
   | { t: 'say'; i: number } | { t: 'emote'; i: number };
 
-export interface Member { id: number; name: string; cls: ClassId; lv: number; ready: boolean; on: boolean; run: boolean }
+export interface Member { id: number; name: string; cls: ClassId; lv: number; /** ชุดและสี ดู shop.ts */ wear: number; ready: boolean; on: boolean; run: boolean }
 export type CloseWhy = 'full' | 'version' | 'gone' | 'idle' | 'replaced' | 'spam' | 'bye';
 export type ServerMsg =
   | { t: 'room'; you: number; host: number; phase: 'lobby' | 'run'; tier: number; members: Member[] }
@@ -53,10 +54,11 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
   switch (m.t) {
     case 'hi': {
       const name = cleanName(m.name);
-      return name && isCls(m.cls) && num(m.v) && typeof m.key === 'string' && /^[0-9a-f]{32}$/.test(m.key) ? { t: 'hi', v: m.v, key: m.key, name, cls: m.cls, g: cleanGrow(m.g) } : null;
+      return name && isCls(m.cls) && num(m.v) && typeof m.key === 'string' && /^[0-9a-f]{32}$/.test(m.key) ? { t: 'hi', v: m.v, key: m.key, name, cls: m.cls, g: cleanGrow(m.g), wear: cleanWear(m.wear) } : null;
     }
     case 'cls': return isCls(m.cls) ? { t: 'cls', cls: m.cls } : null;
     case 'grow': return { t: 'grow', g: cleanGrow(m.g) };
+    case 'wear': return { t: 'wear', n: cleanWear(m.n) };
     case 'tier': return idx(m.n, TIERS.length + 1) && m.n > 0 ? { t: 'tier', n: m.n } : null;
     case 'start': case 'bye': case 'ping': return { t: m.t };
     case 'mv': return num(m.x) && num(m.z) && num(m.r) ? { t: 'mv', x: m.x, z: m.z, r: m.r } : null;

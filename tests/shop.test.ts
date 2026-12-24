@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { NEW_SAVE, cleanSave, decodeSave, encodeSave, gain, statsOf, type Save } from '../shared/progress';
+import { COLORS, OUTFITS, OUTFIT_COST, WEAR_MAX, buy, cleanWear, colorOf, equip, outfitOf, owns, putOn, type Item } from '../shared/shop';
+import { CLASS_IDS } from '../shared/data';
+
+const S = (o: Partial<Save> = {}): Save => ({ ...NEW_SAVE, ...o });
+const ALL: Item[] = [...CLASS_IDS.flatMap((cls) => [0, 1, 2].map((n) => ({ k: 'outfit' as const, cls, n }))), ...[0, 1, 2, 3].map((n) => ({ k: 'color' as const, n }))];
+describe('ร้านค้า', () => {
+  it('ราคาตามแบบ หักพอดี ใส่ให้เลย และซื้อซ้ำไม่ได้', () => {
+    expect(OUTFIT_COST).toEqual([0, 600, 1500]); expect(COLORS).toHaveLength(4); for (const c of CLASS_IDS) expect(OUTFITS[c]).toHaveLength(3);
+    const i: Item = { k: 'outfit', cls: 'bow', n: 2 }; expect(buy(S({ jade: 1499 }), i)).toBeNull();
+    const s = buy(S({ jade: 1500 }), i)!; expect(s.jade).toBe(0); expect([outfitOf(s.wear, 'sword'), outfitOf(s.wear, 'bow'), outfitOf(s.wear, 'fan'), colorOf(s.wear)]).toEqual([0, 2, 0, 0]);
+    expect(buy({ ...s, jade: 9999 }, i)).toBeNull(); expect(buy(S({ jade: 400 }), { k: 'color', n: 3 })).toMatchObject({ jade: 0 });
+  });
+  it('ซื้อครบทุกชิ้นได้ แต่ละชิ้นแยกจากกัน และของฟรีใช้ได้เสมอ', () => {
+    let s = S({ jade: 1e5 }); expect(ALL.filter((i) => owns(s.own, i))).toHaveLength(4);
+    for (const i of ALL) { const n = ALL.filter((x) => owns(s.own, x)).length, b = buy(s, i); if (b) { s = b; expect(ALL.filter((x) => owns(s.own, x))).toHaveLength(n + 1); } }
+    expect(s).toMatchObject({ jade: 1e5 - 3 * 2100 - 1200, own: 511, wear: WEAR_MAX });
+    expect(equip(s, { k: 'outfit', cls: 'fan', n: 0 })!.wear).toBe(WEAR_MAX - 18); expect(equip(S(), { k: 'color', n: 1 })).toBeNull();
+  });
+  it('ของแต่งตัวไม่เพิ่มพลัง', () => { for (const c of CLASS_IDS) expect(statsOf(c, S({ own: 511, wear: WEAR_MAX }))).toEqual(statsOf(c, S())); });
+  it('เซฟเก่าอ่านได้ ของไม่หายหลังจบรอบ และใส่ของที่ไม่ได้ซื้อไม่ได้', () => {
+    expect(cleanSave({ lv: 7, st: 1, w: 2, xp: 5, core: 1, jade: 50 })).toMatchObject({ lv: 7, own: 0, wear: 0 });
+    const s = buy(S({ jade: 700 }), { k: 'outfit', cls: 'fan', n: 1 })!; expect(gain(s, { xp: 400, jade: 100, core: 1 })).toMatchObject({ own: s.own, wear: s.wear, jade: 200 });
+    expect(cleanSave({ own: s.own, wear: WEAR_MAX }).wear).toBe(0); expect(cleanSave({ own: s.own, wear: putOn(s.wear, { k: 'color', n: 2 }) }).wear).toBe(s.wear);
+  });
+  it('รหัสเซฟเก็บของที่ซื้อ และรหัสรุ่นเก่ายังกู้ได้', () => {
+    const s = S({ lv: 12, st: 2, jade: 321, own: 511, wear: 77 }); expect(decodeSave(encodeSave(s))).toEqual(s);
+    expect(decodeSave('MK1-3-0-0-7A-1-2S-' + old('MK1-3-0-0-7A-1-2S'))).toMatchObject({ lv: 3, core: 1, jade: 100, own: 0, wear: 0 });
+  });
+  it('ค่าที่ส่งมาเพี้ยนกลายเป็นชุดเริ่มต้น', () => { for (const b of [null, '5', -1, 108, 1.5, NaN, {}]) expect(cleanWear(b)).toBe(0); });
+});
+const old = (t: string) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(36).slice(-4).padStart(4, '0').toUpperCase(); };

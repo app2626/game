@@ -8,7 +8,7 @@ const G = -7.5;
 /** เส้นอนุภาคหลายเส้น ใช้ร่วมกันทั้งชายกระโปรง ผม และผ้าแพร พิกัดโลก */
 export class Chains {
   p: Float32Array; q: Float32Array; rest: Float32Array; len: Float32Array;
-  constructor(public n: number, public m: number, restLocal: (i: number, j: number) => [number, number, number], public opt: { pull: (j: number) => number; drag: number; wind: number; gravity?: number; floor?: number }) {
+  constructor(public n: number, public m: number, restLocal: (i: number, j: number) => [number, number, number], public opt: { pull: (j: number, i: number) => number; drag: number; wind: number; gravity?: number; floor?: number }) {
     const N = n * m * 3; this.p = new Float32Array(N); this.q = new Float32Array(N); this.rest = new Float32Array(N); this.len = new Float32Array(n * m);
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
       const k = (i * m + j) * 3, r = restLocal(i, j); this.rest.set(r, k);
@@ -29,7 +29,7 @@ export class Chains {
       if (!j) { p[k] = q[k] = o[0]; p[k + 1] = q[k + 1] = o[1]; p[k + 2] = q[k + 2] = o[2]; continue; }
       const w = opt.wind * dt * dt * (0.6 + 0.6 * Math.sin(t * 1.7 + i * 0.9 + j * 0.5) + 0.3 * Math.sin(t * 4.1 + i * 2.1)) * (j / m);
       let x = p[k] + (p[k] - q[k]) * dr + wind.x * w, y = p[k + 1] + (p[k + 1] - q[k + 1]) * dr + g, z = p[k + 2] + (p[k + 2] - q[k + 2]) * dr + wind.z * w;
-      const s = 1 - Math.exp(-opt.pull(j) * dt * 60);
+      const s = 1 - Math.exp(-opt.pull(j, i) * dt * 60);
       x += (o[0] - x) * s; y += (o[1] - y) * s; z += (o[2] - z) * s;
       q[k] = p[k]; q[k + 1] = p[k + 1]; q[k + 2] = p[k + 2];
       for (const c of caps) {

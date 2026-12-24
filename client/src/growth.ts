@@ -11,7 +11,7 @@ export function loadSave(): Save { try { return cleanSave(JSON.parse(store.get('
 export const putSave = (s: Save) => store.set('save', JSON.stringify(s));
 export const growOf = (s: Save): Grow => ({ lv: s.lv, st: s.st, w: s.w });
 
-const coin = (ic: string, n: number, label: string) => el('span', `coin ${ic}`, [glyph(ICON[ic]), el('b', '', fmt(n))], { 'aria-label': `${label} ${fmt(n)}`, role: 'img' });
+export const coin = (ic: string, n: number, label: string) => el('span', `coin ${ic}`, [glyph(ICON[ic]), el('b', '', fmt(n))], { 'aria-label': `${label} ${fmt(n)}`, role: 'img' });
 const purse = (s: Save) => el('div', 'purse', [coin('jade', s.jade, 'หยก'), coin('core', s.core, 'แก่นอัคคี')]);
 function xpBar(s: Save) { const i = el('i'), full = s.lv >= MAX_LV, gate = atGate(s); i.style.width = `${full || gate ? 100 : (s.xp / need(s.lv)) * 100}%`; return el('div', `xp${gate ? ' gate' : ''}`, [i, el('em', '', full ? 'เลเวลสูงสุด' : gate ? 'พร้อมทะลวงขั้น' : `${fmt(s.xp)} / ${fmt(need(s.lv))} EXP`)]); }
 function box(cls: string, kids: Parameters<typeof el>[2]) { const b = el('div', 'ask', [el('div', `card ${cls}`, kids, { role: 'dialog', 'aria-modal': 'true' })]); b.addEventListener('click', (e) => { if (e.target === b) b.remove(); }); $ui().append(b); return b; }
@@ -62,7 +62,7 @@ export function saveSection(changed: () => void) {
     root.replaceChildren(el('p', 'note', store.keeps ? 'เลเวลและของเก็บไว้ในเครื่องนี้ ถ้าจะย้ายเครื่อง ให้จดรหัสนี้ไว้ รหัสเปลี่ยนทุกครั้งที่ก้าวหน้า' : 'เครื่องนี้ไม่ยอมให้เกมจำเซฟ ปิดหน้าแล้วจะหาย จดรหัสนี้ไว้ก่อนออกทุกครั้ง'),
       el('div', 'row', [out, button('chip', 'คัดลอก', () => { out.select(); navigator.clipboard?.writeText(code).then(() => draw('คัดลอกแล้ว')).catch(() => draw('คัดลอกเองไม่ได้ กดค้างที่รหัสแล้วเลือกคัดลอก', true)); })]),
       el('div', 'row', [inp, button('chip', 'กู้เซฟ', () => { const s = decodeSave(inp.value); if (!s) return draw('รหัสไม่ถูกต้อง ตรวจตัวอักษรอีกครั้ง', true); sure(`ใช้เซฟเลเวล ${s.lv} แทนเลเวล ${loadSave().lv} ในเครื่องนี้?`, 'ใช้เซฟนี้', () => put(s, 'กู้เซฟแล้ว')); })]),
-      el('p', bad ? 'warn' : 'news', msg, { role: 'status' }), button('chip', 'ลบเซฟแล้วเริ่มใหม่', () => sure('ลบเลเวล หยก และอาวุธทั้งหมดในเครื่องนี้? กู้คืนได้ด้วยรหัสเซฟที่จดไว้เท่านั้น', 'ลบเซฟ', () => put({ ...NEW_SAVE }, 'เริ่มใหม่แล้ว'))));
+      el('p', bad ? 'warn' : 'news', msg, { role: 'status' }), button('chip', 'ลบเซฟแล้วเริ่มใหม่', () => sure('ลบเลเวล หยก อาวุธ และชุดทั้งหมดในเครื่องนี้? กู้คืนได้ด้วยรหัสเซฟที่จดไว้เท่านั้น', 'ลบเซฟ', () => put({ ...NEW_SAVE }, 'เริ่มใหม่แล้ว'))));
   };
   draw(); return root;
 }

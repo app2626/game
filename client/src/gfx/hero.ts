@@ -5,18 +5,12 @@ import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import type { ClassId } from '../../../shared/data';
 import { CLIPS, IDLE, RUN, SLOT as S, stride, type Clip, type Pose } from './poses';
 import { Chains, Grid, type Capsule } from './cloth';
+import { merge } from './env';
+import { tintOf } from './fx';
+import { LOOKS, fabric, feather, type Look } from './looks';
 import { outline, setFlash, toon } from './toon';
+import { colorOf, outfitOf } from '../../../shared/shop';
 import { weapon } from './weapons';
-
-interface Look {
-  hair: string; hairRim: string; accent: string; top: string; topLow: string; trim: string; sash: string; inner: string; skirtA: string; skirtB: string; coatA: string; coatB: string; pants: string; shoes: string;
-  line: string; sleeve: number; hem: number; locks: [number, number, number, number, number][]; /** x, y, z เทียบหัว, ยาว, หนา */
-}
-export const LOOKS: Record<ClassId, Look> = {
-  sword: { hair: '#e6e6f6', hairRim: '#cdbcff', accent: '#b39bff', top: '#fbfaff', topLow: '#d9cffa', trim: '#e3bf6a', sash: '#8f7bd8', inner: '#8f7bd8', skirtA: '#ffffff', skirtB: '#b9a8f0', coatA: '#f6f3ff', coatB: '#9d8ae6', pants: '#e9e4fb', shoes: '#cfc4f5', line: '#4a4273', sleeve: 0.42, hem: 0.4, locks: [[-0.075, 0.03, -0.075, 0.74, 0.034], [-0.03, 0.02, -0.095, 0.86, 0.038], [0.03, 0.02, -0.095, 0.86, 0.038], [0.075, 0.03, -0.075, 0.74, 0.034], [0, 0.06, -0.1, 0.92, 0.04]] },
-  bow: { hair: '#2b2d3c', hairRim: '#7fd9c0', accent: '#7fe6c4', top: '#23564d', topLow: '#123731', trim: '#d9b45e', sash: '#c9a24c', inner: '#eef3ea', skirtA: '#e9efe6', skirtB: '#a9c9bb', coatA: '#2a6459', coatB: '#0f2f2b', pants: '#dfe8dd', shoes: '#26262e', line: '#121a20', sleeve: 0.24, hem: 0.3, locks: [[0, 0.17, -0.085, 0.72, 0.05], [-0.025, 0.17, -0.08, 0.6, 0.032], [0.025, 0.17, -0.08, 0.62, 0.032]] },
-  fan: { hair: '#8fbdf0', hairRim: '#d5f0ff', accent: '#8fd6ff', top: '#3f7fd0', topLow: '#265aa8', trim: '#f0cb72', sash: '#f0cb72', inner: '#f7fbff', skirtA: '#f8fcff', skirtB: '#86bdf2', coatA: '#4c8ede', coatB: '#234f9c', pants: '#e3effb', shoes: '#4c8ede', line: '#1d2f5a', sleeve: 0.5, hem: 0.44, locks: [[-0.07, -0.02, -0.07, 0.62, 0.03], [-0.025, -0.02, -0.09, 0.72, 0.034], [0.025, -0.02, -0.09, 0.72, 0.034], [0.07, -0.02, -0.07, 0.62, 0.03]] },
-};
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // โหลดภาพผ่าน <img> แทน fetch(blob:) เพราะบางหน้าเว็บที่ฝังเกมไว้ห้าม fetch แบบนั้น
@@ -38,20 +32,6 @@ const V = () => new T.Vector3(), Q = () => new T.Quaternion();
 const v1 = V(), v2 = V(), v3 = V(), v4 = V(), q1 = Q(), q2 = Q(), m1 = new T.Matrix4();
 const X = new T.Vector3(1, 0, 0), UP = new T.Vector3(0, 1, 0);
 
-/** ลายผ้า: ไล่สี ขอบทอง ลายเมฆ */
-const clothTex = new Map<string, T.CanvasTexture>();
-function fabric(a: string, b: string, trim: string, open: boolean) {
-  const key = a + b + trim + open; const hit = clothTex.get(key); if (hit) return hit;
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d')!;
-  const g = x.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, a); g.addColorStop(0.45, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, 0, 1024, 512);
-  for (let i = 0; i < 46; i++) { const u = (i * 1024) / 46; x.fillStyle = i % 2 ? '#ffffff14' : '#00001210'; x.fillRect(u, 0, 12, 512); }
-  x.strokeStyle = trim; x.lineCap = 'round';
-  const cloud = (px: number, py: number, s: number) => { x.lineWidth = 2.6 * s; for (const [dx, dy, r] of [[0, 0, 13], [17, 5, 9], [-17, 5, 9]]) { x.beginPath(); x.arc(px + dx * s, py + dy * s, r * s, Math.PI * 0.85, Math.PI * 2.4); x.stroke(); } x.beginPath(); x.moveTo(px - 34 * s, py + 16 * s); x.quadraticCurveTo(px, py + 25 * s, px + 40 * s, py + 14 * s); x.stroke(); };
-  x.globalAlpha = 0.75; for (let i = 0; i < 9; i++) cloud(60 + i * 114, 420 - (i % 2) * 34, 0.95); x.globalAlpha = 0.35; for (let i = 0; i < 8; i++) cloud(110 + i * 126, 318 - (i % 3) * 22, 0.6);
-  x.globalAlpha = 1; x.fillStyle = trim; x.fillRect(0, 488, 1024, 12); x.fillRect(0, 474, 1024, 3);
-  if (open) { x.fillRect(5, 0, 11, 512); x.fillRect(1008, 0, 11, 512); x.fillRect(24, 0, 3, 512); x.fillRect(997, 0, 3, 512); }
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.flipY = false; clothTex.set(key, t); return t;
-}
 const cr = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 
 /** เส้นผ้าหรือปอยผมเส้นเดียว: เลี้ยวตามสายอนุภาค */
@@ -82,7 +62,7 @@ interface Spring { b: T.Object3D; axis: T.Vector3; len: number; tail: T.Vector3;
 
 export class Hero {
   group = new T.Group(); rig = new T.Group(); pos = V(); yaw = 0; speed = 0;
-  down = false; help = false; busy = 0; look: Look; height: number; weapon: T.Group;
+  down = false; help = false; busy = 0; look: Look; height: number; weapon: T.Group; /** สีแสงประจำตัว ตามสีเอฟเฟกต์ที่ใส่ */ glow: string;
   private b: Record<string, T.Object3D> = {}; private p: Pose; private tgt = new Float32Array(32) as Pose; private ph = 0; private t = Math.random() * 9;
   private clip: Clip | null = null; private ct = 0; private cname = ''; private spin = 0;
   private mats: T.Material[] = []; private flashV = 0; private blinkT = 2; private morphs: T.Mesh[] = [];
@@ -91,8 +71,8 @@ export class Hero {
   private L1: number; private L2: number; private hipY: number; private ankle: number; private last = V(); private fresh = true; private arm: Record<string, T.Vector3> = {};
   private wrap: T.Object3D;
 
-  constructor(public cls: ClassId, asset: GLTF, detail = 1) {
-    const look = (this.look = LOOKS[cls]); this.p = IDLE[cls].slice() as Pose;
+  constructor(public cls: ClassId, asset: GLTF, detail = 1, /** ชุดและสี ดู shop.ts */ public wear = 0) {
+    const look = (this.look = LOOKS[cls][outfitOf(wear, cls)]), color = colorOf(wear); this.glow = color ? tintOf(cls, color)[0] : look.accent; this.p = IDLE[cls].slice() as Pose;
     const src = cloneRig(asset.scene); this.wrap = src; this.rig.add(src); this.group.add(this.rig);
     src.traverse((o) => { this.b[o.name] = o; });
     src.updateMatrixWorld(true);
@@ -150,15 +130,15 @@ export class Hero {
     }, { pull: (j) => [1, 0.5, 0.12, 0.045, 0.025, 0.016, 0.012][j], drag: 2.2, wind: 7, floor: 0.03 });
     const cols = detail ? 43 : 29, rows = detail ? 13 : 9;
     this.skirtG = new Grid(cols, rows, true, (i, j) => [i / (cols - 1), j / (rows - 1)]);
-    const skM = toon({ map: fabric(look.skirtA, look.skirtB, look.trim, false), side: T.DoubleSide, rim: look.accent, rimGain: 0.3, name: 'cloth' });
+    const skM = toon({ map: fabric(look.skirtA, look.skirtB, look.trim, false, look.motif), side: T.DoubleSide, rim: look.accent, rimGain: 0.3, name: 'cloth' });
     const cc = detail ? 35 : 23; this.coatG = new Grid(cc, rows, false);
-    const ctM = toon({ map: fabric(look.coatA, look.coatB, look.trim, true), side: T.DoubleSide, rim: look.accent, rimGain: 0.45, name: 'cloth' });
+    const ctM = toon({ map: fabric(look.coatA, look.coatB, look.trim, true, look.motif), side: T.DoubleSide, rim: look.accent, rimGain: 0.45, name: 'cloth' });
     for (const [g, m] of [[this.skirtG, skM], [this.coatG, ctM]] as const) { const o = new T.Mesh(g.geo, m); o.frustumCulled = false; this.group.add(o); this.mats.push(m); }
     this.legs = [0, 1, 2, 3].map((i) => ({ a: V(), b: V(), r: (i < 2 ? 0.088 : 0.062) + (cls === 'bow' ? 0.022 : 0) }));
     this.torso = { a: V(), b: V(), r: cls === 'bow' ? 0.135 : 0.115 }; this.headCap = { a: V(), b: V(), r: 0.095 };
 
     // ---- แขนเสื้อกว้าง ----
-    const slM = toon({ map: fabric(look.top, cls === 'fan' ? look.skirtB : look.coatB, look.trim, false), side: T.DoubleSide, rim: look.accent, rimGain: 0.4, name: 'cloth' }); this.mats.push(slM);
+    const slM = toon({ map: fabric(look.top, cls === 'fan' ? look.skirtB : look.coatB, look.trim, false, look.motif), side: T.DoubleSide, rim: look.accent, rimGain: 0.4, name: 'cloth' }); this.mats.push(slM);
     for (const s of ['L', 'R']) { const g = new Grid(15, 8, true); const o = new T.Mesh(g.geo, slM); o.frustumCulled = false; this.group.add(o); this.sleeves.push({ up: this.b[`J_Bip_${s}_UpperArm`], lo: this.b[`J_Bip_${s}_LowerArm`], hand: this.b[`J_Bip_${s}_Hand`], g, tail: V(), prev: V() }); }
 
     // ---- ปอยผมยาว ผ้าแพร สายคาดเอว ----
@@ -167,7 +147,7 @@ export class Hero {
     this.chains.push({ c: hc, a: headB, caps: [this.torso, this.headCap] });
     lk.forEach((l, i) => this.addStrand(new Strand(hc, i, (t) => l[4] * (0.55 + 0.9 * Math.sin(Math.min(1, t * 1.6 + 0.12) * Math.PI * 0.55)) * (1 - Math.pow(t, 3.2)) + 0.002, hairM, detail ? 7 : 5, detail ? 15 : 10), headB));
     const silk = (c: string) => { const m = toon({ color: c, side: T.DoubleSide, rim: '#fff', rimGain: 0.5, name: 'silk' }); this.mats.push(m); return m; };
-    const rib = new Chains(4, 8, (i, j) => { const t = j / 7, s = i % 2 ? 1 : -1; return i < 2 ? [s * (0.05 + 0.07 * t), waist + 0.04 - hipsW.y - 0.72 * t, -0.13 - 0.1 * t] : [s * (0.035 + 0.02 * t) , waist + 0.03 - hipsW.y - 0.55 * t, 0.115 + 0.12 * t]; }, { pull: (j) => (j < 2 ? 0.3 : 0.02), drag: 5, wind: 14, floor: 0.04 });
+    const rib = new Chains(4, 8, (i, j) => { const t = j / 7, s = i % 2 ? 1 : -1; return i < 2 ? [s * (0.05 + 0.07 * t), waist + 0.04 - hipsW.y - 0.66 * t, -0.15 - (look.hem - 0.04) * Math.pow(t, 0.8)] : [s * (0.035 + 0.02 * t) , waist + 0.03 - hipsW.y - 0.55 * t, 0.115 + 0.12 * t]; }, { pull: (j, i) => (j < 2 ? 0.3 : i < 2 ? 0.075 : 0.02), drag: 5, wind: 14, floor: 0.04 });
     this.chains.push({ c: rib, a: hips, caps: this.legs });
     const sm = silk(look.sash); for (let i = 0; i < 4; i++) this.addStrand(new Strand(rib, i, (t) => (i < 2 ? 0.032 : 0.02) * (0.7 + 0.5 * t), sm, 2, 12), hips);
     const hr = new Chains(2, 7, (i, j) => { const t = j / 6, s = i ? 1 : -1; return cls === 'bow' ? [s * (0.02 + 0.06 * t), 0.17 - 0.5 * t, -0.13 - 0.06 * t] : [s * (0.085 + 0.05 * t), 0.12 - 0.62 * t, -0.075 - 0.06 * t]; }, { pull: (j) => (j < 2 ? 0.3 : 0.02), drag: 5, wind: 14 });
@@ -177,7 +157,8 @@ export class Hero {
     if (cls === 'sword') { const d = new T.Mesh(new T.SphereGeometry(0.104, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), hairM); d.scale.set(0.98, 1.0, 0.98); d.position.set(0, 0.076, -0.018); d.rotation.x = -0.55; headB.add(d); }
     this.ornaments(headB, look);
 
-    this.weapon = weapon(cls, look.accent); this.b[cls === 'bow' ? 'J_Bip_L_Hand' : 'J_Bip_R_Hand'].add(this.weapon);
+    this.extras(look, at, detail);
+    this.weapon = weapon(cls, this.glow, look.arm); this.b[cls === 'bow' ? 'J_Bip_L_Hand' : 'J_Bip_R_Hand'].add(this.weapon);
     this.weapon.position.set(cls === 'bow' ? 0.075 : -0.075, -0.025, 0.005);
 
     // ---- ผมหน้าและข้างจากโมเดล ----
@@ -187,6 +168,45 @@ export class Hero {
     }
   }
   private addStrand(s: Strand, anchor: T.Object3D) { this.group.add(s.mesh); this.strands.push({ s, anchor }); }
+  /** ของตกแต่งเฉพาะชุด */
+  private extras(look: Look, at: (n: string) => T.Vector3, detail: number) {
+    const has = (k: Look['extra'][number]) => look.extra.includes(k), { cls, b } = this, chestB = b.J_Bip_C_UpperChest, headB = b.J_Bip_C_Head, hips = b.J_Bip_C_Hips, chest = at('J_Bip_C_UpperChest'), neck = at('J_Bip_C_Neck').sub(chest), waist = at('J_Bip_C_Spine').y - at('J_Bip_C_Hips').y;
+    const gold = toon({ color: look.trim, rim: '#fff6d0', rimGain: 0.9, glow: '#3a2808', side: T.DoubleSide }), own = (m: T.Material) => { this.mats.push(m); return m; }; own(gold);
+    const cloth = (map: T.Texture) => own(toon({ map, side: T.DoubleSide, rim: look.accent, rimGain: 0.5, name: 'cloth' })), rows = detail ? 13 : 8;
+    const strands = (c: Chains, a: T.Object3D, caps: Capsule[], w: (t: number, i: number) => number, m: (i: number) => T.Material) => { this.chains.push({ c, a, caps }); for (let i = 0; i < c.n; i++) this.addStrand(new Strand(c, i, (t) => w(t, i), m(i), 2, rows), a); };
+    if (has('halo')) { // รัศมีทองหลังศีรษะ
+      const n = 12, parts: { g: T.BufferGeometry; m?: T.Matrix4 }[] = [{ g: new T.TorusGeometry(0.168, 0.0042, 5, 48) }, { g: new T.TorusGeometry(0.146, 0.0022, 4, 40) }];
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, l = i % 3 ? 0.03 : 0.062; parts.push({ g: new T.ConeGeometry(i % 3 ? 0.006 : 0.011, l, 4), m: new T.Matrix4().makeRotationZ(-a).multiply(new T.Matrix4().makeTranslation(0, 0.172 + l / 2, 0)) }); }
+      const o = new T.Mesh(merge(parts), gold); o.position.set(0, 0.11, -0.15); o.rotation.x = -0.12; headB.add(o);
+    }
+    if (has('fur')) { // คอเสื้อขนฟู
+      const parts: { g: T.BufferGeometry; m?: T.Matrix4 }[] = [], n = detail ? 66 : 36, q = new T.Quaternion(), one = new T.Vector3(1, 1, 1); let k = 7; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 * 3, back = Math.cos(a) < 0 ? 1 : 0.8, r = 0.092 * (0.9 + 0.35 * rnd()), d = V().set(Math.sin(a), 0.05 + rnd() * 0.9 - 0.45, Math.cos(a)).normalize(); parts.push({ g: new T.ConeGeometry(0.03, 0.105, 5), m: new T.Matrix4().compose(V().set(Math.sin(a) * (r + 0.012), -0.012 + (i / n) * 0.034, Math.cos(a) * r * back), q.setFromUnitVectors(UP, d).clone(), one) }); }
+      const o = new T.Mesh(merge(parts), own(toon({ color: '#ffffff', rim: '#ffffff', rimGain: 0.35, glow: '#2a3340' }))); o.position.copy(neck); o.position.y -= 0.004; chestB.add(o);
+    }
+    if (has('guards')) for (const s of ['L', 'R']) { // เกราะไหล่ซ้อนสามชั้น
+      const u = b[`J_Bip_${s}_UpperArm`], dir = Math.sign(b[`J_Bip_${s}_LowerArm`].position.x), dark = own(toon({ color: look.coatB, rim: look.accent, rimGain: 0.7, side: T.DoubleSide }));
+      for (let i = 0; i < 3; i++) { const r = 0.07 - i * 0.006, cap = new T.SphereGeometry(r, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.42), o = new T.Mesh(cap, dark), rim = new T.Mesh(new T.TorusGeometry(r * Math.sin(Math.PI * 0.42), 0.0045, 5, 26).rotateX(Math.PI / 2).translate(0, r * Math.cos(Math.PI * 0.42), 0), gold); for (const x of [o, rim]) { x.position.set(dir * (0.012 + i * 0.042), 0.002 - i * 0.008, 0); x.rotation.z = -dir * (0.18 + i * 0.1); x.scale.set(1, 1, 1.05); u.add(x); } }
+      const sp = new T.Mesh(new T.ConeGeometry(0.012, 0.075, 5), gold); sp.position.set(dir * 0.02, 0.095, 0); sp.rotation.z = -dir * 0.45; u.add(sp);
+    }
+    if (has('cape')) { // ผ้าคลุมขนนกสองชั้น
+      const n = 13, c = new Chains(n, 6, (i, j) => { const up = i >= 7, k = up ? i - 7 : i, m = up ? 6 : 7, a = ((k + 0.5) / m - 0.5) * 2, t = j / 5, l = up ? 0.36 : 0.58 - Math.abs(a) * 0.1; return [neck.x + a * (0.125 + 0.1 * t), neck.y - 0.035 - Math.abs(a) * 0.035 - l * t, -0.088 + Math.abs(a) * 0.045 - (up ? 0.03 : 0.012) - t * (up ? 0.13 : 0.15)]; }, { pull: (j) => (j < 2 ? 0.5 : 0.09), drag: 5, wind: 7 });
+      const lo = cloth(feather(look.coatA, look.coatB, look.trim, false)), hi = cloth(feather(look.sash, look.topLow, look.trim, false)); strands(c, chestB, [this.torso], (t) => 0.034 * (0.75 + 0.5 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.6)) * (1 - Math.pow(t, 6)) + 0.001, (i) => (i < 7 ? lo : hi));
+    }
+    if (has('train')) { // หางขนนกยูง
+      const n = 7, c = new Chains(n, 8, (i, j) => { const a = (i / (n - 1) - 0.5) * 2, t = j / 7, l = 0.93 - Math.abs(a) * 0.17; return [a * (0.07 + 0.36 * t), waist + 0.03 - l * t * (1 - 0.1 * t), -0.125 - 0.42 * Math.pow(t, 0.85) + Math.abs(a) * 0.08 * t]; }, { pull: (j) => (j < 2 ? 0.5 : 0.07), drag: 4, wind: 5, floor: 0.05 });
+      const m = cloth(feather('#0f7d74', '#16a08c', look.trim, true)); strands(c, hips, this.legs, (t) => 0.02 + 0.052 * Math.pow(Math.sin(Math.min(1, Math.max(0, (t - 0.25) / 0.75)) * Math.PI * 0.86), 1.2) - 0.018 * Math.pow(t, 10), () => m);
+    }
+    if (has('scarf')) { // แพรสวรรค์พาดไหล่ปลิวไปด้านหลัง
+      const c = new Chains(2, 11, (i, j) => { const s = i ? 1 : -1, t = j / 10; return [s * (0.13 + 0.16 * t), neck.y - 0.03 - 1.02 * Math.pow(t, 1.1), -0.07 - 0.44 * Math.sin(t * Math.PI * 0.55)]; }, { pull: (j) => (j < 2 ? 0.5 : 0.022), drag: 4, wind: 15, floor: 0.05 });
+      const m = own(toon({ color: cls === 'sword' ? look.accent : look.skirtB, side: T.DoubleSide, rim: '#ffffff', rimGain: 0.6, glow: look.topLow, name: 'silk' })); (m as T.MeshToonMaterial).emissiveIntensity = 0.5; strands(c, chestB, [this.torso, ...this.legs], (t) => (0.022 + 0.034 * Math.sin(Math.min(1, t * 1.4) * Math.PI * 0.5)) * (1 - 0.96 * Math.pow(t, 9)), () => m);
+    }
+    if (has('bloom')) { // ดอกไม้ดอกใหญ่ข้างผม
+      const g = new T.Group(), pm = own(toon({ color: cls === 'sword' ? '#e8374f' : '#ffc4dc', rim: '#ffffff', rimGain: 0.5, glow: cls === 'sword' ? '#3a0610' : '#4a2030', side: T.DoubleSide })), pg = new T.SphereGeometry(0.03, 8, 6).scale(0.72, 1.15, 0.28).translate(0, 0.03, 0);
+      for (let l = 0; l < 2; l++) for (let i = 0; i < 6; i++) { const h = new T.Group(), o = new T.Mesh(pg, pm); o.rotation.x = l ? 0.95 : 0.4; o.scale.setScalar(l ? 0.72 : 1); h.rotation.z = ((i + l * 0.5) * Math.PI) / 3; h.add(o); g.add(h); }
+      const c = new T.Mesh(new T.SphereGeometry(0.011, 8, 6), gold); c.position.z = 0.012; g.add(c); const s = cls === 'sword' ? -1 : 1; g.position.set(s * 0.088, 0.145, 0.022); g.rotation.y = s * 1.05; g.rotation.x = -0.25; headB.add(g);
+    }
+  }
   private ornaments(head: T.Object3D, look: Look) {
     const gold = toon({ color: look.trim, rim: '#fff6d0', rimGain: 0.9, glow: '#3a2808', side: T.DoubleSide }), gem = toon({ color: look.accent, glow: look.accent, rimGain: 1 }); gem.emissiveIntensity = 0.35; this.mats.push(gold);
     const add = (g: T.BufferGeometry, m: T.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); head.add(o); };
@@ -272,7 +292,7 @@ export class Hero {
     if (jump) { this.skirt.reset(hm); for (const c of this.chains) c.c.reset(c.a.matrixWorld); }
     const n = dt > 0.024 ? 2 : 1, h = dt / n;
     for (let i = 0; i < n; i++) { this.skirt.step(hm, h, this.legs, true); for (const c of this.chains) c.c.step(c.a.matrixWorld, h, c.caps); }
-    this.sheet(this.skirtG, 0, Math.PI * 2, 0, 1, true); this.sheet(this.coatG, 0.42, Math.PI * 2 - 0.42, 0.016, 0.93, false);
+    this.sheet(this.skirtG, 0, Math.PI * 2, 0, 1, true); this.sheet(this.coatG, this.look.gap, Math.PI * 2 - this.look.gap, 0.016, this.look.coat, false);
     const side = new T.Vector3();
     for (const { s, anchor } of this.strands) { side.copy(X).transformDirection(anchor.matrixWorld); s.sync(side); }
     // แขนเสื้อ

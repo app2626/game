@@ -8,9 +8,9 @@ import { ARENA } from '../../shared/world';
 export type EndWhy = CloseWhy | 'net' | 'quota' | 'busy' | 'left';
 export interface Handlers { msg(m: ServerMsg): void; state(s: 'on' | 'retry'): void; end(why: EndWhy): void }
 export interface Link { send(m: ClientMsg): void; close(): void; code: string | null }
-export interface Me { key: string; name: string; cls: ClassId; g: Grow }
+export interface Me { key: string; name: string; cls: ClassId; g: Grow; wear: number }
 /** จำค่าล่าสุดไว้ใช้ตอนต่อใหม่ */
-export function note(me: Me, m: ClientMsg) { if (m.t === 'cls') me.cls = m.cls; if (m.t === 'grow') me.g = m.g; }
+export function note(me: Me, m: ClientMsg) { if (m.t === 'cls') me.cls = m.cls; if (m.t === 'grow') me.g = m.g; if (m.t === 'wear') me.wear = m.n; }
 
 export async function createRoom(): Promise<string> {
   let r: Response;
@@ -89,8 +89,8 @@ export class LocalLink implements Link {
   code = null; private core: RoomCore; private timer = 0; private pals = new Map<string, Pal>(); private done = false;
   constructor(me: Me, pals: number, h: Handlers) {
     this.core = new RoomCore({ now: () => performance.now(), send: (c, m) => queueMicrotask(() => { if (this.done) return; if (c === 'me') { if (m.t === 'close') { this.stop(); h.end(m.why); } else h.msg(m); } else this.pals.get(c)?.on(m); }), close: () => {} });
-    const join = (c: string, key: string, name: string, cls: ClassId) => { this.core.open(c); this.core.message(c, JSON.stringify({ t: 'hi', v: VERSION, key, name, cls, g: me.g })); };
-    join('me', me.key, me.name, me.cls); const names = { sword: 'หลิงเซวีย', bow: 'ไป๋ลู่', fan: 'อวิ๋นซี' };
+    const join = (c: string, key: string, name: string, cls: ClassId, wear = 0) => { this.core.open(c); this.core.message(c, JSON.stringify({ t: 'hi', v: VERSION, key, name, cls, g: me.g, wear })); };
+    join('me', me.key, me.name, me.cls, me.wear); const names = { sword: 'หลิงเซวีย', bow: 'ไป๋ลู่', fan: 'อวิ๋นซี' };
     CLASS_IDS.filter((c) => c !== me.cls).sort((a) => (a === 'fan' ? -1 : 1)).slice(0, pals).forEach((c, i) => { const id = 'p' + i; this.pals.set(id, new Pal((m) => this.core.message(id, JSON.stringify(m)), 1)); join(id, String(i + 1).repeat(32), `${names[c]} (AI)`, c); this.core.message(id, '{"t":"ready","on":true}'); });
     h.state('on'); this.timer = window.setInterval(() => { if (!document.hidden) this.core.tick(); }, TICK / 2);
   }

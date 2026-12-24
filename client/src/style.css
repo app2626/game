@@ -146,3 +146,17 @@ kbd { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); 
 .res .foot { position: sticky; bottom: calc(-1 * var(--B)); padding: 10px 0 var(--B); margin-bottom: calc(-1 * var(--B)); background: linear-gradient(#10173800, #101738 12px); }
 .menu header p, .res > * { flex-shrink: 0; }
 @media (prefers-reduced-motion: reduce) { .stats.pulse dd { animation: none; } }
+
+/* ร้านค้า */
+.gc { display: flex; align-items: center; gap: 10px; } .mini.store { flex: none; padding: 9px; color: var(--gold); box-shadow: 0 0 0 1px var(--gold2) inset; background: #0f1636c9; } .gc .store { width: 50px; height: 50px; }
+.shop { justify-content: flex-start; } .shop > * { flex-shrink: 0; } .shop h2 { font-size: 22px; } .shop h3 { font-size: 14px; color: var(--mist); }
+.tabs, .wares { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .tabs .chip { padding-inline: 6px; }
+.ware, .dot { display: grid; justify-items: center; align-content: start; gap: 1px; padding: 0 2px 6px; border-radius: 8px; overflow: hidden; background: #0c1230cc; box-shadow: 0 0 0 1px #cdd8ff44 inset; line-height: 1.35; font-size: 13px; }
+.ware.on, .dot.on { box-shadow: 0 0 0 2px var(--gold) inset; } .ware.on b, .dot.on b { color: var(--gold); } .ware b { font-size: 14px; }
+.ware img { width: calc(100% + 4px); aspect-ratio: 4 / 5; object-fit: cover; background: #ffffff10; border-radius: 8px 8px 0 0; } .ware img:not([src]) { visibility: hidden; }
+.ware small, .dot small { font-size: 12.5px; line-height: 19px; color: var(--mist); } .ware small.ok, .dot small.ok { color: #8cf0cf; } .shop .ware .coin .ic, .shop .dot .coin .ic { width: 15px; height: 15px; }
+.dots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .dot { padding-top: 8px; } .dot b { font-size: 12.5px; white-space: nowrap; } .dot i { width: 26px; height: 26px; border-radius: 50%; box-shadow: 0 0 10px #ffffff40, 0 0 0 2px #ffffff55 inset; } .dot .mix { background: conic-gradient(#a98bff 0 33%, #49e0ae 0 66%, #58bdff 0); }
+.shop .foot { position: sticky; bottom: calc(-1 * var(--B)); margin-top: auto; margin-bottom: calc(-1 * var(--B)); padding: 8px 0 var(--B); background: linear-gradient(#10173800, #101738 10px); } .shop .foot .ghost { flex: 0 1 auto; }
+.shead { display: grid; gap: 10px; }
+@media (max-height: 430px) and (orientation: landscape) { .shop { gap: 8px; } .shop h2, .shop h3 { display: none; } .shead { display: flex; flex-direction: row-reverse; align-items: center; gap: 14px; } .shead .tabs { flex: 1; } .shop .ware img { aspect-ratio: auto; height: 86px; object-position: 50% 4%; } }
+@media (orientation: portrait) { .shop { max-height: 64%; } .shop .ware img { aspect-ratio: 1; object-position: 50% 0; } }
