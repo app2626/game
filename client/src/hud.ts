@@ -39,5 +39,7 @@ export class Hud {
   say(t: string, sub = '', ms = 2200) { this.banner.replaceChildren(el('strong', '', t), sub && el('span', '', sub)); this.banner.classList.remove('go'); void this.banner.offsetWidth; this.banner.classList.add('go'); clearTimeout(this.bt); this.bt = window.setTimeout(() => this.banner.classList.remove('go'), ms); }
   toast(t: string) { const e = el('div', '', t); this.toastBox.append(e); while (this.toastBox.childElementCount > 3) this.toastBox.firstChild!.remove(); setTimeout(() => e.remove(), 3200); }
   hurt() { this.vig.classList.remove('hit'); void this.vig.offsetWidth; this.vig.classList.add('hit'); }
-  retry(v: boolean) { this.net.hidden = !v; }
+  retry(v: boolean, t = 'กำลังเชื่อมต่อใหม่…') { this.net.hidden = !v; this.net.textContent = t; }
+  /** ปุ่มที่กำลังสอนให้กด */
+  light(k: string | null) { for (const e of [this.stick, ...Object.values(this.btn).map((b) => b.b)]) e.classList.remove('teach'); const l = k === 'move' ? [this.stick] : k === 'skill' ? ['s1', 's2', 's3'].map((x) => this.btn[x].b) : k ? [this.btn[k].b] : []; l.forEach((e) => e.classList.add('teach')); }
 }

@@ -68,6 +68,13 @@ describe('ห้องผ่านหน้าเกมบน claude.ai', () => 
     b.page.back(); a.page.back(); await wait(2500); expect(b.states.at(-1)).toBe('on'); expect(last(a, 'room')!.members[1].on).toBe(true); const n = b.got.length; await wait(1000); expect(b.got.length).toBeGreaterThan(n + 4);
     b.page.leave(); await wait(500); const c = enter(2, 'bow'); await wait(1500); expect(last(c, 'room')).toMatchObject({ you: 2, phase: 'run' }); expect(last(c, 's')!.s.ps).toHaveLength(2); expect(last(a, 'room')!.members).toHaveLength(2);
   });
+  it('หัวหน้าห้องสลับแอป เกมหยุดรอ เพื่อนรู้ตัว และไม่หลุดจากห้องแม้หน้าเว็บถูกพัก', async () => {
+    const a = enter(1, 'sword'), b = enter(2, 'bow'), host = a.link as HostLink; await wait(1500); b.link.send({ t: 'ready', on: true }); await wait(600); a.link.send({ t: 'start' }); await wait(1500);
+    host.pause(true); await wait(600); expect(b.states.at(-1)).toBe('away'); const left = last(b, 's')!.s.left; await wait(8000); expect(last(b, 's')!.s.left).toBe(left);
+    a.page.up = false; await wait(90_000); expect(b.end).toBeNull(); expect(b.states.at(-1)).toBe('away');
+    a.page.back(); host.pause(false); await wait(1500); expect(b.states.at(-1)).toBe('on'); expect(last(a, 'room')!.phase).toBe('run'); expect(last(b, 's')!.s.left).toBeLessThan(left); expect(left - last(b, 's')!.s.left).toBeLessThan(4);
+    host.pause(true); await wait(600); a.page.up = false; await wait(200_000); expect(b.end).toBe('left');
+  });
   it('สองคนกับ AI สองตัว เพื่อนเห็นครบ ห้องไม่ขึ้นว่าเต็ม และข้อมูลไม่เกินที่ส่งได้', async () => {
     grow = { lv: 12, st: 2, w: 6 }; const a = enter(1, 'sword', true); a.link.send({ t: 'bots', n: 3 }); a.link.send({ t: 'stage', n: 2 }); await wait(500); expect(last(a, 'room')!.members).toHaveLength(4);
     const b = enter(2, 'bow', true); await wait(1500); expect(openRooms(b.page)[0].n).toBe(2); expect(last(b, 'room')!.members.filter((m) => m.bot).map((m) => m.cls)).toEqual(['fan', 'sword']);

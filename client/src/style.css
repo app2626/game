@@ -180,3 +180,10 @@ kbd { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); 
 /* ป้ายชื่อเมื่อมาหลายคน */
 .tags.many .who { max-width: 24vw; } .tags.many .who b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding-top: 6px; margin-top: -6px; } .tags.many .who small { display: none; }
 @media (orientation: portrait) { .tags.many .who { padding-inline: 6px; font-size: 12px; } .tags.many .who b { font-size: 13px; } }
+/* สอนเล่นรอบแรก */
+.coach { position: absolute; left: calc(var(--L) + 144px); right: calc(var(--R) + var(--u) * 4.15 + 68px); bottom: var(--B); margin-inline: auto; display: flex; gap: 10px; align-items: center; justify-content: space-between; max-width: 400px; width: fit-content; padding: 7px 7px 7px 15px; border-radius: 8px; background: #0f1636e6; box-shadow: 0 0 0 1.5px var(--gold) inset; font-size: 15px; line-height: 1.45; pointer-events: none; z-index: 3; } .coach[hidden] { display: none; } .coach button { flex: none; min-width: 52px; min-height: 40px; border-radius: 6px; background: #ffffff1c; font-size: 13.5px; pointer-events: auto; }
+.teach { animation: teach .9s infinite alternate; opacity: 1; } @keyframes teach { to { box-shadow: 0 0 0 4px #fff, 0 0 22px 8px var(--gold); } }
+.waiting .lobby::after { content: 'หัวหน้าห้องสลับแอปอยู่ รอสักครู่…'; position: absolute; left: 50%; top: calc(var(--T) + 4px); transform: translateX(-50%); padding: 6px 14px; border-radius: 6px; background: #3a2f6be6; white-space: nowrap; }
+.waiting .lobby .tags, .offline .lobby .tags { visibility: hidden; }
+@media (orientation: portrait) { .coach { left: 12px; right: 12px; bottom: calc(var(--B) + 300px); } .waiting .lobby::after { top: calc(var(--T) + 64px); } .hud:has(.coach:not([hidden])) .toasts { bottom: calc(var(--B) + 372px); } }
+@media (prefers-reduced-motion: reduce) { .teach { animation: none; box-shadow: 0 0 0 4px #fff; } }

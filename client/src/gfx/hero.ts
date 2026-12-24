@@ -69,12 +69,12 @@ export class Hero {
   private skirt: Chains; private skirtG: Grid; private coatG: Grid; private strands: { s: Strand; anchor: T.Object3D }[] = []; private chains: { c: Chains; a: T.Object3D; caps: Capsule[] }[] = [];
   private springs: Spring[] = []; private legs: Capsule[]; private torso: Capsule; private headCap: Capsule; private sleeves: { up: T.Object3D; lo: T.Object3D; hand: T.Object3D; g: Grid; tail: T.Vector3; prev: T.Vector3 }[] = [];
   private L1: number; private L2: number; private hipY: number; private ankle: number; private last = V(); private fresh = true; private arm: Record<string, T.Vector3> = {};
-  private wrap: T.Object3D;
+  private wrap: T.Object3D; private welds: T.BufferGeometry[] = []; private bones = new Set<T.Object3D>();
 
   constructor(public cls: ClassId, asset: GLTF, detail = 1, /** ชุดและสี ดู shop.ts */ public wear = 0) {
     const look = (this.look = LOOKS[cls][outfitOf(wear, cls)]), color = colorOf(wear); this.glow = color ? tintOf(cls, color)[0] : look.accent; this.p = IDLE[cls].slice() as Pose;
     const src = cloneRig(asset.scene); this.wrap = src; this.rig.add(src); this.group.add(this.rig);
-    src.traverse((o) => { this.b[o.name] = o; });
+    src.traverse((o) => { this.b[o.name] = o; this.bones.add(o); });
     src.updateMatrixWorld(true);
     const at = (n: string) => this.b[n].getWorldPosition(V());
     const waist = at('J_Bip_C_Spine').y, chest = at('J_Bip_C_UpperChest').y, head = at('J_Bip_C_Head'), wrist = Math.abs(at('J_Bip_L_Hand').x);
@@ -161,11 +161,20 @@ export class Hero {
     this.weapon = weapon(cls, this.glow, look.arm); this.b[cls === 'bow' ? 'J_Bip_L_Hand' : 'J_Bip_R_Hand'].add(this.weapon);
     this.weapon.position.set(cls === 'bow' ? 0.075 : -0.075, -0.025, 0.005);
 
+    for (const o of [this.weapon, ...this.bones]) this.weld(o);
+
     // ---- ผมหน้าและข้างจากโมเดล ----
     for (const o of Object.values(this.b)) {
       if (!/^J_Sec_.*Hair|^J_Sec_Hair/.test(o.name)) continue; const ch = o.children.find((c) => /Hair/.test(c.name)); if (!ch || ch.position.length() < 1e-3) continue;
       this.springs.push({ b: o, axis: ch.position.clone().normalize(), len: ch.position.length(), tail: ch.getWorldPosition(V()), prev: ch.getWorldPosition(V()) });
     }
+  }
+  /** รวมชิ้นนิ่งสีเดียวกันที่ติดจุดเดียวกันเป็นชิ้นเดียว มือถือจะได้วาดน้อยครั้งลง */
+  private weld(root: T.Object3D) {
+    const by = new Map<T.Material, { g: T.BufferGeometry; m: T.Matrix4 }[]>(), old: T.Object3D[] = [];
+    const walk = (o: T.Object3D, m: T.Matrix4) => { for (const c of o.children) { if (this.bones.has(c) || (c as T.SkinnedMesh).isSkinnedMesh || c === this.weapon) continue; c.updateMatrix(); const k = m.clone().multiply(c.matrix), e = c as T.Mesh; if (e.isMesh) { const l = by.get(e.material as T.Material) ?? []; l.push({ g: e.geometry, m: k }); by.set(e.material as T.Material, l); } if (o === root) old.push(c); walk(c, k); } };
+    walk(root, new T.Matrix4()); let n = 0; by.forEach((l) => { n += l.length; }); if (n === by.size) return;
+    root.remove(...old); by.forEach((l, mat) => { const g = merge(l); g.deleteAttribute('color'); this.welds.push(g); root.add(new T.Mesh(g, mat)); }); old.forEach((o) => o.traverse((e) => (e as T.Mesh).geometry?.dispose()));
   }
   private addStrand(s: Strand, anchor: T.Object3D) { this.group.add(s.mesh); this.strands.push({ s, anchor }); }
   /** ของตกแต่งเฉพาะชุด */
@@ -238,7 +247,7 @@ export class Hero {
   flash(v = 0.55, c = '#ffffff') { this.flashV = v; for (const m of this.mats) setFlash(m, v, c); }
   tip(o: T.Vector3) { return this.weapon.localToWorld(o.set(0, 0, this.cls === 'sword' ? 1.05 : 0.5)); }
   hand(o: T.Vector3) { return this.weapon.getWorldPosition(o); }
-  dispose() { this.group.removeFromParent(); this.skirtG.geo.dispose(); this.coatG.geo.dispose(); this.strands.forEach((s) => s.s.grid.geo.dispose()); this.sleeves.forEach((s) => s.g.geo.dispose()); this.mats.forEach((m) => m.dispose()); }
+  dispose() { this.group.removeFromParent(); this.welds.forEach((g) => g.dispose()); this.skirtG.geo.dispose(); this.coatG.geo.dispose(); this.strands.forEach((s) => s.s.grid.geo.dispose()); this.sleeves.forEach((s) => s.g.geo.dispose()); this.mats.forEach((m) => m.dispose()); }
 
   private aim(b: T.Object3D, rest: T.Vector3, i: number, inv: T.Quaternion) { v1.set(this.p[i], this.p[i + 1], this.p[i + 2]).normalize().applyQuaternion(inv); b.quaternion.setFromUnitVectors(rest, v1); }
   update(dt: number) {

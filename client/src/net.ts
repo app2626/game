@@ -5,7 +5,7 @@ import { RoomCore, TICK } from '../../shared/room';
 import { ARENA } from '../../shared/world';
 
 export type EndWhy = CloseWhy | 'net' | 'quota' | 'busy' | 'left';
-export interface Handlers { msg(m: ServerMsg): void; state(s: 'on' | 'retry'): void; end(why: EndWhy): void }
+export interface Handlers { msg(m: ServerMsg): void; /** away = หัวหน้าห้องสลับไปแอปอื่น เกมหยุดรอ */ state(s: 'on' | 'retry' | 'away'): void; end(why: EndWhy): void }
 export interface Link { send(m: ClientMsg): void; close(): void; code: string | null }
 export interface Me { key: string; name: string; cls: ClassId; g: Grow; wear: number }
 /** จำค่าล่าสุดไว้ใช้ตอนต่อใหม่ */

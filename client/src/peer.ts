@@ -15,7 +15,7 @@ export interface Channel {
 }
 export interface Open { code: string; host: string; n: number; run: boolean }
 
-const LIMIT = 3900, SEND = 50, KEEP = 10_000, KEEP_SNAP = 800, BEAT = 1000, QUIET = 3000;
+const LIMIT = 3900, SEND = 50, KEEP = 10_000, KEEP_SNAP = 800, BEAT = 1000, QUIET = 3000, AWAY = 180_000;
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', CODE = new RegExp(`^[${ABC}]{6}$`), CONN = /^[a-z0-9]{8}$/;
 const rnd = (abc: string, n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => abc[b % abc.length]).join('');
 export const newCode = () => rnd(ABC, 6);
@@ -59,7 +59,7 @@ const put = (ch: Channel, who: object, v: Bag | null) => { if (owner.get(ch) ===
 interface Item { n: number; at: number; src: unknown; to: string[]; m: Bag; ev?: Ev[]; s?: unknown }
 /** คนสร้างห้อง */
 export class HostLink implements Link {
-  private core: RoomCore; private log: Item[] = []; private n = 0; private done = false; private dirty = true; private sentAt = 0; private beat = 0;
+  private core: RoomCore; private log: Item[] = []; private n = 0; private done = false; private dirty = true; private sentAt = 0; private beat = 0; private away = false;
   /** คนที่ต่ออยู่ ชื่อช่อง = peer|รหัสการต่อ */
   private live = new Map<string, { c: string; peer: string; last: number; ack: number }>(); private dead = new Set<string>();
   private room: Extract<ServerMsg, { t: 'room' }> | null = null; private timer: ReturnType<typeof setInterval>; private off: () => void;
@@ -99,13 +99,15 @@ export class HostLink implements Link {
     }
     for (const conn of [...this.live.keys()]) if (!seen.has(conn)) { this.live.delete(conn); this.core.drop(conn); }
   }
-  private step() { if (this.done) return; this.core.tick(); if (this.done) return; const t = this.now(); if (this.dirty || t - this.sentAt > BEAT) this.flush(); }
+  /** หัวหน้าห้องสลับไปแอปอื่น มือถือจะหยุดหน้าเว็บ จึงบอกเพื่อนก่อนแล้วพักเกมไว้ให้ทุกคน */
+  pause(on: boolean) { if (this.done || on === this.away) return; this.away = on; this.flush(); }
+  private step() { if (this.done) return; if (!this.away) this.core.tick(); if (this.done) return; const t = this.now(); if (this.dirty || t - this.sentAt > BEAT) this.flush(); }
   private flush() {
     const t = this.now(); this.sentAt = t; this.dirty = false;
     const low = Math.min(Infinity, ...[...this.live.values()].map((l) => l.ack)), rooms = this.log.filter((i) => i.m.t === 'room').at(-1), snap = this.log.filter((i) => i.s).at(-1);
     this.log = this.log.filter((i) => i === rooms || (i.n > low || i.m.t === 'close') && t - i.at < (i.s || i.ev ? KEEP_SNAP : KEEP));
     const wire = (skip: number) => { let k = 0; return this.log.filter((i) => !(i.ev && i !== snap && k++ < skip)).map((i) => [i.n, i.to.join(), i.ev ? (i === snap ? { t: 's', s: i.s, ev: i.ev } : { t: 's', ev: i.ev }) : i.m]); };
-    const v: Bag = { k: 'h', v: VERSION, r: this.code, b: ++this.beat, o: this.room && { name: this.me.name, n: this.room.members.filter((m) => !m.bot).length, run: this.room.phase === 'run' }, ack: Object.fromEntries([...this.live.values()].map((l) => [l.c, l.last])), log: wire(0) };
+    const v: Bag = { k: 'h', v: VERSION, r: this.code, b: ++this.beat, z: this.away ? 1 : 0, o: this.room && { name: this.me.name, n: this.room.members.filter((m) => !m.bot).length, run: this.room.phase === 'run' }, ack: Object.fromEntries([...this.live.values()].map((l) => [l.c, l.last])), log: wire(0) };
     // ใหญ่เกินให้ทิ้งเอฟเฟกต์เก่าก่อน ตำแหน่งกับเลือดล่าสุดยังอยู่ครบ
     for (let skip = 1; bytes({ mekha: v }) > LIMIT && skip < 20; skip++) v.log = wire(skip);
     if (bytes({ mekha: v }) > LIMIT) v.log = (v.log as unknown[][]).map((i) => { const m = bag(i[2])!; return m.ev ? [i[0], i[1], { ...m, ev: (m.ev as Ev[]).filter((e) => e.e !== 'hit' && e.e !== 'heal').slice(0, 14) }] : i; });
@@ -121,7 +123,7 @@ export class HostLink implements Link {
 /** คนที่เข้าห้องของเพื่อน */
 export class GuestLink implements Link {
   private c = rnd('abcdefghijkmnpqrstuvwxyz23456789', 8); private q: [number, ClientMsg][] = []; private n = 0; private last = 0; private ev: Ev[] = [];
-  private host = ''; private seen: unknown = null; private heard: number; private sentAt = -1e9; private dirty = true; private ever = false; private lost = 0; private done = false; private born: number; private timer: ReturnType<typeof setInterval>; private off: () => void;
+  private host = ''; private seen: unknown = null; private heard: number; private sentAt = -1e9; private dirty = true; private ever = false; private lost = 0; private away = false; private done = false; private born: number; private timer: ReturnType<typeof setInterval>; private off: () => void;
   constructor(private ch: Channel, public code: string, private me: Me, private h: Handlers, private now: () => number = () => performance.now()) {
     owner.set(ch, this); this.heard = this.born = now(); this.off = ch.onPeers(() => this.peers(), () => this.finish('net')); this.timer = setInterval(() => this.step(), SEND); this.flush(); this.peers();
   }
@@ -130,7 +132,7 @@ export class GuestLink implements Link {
     const p = this.host ? all.find((x) => x.peer === this.host) : all.find((x) => at(x)?.k === 'h'); if (!p) return;
     const m = at(p); if (!m || m.k === 'x') { if (this.host) this.finish('left'); return; }
     if (m.k !== 'h' || m === this.seen) return; if (m.v !== VERSION) return this.finish('version');
-    this.host = p.peer; this.seen = m; this.heard = this.now(); if (this.lost && this.ever) { this.lost = 0; this.h.state('on'); }
+    this.host = p.peer; this.seen = m; this.heard = this.now(); const z = m.z === 1; if (this.ever && (this.lost || z !== this.away)) this.h.state(z ? 'away' : 'on'); this.away = z; if (this.ever) this.lost = 0;
     const ack = bag(m.ack)?.[this.c]; if (typeof ack === 'number') this.q = this.q.filter((x) => x[0] > ack);
     if (Array.isArray(m.log)) for (const i of m.log) { if (this.done) return; if (!Array.isArray(i) || typeof i[0] !== 'number' || i[0] <= this.last || typeof i[1] !== 'string') continue; this.last = i[0]; this.dirty = true; const b = bag(i[2]); if (b && i[1].split(',').includes(this.c)) try { this.take(b); } catch (e) { console.error(e); } }
   }
@@ -138,7 +140,7 @@ export class GuestLink implements Link {
     if (b.t === 'room') {
       const you = bag(b.ids)?.[this.c]; if (typeof you !== 'number' || !Array.isArray(b.members) || typeof b.host !== 'number' || (b.phase !== 'run' && b.phase !== 'lobby')) return;
       const members = b.members.map(bag).flatMap((x) => { const name = cleanName(x?.name); return x && name && typeof x.id === 'number' && CLASS_IDS.includes(x.cls as ClassId) ? [{ id: x.id, name, cls: x.cls as ClassId, lv: typeof x.lv === 'number' ? x.lv : 1, wear: cleanWear(x.wear), ready: x.ready === true, on: x.on === true, run: x.run === true, ...(x.bot === true && { bot: true }) }] : []; });
-      if (!members.some((x) => x.id === you)) return; if (!this.ever) { this.ever = true; this.lost = 0; this.h.state('on'); }
+      if (!members.some((x) => x.id === you)) return; if (!this.ever) { this.ever = true; this.lost = 0; this.h.state(this.away ? 'away' : 'on'); }
       return this.h.msg({ t: 'room', you, host: b.host, phase: b.phase, tier: TIERS[Number(b.tier) - 1] ? Number(b.tier) : 1, stage: STAGES[Number(b.stage) - 1] ? Number(b.stage) : 1, members });
     }
     if (b.t === 's') { if (Array.isArray(b.ev)) this.ev.push(...(b.ev as Ev[])); const s = unpack(b.s); if (s) { const ev = this.ev; this.ev = []; this.h.msg({ t: 's', s, ev }); } return; }
@@ -148,8 +150,8 @@ export class GuestLink implements Link {
   private step() {
     if (this.done) return; const t = this.now(), quiet = t - this.heard > QUIET;
     if (!this.ever && t - this.born > 15_000) return this.finish(this.host ? 'net' : 'gone');
-    if (quiet && this.ever && !this.lost) { this.lost = t; this.q = []; this.h.state('retry'); }
-    if (this.lost && t - this.lost > 45_000) return this.finish('left');
+    if (quiet && this.ever && !this.lost) { this.lost = t; this.q = []; if (!this.away) this.h.state('retry'); }
+    if (this.lost && t - this.lost > (this.away ? AWAY : 45_000)) return this.finish('left');
     if (this.dirty || t - this.sentAt > BEAT) this.flush();
   }
   private flush() { this.sentAt = this.now(); this.dirty = false; put(this.ch, this, { k: 'g', r: this.code, c: this.c, hi: { v: VERSION, ...this.me }, ack: this.last, q: this.q }); }
