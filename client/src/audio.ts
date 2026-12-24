@@ -25,7 +25,7 @@ function tune() {
   while (next < now + 0.35) { if (vol.m && !muted) next += band.play(mode, step, next, heat); else next += 0.1; step++; }
 }
 const lastAt: Record<string, number> = {};
-export type Sfx = 'tap' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'ult' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'heart';
+export type Sfx = 'tap' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'howl' | 'ult' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'heart';
 export function sfx(k: Sfx, v = 1) {
   if (!ac || ac.state !== 'running' || muted || !vol.s) return; const t = ac.currentTime; if (t - (lastAt[k] ?? -1) < 0.045) return; lastAt[k] = t; ring(kit, k, t, v);
 }
@@ -45,6 +45,7 @@ export function ring(K: Band, k: Sfx, t: number, v = 1) {
     case 'warn': K.tone(t, 392, 392, 0.12, 0.09 * v, 'square', false); K.tone(t + 0.13, 392, 392, 0.12, 0.09 * v, 'square', false); break;
     case 'boom': K.tone(t, 130, 42, 0.32, 0.36 * v); K.hiss(t, 0.2 * v, 0.3, 900, 160, 0.6, 'lowpass'); break;
     case 'big': K.tone(t, 110, 30, 0.75, 0.55 * v); K.hiss(t, 0.36 * v, 0.8, 1700, 110, 0.6, 'lowpass'); break;
+    case 'howl': for (const [f, d, g] of [[330, 0, 0.1], [496, 0.05, 0.06], [165, 0, 0.09]]) { K.tone(t + d, f * 0.8, f * 1.5, 0.45, g * v, 'triangle'); K.tone(t + d + 0.42, f * 1.5, f * 0.92, 1.1, g * v, 'triangle'); } K.hiss(t, 0.14 * v, 1.4, 1500, 700, 1.4); break;
     case 'roar': for (const [f, d] of [[95, 0], [128, 0.04], [71, 0.02]]) K.tone(t + d, f * 1.5, f * 0.75, 1.25, 0.2 * v, 'sawtooth'); K.hiss(t, 0.3 * v, 1.3, 620, 240, 0.9); break;
     case 'ult': K.tone(t, 180, 720, 0.5, 0.12 * v, 'triangle'); K.hiss(t, 0.14 * v, 0.6, 400, 5200); run([5, 7, 9, 10, 12, 14], 0.045, 0.1, 0.28); break;
     // ไม้ตายและสกิลวงกว้าง แต่ละสายฟังออกว่าใครใช้

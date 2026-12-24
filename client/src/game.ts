@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { ATK_CD, BOSS, CLASSES, DASH_DIST, DODGE_CD, DODGE_DIST, EMOTES, MOBS, REVIVE_RANGE, SAYS, SPEED, type ActKey, type ClassId, type EnemyKind } from '../../shared/data';
+import { ATK_CD, BOSS, CLASSES, FOX, STAGES, DASH_DIST, DODGE_CD, DODGE_DIST, EMOTES, MOBS, REVIVE_RANGE, SAYS, SPEED, type ActKey, type ClassId, type EnemyKind } from '../../shared/data';
 import type { Member, ServerMsg } from '../../shared/protocol';
 import type { Ev, Snap, SnapEnemy } from '../../shared/sim';
 import { ARENA, WAVES, clampWalk, pathX } from '../../shared/world';
@@ -10,6 +10,7 @@ import { music, sfx, type Sfx } from './audio';
 import type { Link } from './net';
 import { beast, isTiger, type Actor } from './gfx/beasts';
 import { Hero, loadHero } from './gfx/hero';
+import { buildLake } from './gfx/lake';
 import { buildValley, type Valley } from './gfx/valley';
 import { FxWorld, aura } from './gfx/fx';
 import type { Quality } from './gfx/env';
@@ -17,7 +18,7 @@ import { colorOf } from '../../shared/shop';
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt), v = new T.Vector3(), w = new T.Vector3();
 interface P { id: number; h: Hero; au: ReturnType<typeof aura>; tag: HTMLElement; bub: HTMLElement; bubT: number; x: number; z: number; r: number; mv: boolean; st: string; act: number }
-interface E { id: number; k: EnemyKind; a: Actor; tag: HTMLElement; hp: HTMLElement; x: number; z: number; r: number; leap: { x: number; z: number; x0: number; z0: number; t: number; dur: number } | null; lock: number }
+interface E { id: number; k: EnemyKind; a: Actor; tag: HTMLElement; hp: HTMLElement; x: number; z: number; r: number; leap: { x: number; z: number; x0: number; z0: number; t: number; dur: number; blink: boolean } | null; lock: number }
 export interface Shared { renderer: T.WebGLRenderer; quality: Quality; portraits: Record<ClassId, string> }
 
 /** ฉากลุยหนึ่งรอบ: วาดภาพ รับปุ่ม และเดาการเดินของตัวเองล่วงหน้า */
@@ -26,18 +27,18 @@ export class Run {
   private fx: FxWorld; private ps = new Map<number, P>(); private es = new Map<number, E>(); private dying: Actor[] = []; private snap: Snap | null = null; private names = new Map<number, string>(); private on = new Map<number, boolean>(); private wears = new Map<number, number>(); private cd: Record<string, number> = {}; private t = 0;
   private x = 0; private z = 2; private r = Math.PI; private fix = -1; private sentAt = 0; private sent = [0, 0, 0]; private dash: { x: number; z: number; t: number } | null = null; private hold = false; private faceT = 0; private manual = -9; private auto = false; private combo = 0; private pred: Record<string, number> = {}; private helping = false;
   private yaw = 0; private pitch = 0.36; private dist = 8.6; private free = -9; private cx = new T.Vector3(0, 1.4, 2); private slow = 1; private beacon: T.Mesh; private bossSeen = false; private beatT = 0; private emoting = -9; private spare: Actor | null; private park: Actor[] = []; private wake: { release(): Promise<void> } | null = null;
-  constructor(private s: Shared, private stage: Valley, private link: Link, private you: number, private cls: ClassId, name: string, leave: () => void) {
-    this.scene.add(stage.group); this.scene.fog = stage.fog; this.fx = new FxWorld(s.quality); this.scene.add(this.fx.group);
-    this.hud = new Hud(cls, name, s.portraits, { act: (k, d) => this.press(k, d), say: (i) => link.send({ t: 'say', i }), emote: (i) => link.send({ t: 'emote', i }), leave });
+  constructor(private s: Shared, private stage: Valley, private link: Link, private you: number, private cls: ClassId, name: string, private no: number, leave: () => void) {
+    this.ice = no === 2;     this.scene.add(stage.group); this.scene.fog = stage.fog; this.fx = new FxWorld(s.quality); this.fx.cold = this.ice; this.scene.add(this.fx.group);
+    this.hud = new Hud(cls, name, s.portraits, STAGES[no - 1], { act: (k, d) => this.press(k, d), say: (i) => link.send({ t: 'say', i }), emote: (i) => link.send({ t: 'emote', i }), leave });
     this.input = new Input(this.hud.pad, this.hud.stick, this.hud.knob, (k, d) => this.press(k, d)); this.input.on = true;
-    this.beacon = new T.Mesh(new T.OctahedronGeometry(0.34).scale(0.75, 1.5, 0.75), new T.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.9 })); this.scene.add(this.beacon); stage.setGate(WAVES[0].gate);
-    this.spare = beast('boss', s.quality ? 1 : 0); this.spare.pos.set(0, -60, 0); this.spare.update(0.01); this.scene.add(this.spare.group); music('fight');
+    this.beacon = new T.Mesh(new T.OctahedronGeometry(0.34).scale(0.75, 1.5, 0.75), new T.MeshBasicMaterial({ color: this.ice ? '#a8ecff' : '#ffe08a', transparent: true, opacity: 0.9 })); this.scene.add(this.beacon); stage.setGate(WAVES[0].gate);
+    this.spare = beast('boss', s.quality ? 1 : 0, this.ice); this.spare.pos.set(0, -60, 0); this.spare.update(0.01); this.scene.add(this.spare.group); music('fight');
     // คอมไพล์เชดเดอร์ของลูกน้องและเอฟเฟกต์ให้เสร็จก่อนเจอศัตรูตัวแรก
-    for (const k of ['leaf', 'lantern', 'wolf'] as const) { const a = beast(k, s.quality ? 1 : 0); a.group.visible = false; this.scene.add(a.group); this.park.push(a); } this.fx.prewarm(); s.renderer.compile(this.scene, this.cam);
+    for (const k of ['leaf', 'lantern', 'wolf'] as const) { const a = beast(k, s.quality ? 1 : 0, this.ice); a.group.visible = false; this.scene.add(a.group); this.park.push(a); } this.fx.prewarm(); s.renderer.compile(this.scene, this.cam);
   }
   /** กันจอดับระหว่างสู้ */
   async awake() { try { const l = await navigator.wakeLock?.request('screen'); if (this.dead) void l?.release(); else this.wake = l ?? null; } catch { /* บางเครื่องไม่รองรับ */ } }
-  private dead = false;
+  private dead = false; private ice: boolean; /** ท่าที่มีหลายพื้นที่พร้อมกัน ให้เสียงดังครั้งเดียว */ private rang = '';
   members(ms: Member[]) { for (const m of ms) { this.names.set(m.id, m.name); this.on.set(m.id, m.on); this.wears.set(m.id, m.wear); } }
   resize(a: number) { this.cam.aspect = a; this.cam.fov = a < 1.4 ? 60 : 52; this.cam.updateProjectionMatrix(); }
   private player(p: Snap['ps'][number]) {
@@ -46,8 +47,8 @@ export class Run {
     q = { id: p.id, h, au, tag, bub, bubT: 0, x: p.x, z: p.z, r: p.r, mv: false, st: p.st, act: -9 }; this.ps.set(p.id, q); return q;
   }
   private enemy(e: SnapEnemy) {
-    let q = this.es.get(e.id); if (q) return q; let a: Actor; if (e.k === 'boss' && this.spare) { a = this.spare; this.spare = null; } else a = beast(e.k, this.s.quality ? 1 : 0);
-    a.pos.set(e.x, 0, e.z); a.yaw = e.r; if (!a.group.parent) this.scene.add(a.group); const hp = el('i'), tag = el('div', 'mob', [el('b', '', [hp])]); if (e.k !== 'boss') this.hud.tags.append(tag); this.fx.sparks.burst(e.x, 1, e.z, 14, 4, '#ffb45a', 0.7, 0.6, 0.5, 0);
+    let q = this.es.get(e.id); if (q) return q; let a: Actor; if (e.k === 'boss' && this.spare) { a = this.spare; this.spare = null; } else a = beast(e.k, this.s.quality ? 1 : 0, this.ice);
+    a.pos.set(e.x, 0, e.z); a.yaw = e.r; if (!a.group.parent) this.scene.add(a.group); const hp = el('i'), tag = el('div', 'mob', [el('b', '', [hp])]); if (e.k !== 'boss') this.hud.tags.append(tag); this.fx.sparks.burst(e.x, 1, e.z, 14, 4, this.ice ? '#8fd4ff' : '#ffb45a', 0.7, 0.6, 0.5, 0);
     q = { id: e.id, k: e.k, a, tag, hp, x: e.x, z: e.z, r: e.r, leap: null, lock: 0 }; this.es.set(e.id, q); return q;
   }
   msg(m: ServerMsg) {
@@ -59,32 +60,34 @@ export class Run {
     const first = !this.snap; this.snap = s; this.stage.setGate(s.gate);
     for (const p of s.ps) { const q = this.player(p); q.x = p.x; q.z = p.z; q.r = p.r; q.mv = !!p.mv; q.st = p.st; q.h.down = p.st === 'down'; q.h.help = !!p.helping; q.h.group.visible = q.au.group.visible = p.st !== 'gone'; q.tag.hidden = p.st === 'gone';
       if (p.id === this.you) { this.auto = !!p.auto; for (const k of ['s1', 's2', 's3', 'dodge'] as const) { const e = this.t + p.cd[k]; if (Math.abs((this.cd[k] ?? 0) - e) > 0.25 && this.t - (this.pred[k] ?? -9) > 0.6) this.cd[k] = e; } if (p.fix !== this.fix) { const d = Math.hypot(p.x - this.x, p.z - this.z); this.fix = p.fix; if (first || d > 0.35) { this.x = p.x; this.z = p.z; this.dash = null; if (first || d > 6) { q.h.pos.set(p.x, 0, p.z); this.cx.set(p.x, 1.4, p.z); } } if (first) this.r = p.r; } if (p.st !== 'ok') this.helping = false; else if (!p.helping && this.t - (this.pred.help ?? -9) > 0.6) this.helping = false; } }
-    const live = new Set(s.es.map((e) => e.id)); for (const e of s.es) { const q = this.enemy(e); q.x = e.x; q.z = e.z; q.r = e.r; q.hp.style.width = `${(e.hp / e.max) * 100}%`; q.tag.classList.toggle('full', e.hp >= e.max); q.a.speed = e.mv ? (e.k === 'boss' ? BOSS.speed : MOBS[e.k].speed) : 0; if (e.k === 'boss') { q.a.phase = Math.max(0, s.phase - 1); this.bossSeen = true; if (!this.ended) music('boss', s.phase); } }
-    for (const e of ev) this.event(e); for (const [id, q] of this.es) if (!live.has(id)) { q.tag.remove(); this.es.delete(id); q.a.die(); this.dying.push(q.a); }
+    const live = new Set(s.es.map((e) => e.id)); for (const e of s.es) { const q = this.enemy(e); q.x = e.x; q.z = e.z; q.r = e.r; q.hp.style.width = `${(e.hp / e.max) * 100}%`; q.tag.classList.toggle('full', e.hp >= e.max); q.a.speed = e.mv ? (e.k === 'boss' ? (this.ice ? FOX : BOSS).speed : MOBS[e.k].speed) : 0; if (e.k === 'boss') { q.a.phase = Math.max(0, s.phase - 1); this.bossSeen = true; if (!this.ended) music(this.ice ? 'fox' : 'boss', s.phase); } }
+    this.rang = ''; for (const e of ev) this.event(e); for (const [id, q] of this.es) if (!live.has(id)) { q.tag.remove(); this.es.delete(id); q.a.die(); this.dying.push(q.a); }
   }
   private near(x: number, z: number, k: Sfx, base = 1) { sfx(k, base * Math.max(0.12, 1 - Math.hypot(x - this.x, z - this.z) / 26)); }
   private event(e: Ev) {
     const fx = this.fx, S = fx.sparks;
     switch (e.e) {
-      case 'warn': { fx.warn(e.shape, e.dur); const q = this.es.get(e.id); if (q) { q.a.act(e.move, e.dur); q.lock = e.dur + 0.3; if (e.move === 'leap') q.leap = { x: e.shape.x, z: e.shape.z, x0: q.a.pos.x, z0: q.a.pos.z, t: 0, dur: e.dur + 0.12 }; if (q.k === 'boss') this.near(e.shape.x, e.shape.z, 'warn'); } break; }
-      case 'boom': { const big = ['swipe', 'leap', 'breath', 'ringOut', 'ringIn'].includes(e.move); fx.boom(e.shape, e.move, e.move === 'claw' ? '#ff9a4a' : e.move === 'charge' ? '#7fd4ff' : '#ff6a1e'); this.near(e.shape.x, e.shape.z, big ? 'big' : 'boom', big ? 1 : 0.5); break; }
+      case 'warn': { fx.warn(e.shape, e.dur); const q = this.es.get(e.id); if (q) { q.a.act(e.move, e.dur); q.lock = e.dur + 0.3; if (e.move === 'leap' || e.move === 'blink') q.leap = { x: e.shape.x, z: e.shape.z, x0: e.move === 'blink' ? q.x : q.a.pos.x, z0: e.move === 'blink' ? q.z : q.a.pos.z, t: 0, dur: e.dur + 0.12, blink: e.move === 'blink' }; if (q.k === 'boss' && this.once(e.e + e.move)) this.near(e.shape.x, e.shape.z, 'warn'); } break; }
+      case 'boom': { const big = ['swipe', 'leap', 'breath', 'ringOut', 'ringIn', 'tail', 'spikes', 'blink', 'moon', 'tideIn', 'tideOut'].includes(e.move); fx.boom(e.shape, e.move, this.ice ? (e.move === 'blink' ? '#a48cff' : '#5fbcff') : e.move === 'claw' ? '#ff9a4a' : e.move === 'charge' ? '#7fd4ff' : '#ff6a1e'); if (this.once(e.e + e.move)) this.near(e.shape.x, e.shape.z, big ? 'big' : 'boom', big ? 1 : 0.5); break; }
       case 'cast': this.cast(e); break;
       case 'hit': { const q = this.es.get(e.id); if (!q) break; const mine = e.p === this.you, y = q.a.height * (q.k === 'boss' ? 0.75 : 0.9); q.a.hit(); fx.nums.show(q.a.pos.x, y, q.a.pos.z, String(e.v) + (e.crit ? '!' : ''), mine ? (e.crit ? '#ffc93a' : '#ffffff') : '#a9c6e8', mine ? (e.crit ? 0.58 : 0.42) : 0.22); S.burst(q.a.pos.x + (Math.random() - 0.5) * q.a.radius, y * 0.7, q.a.pos.z + (Math.random() - 0.5) * q.a.radius, mine ? 6 : 3, 5, e.crit ? '#ffd66b' : '#fff2d8', 0.35, 0.3); this.near(q.x, q.z, e.crit ? 'crit' : 'hit', mine ? 1 : 0.35); break; }
       case 'hurt': { const q = this.ps.get(e.p); if (!q) break; q.h.flash(0.7, '#ff5a4a'); q.h.play('hurt'); fx.nums.show(q.h.pos.x, 2, q.h.pos.z, String(e.v), '#ff5b4f', e.p === this.you ? 0.55 : 0.32); if (e.p === this.you) { this.hud.hurt(); fx.shake = Math.max(fx.shake, 0.4); sfx('hurt'); navigator.vibrate?.(40); } break; }
       case 'heal': { const q = this.ps.get(e.p); if (!q || e.v < 12) break; fx.nums.show(q.h.pos.x, 2.1, q.h.pos.z, `+${e.v}`, '#7dffae', e.p === this.you ? 0.5 : 0.32); S.burst(q.h.pos.x, 0.8, q.h.pos.z, 10, 2.4, '#7df0b8', 0.35, 0.8, 1, 0); if (e.p === this.you) sfx('heal'); break; }
       case 'dodge': { const q = this.ps.get(e.p); if (q) { q.bub.textContent = 'หลบพ้น!'; q.bub.hidden = false; q.bubT = 0.9; S.burst(q.h.pos.x, 1, q.h.pos.z, 10, 5, '#d8f6ff', 0.4, 0.4); } break; }
-      case 'kill': { const q = this.es.get(e.id); if (q) { S.burst(q.a.pos.x, 1.1, q.a.pos.z, e.k === 'boss' ? 90 : 26, e.k === 'boss' ? 13 : 7, e.k === 'wolf' ? '#8fdcff' : '#ffae4a', e.k === 'boss' ? 1.1 : 0.55, 0.9); this.near(q.x, q.z, e.k === 'boss' ? 'roar' : 'kill'); if (e.k === 'boss') { fx.clearWarns(); fx.shake = 1; this.slow = 0.3; } } break; }
+      case 'kill': { const q = this.es.get(e.id); if (q) { S.burst(q.a.pos.x, 1.1, q.a.pos.z, e.k === 'boss' ? 90 : 26, e.k === 'boss' ? 13 : 7, this.ice || e.k === 'wolf' ? '#8fdcff' : '#ffae4a', e.k === 'boss' ? 1.1 : 0.55, 0.9); this.near(q.x, q.z, e.k === 'boss' ? this.cry() : 'kill'); if (e.k === 'boss') { fx.clearWarns(); fx.shake = 1; this.slow = 0.3; } } break; }
       case 'down': this.near(this.x, this.z, 'down'); if (e.p !== this.you) this.hud.toast(`${this.names.get(e.p) ?? 'เพื่อน'} ล้มแล้ว รีบไปชุบ!`); break;
       case 'up': { const q = this.ps.get(e.p); sfx('up'); if (q) { fx.wave(q.x, q.z, 3, '#7df0b8', 0.7); S.burst(q.x, 0.5, q.z, 24, 5, '#a6ffd0', 0.45, 0.9, 1, 0); } break; }
       case 'gone': this.hud.toast(`${this.names.get(e.p) ?? 'เพื่อน'} หลุดจากรอบนี้`); break;
       case 'back': this.hud.toast(`${this.names.get(e.p) ?? 'เพื่อน'} กลับมาแล้ว`); break;
-      case 'wave': this.hud.say(`ระลอกที่ ${e.n}`, ['ภูตใบไม้และภูตโคมไฟ', 'ระวังหมาป่าหินพุ่งชน', 'ระลอกสุดท้ายก่อนถึงบอส'][e.n - 1]); sfx('wave'); break;
+      case 'wave': this.hud.say(`ระลอกที่ ${e.n}`, (this.ice ? ['หมาป่าเหมันต์นำฝูง ระวังมันพุ่งชน', 'ภูตโคมน้ำแข็งโยนใส่จากไกล', 'ระลอกสุดท้ายก่อนถึงบอส'] : ['ภูตใบไม้และภูตโคมไฟ', 'ระวังหมาป่าหินพุ่งชน', 'ระลอกสุดท้ายก่อนถึงบอส'])[e.n - 1]); sfx('wave'); break;
       case 'clear': this.hud.say('ปราบหมดแล้ว', 'ทุกคนฟื้นเต็มหลอด เดินหน้าต่อ', 1900); sfx('up'); break;
-      case 'boss': this.hud.say(BOSS.name, 'หลบให้พ้นวงแดง', 3000); sfx('roar'); fx.shake = 0.8; this.es.forEach((q) => { if (q.k === 'boss') q.a.act('roar', 1.8); }); break;
-      case 'phase': this.hud.say(e.n === 2 ? 'พยัคฆ์เดือดดาล' : 'เพลิงคลั่งสุดขีด', e.n === 2 ? 'มีท่าใหม่ และเรียกภูตโคมไฟมาช่วย' : 'โจมตีเร็วขึ้น รวมพลังให้จบ'); sfx('roar'); fx.shake = 0.7; break;
+      case 'boss': this.hud.say(STAGES[this.no - 1].boss, this.ice ? 'ยืนในช่องว่างระหว่างแนวหนาม' : 'หลบให้พ้นวงแดง', 3000); sfx(this.cry()); fx.shake = 0.8; this.es.forEach((q) => { if (q.k === 'boss') q.a.act(this.ice ? 'moon' : 'roar', 1.8); }); break;
+      case 'phase': this.hud.say(...((this.ice ? [['จันทราแตกเสี้ยว', 'จันทร์ร่วงใส่ทุกคน แยกกันยืน'], ['ราตรีเก้าหาง', 'คลื่นน้ำแข็งเริ่มจากวงใน ออกแล้วกลับเข้า']] : [['พยัคฆ์เดือดดาล', 'มีท่าใหม่ และเรียกภูตโคมไฟมาช่วย'], ['เพลิงคลั่งสุดขีด', 'โจมตีเร็วขึ้น รวมพลังให้จบ']])[e.n === 2 ? 0 : 1] as [string, string])); sfx(this.cry()); fx.shake = 0.7; break;
       case 'end': this.finish(e.win); break;
     }
   }
+  private once(k: string) { if (this.rang.includes(k + '|')) return false; this.rang += k + '|'; return true; }
+  private cry = (): Sfx => (this.ice ? 'howl' : 'roar');
   private finish(win: boolean) { if (this.ended) return; this.ended = true; this.input.on = false; this.hold = false; music('off'); this.hud.say(win ? 'ปราบสำเร็จ' : 'พ่ายแพ้', '', 4000); setTimeout(() => sfx(win ? 'win' : 'lose'), win ? 700 : 100); if (win) setTimeout(() => this.ps.forEach((p) => p.st === 'ok' && p.h.play('emote2')), 1500); }
   private cast(e: { p: number; k: ActKey; r: number; x: number; z: number; n: number }) {
     const q = this.ps.get(e.p); if (!q) return; if (e.p === this.you) { if (this.t - (this.pred[e.k] ?? -9) < 1) { this.pred[e.k] = -9; return; } if (e.k !== 'dodge') this.combo = e.n; }
@@ -131,9 +134,9 @@ export class Run {
     }
     for (const e of this.es.values()) {
       e.lock = Math.max(0, e.lock - dt); const a = e.a;
-      if (e.leap) { const l = e.leap; l.t += dt; const u = Math.min(1, Math.max(0, (l.t / l.dur - 0.5) / 0.5)); a.pos.x = l.x0 + (l.x - l.x0) * u; a.pos.z = l.z0 + (l.z - l.z0) * u; if (l.t > l.dur + 0.12) e.leap = null; } else { const k = damp(e.lock > 0 ? 14 : 8, dt); a.pos.x += (e.x - a.pos.x) * k; a.pos.z += (e.z - a.pos.z) * k; }
+      if (e.leap) { const l = e.leap; l.t += dt; const u = l.blink ? +(l.t > l.dur * 0.6) : Math.min(1, Math.max(0, (l.t / l.dur - 0.5) / 0.5)); a.pos.x = l.x0 + (l.x - l.x0) * u; a.pos.z = l.z0 + (l.z - l.z0) * u; if (l.t > l.dur + 0.12) e.leap = null; } else { const k = damp(e.lock > 0 ? 14 : 8, dt); a.pos.x += (e.x - a.pos.x) * k; a.pos.z += (e.z - a.pos.z) * k; }
       a.yaw += wrap(e.r - a.yaw) * damp(8, dt); a.update(dt);
-      if (e.k === 'boss' && isTiger(a) && Math.random() < dt * 20) { a.mouth(v); this.fx.sparks.add(v.x, v.y, v.z, (Math.random() - 0.5) * 2, 1.4, (Math.random() - 0.5) * 2, '#ff7a2a', 0.35, 0.7); }
+      if (e.k === 'boss' && isTiger(a) && Math.random() < dt * 20) { a.mouth(v); this.fx.sparks.add(v.x, v.y, v.z, (Math.random() - 0.5) * 2, 1.4, (Math.random() - 0.5) * 2, this.ice ? '#8fd4ff' : '#ff7a2a', 0.35, 0.7); }
     }
     this.dying = this.dying.filter((a) => { a.update(dt); if (a.gone) a.dispose(); return !a.gone; }); this.fx.update(dt); this.camera(dt, me); this.stage.update(dt, this.cam, this.cx);
     if (s) { this.hud.sync(s, this.you, this.names, this.on, (k) => Math.max(0, (this.cd[k] ?? 0) - this.t), this.canHelp(), this.helping); const i = s.gate === -999 ? 3 : WAVES.findIndex((q) => q.gate === s.gate), g = i < 0 ? null : i < 3 ? WAVES[i] : ARENA; this.beacon.visible = !!g && !s.es.length && !this.ended && !this.bossSeen; if (g) this.beacon.position.set(g.x, 2.6 + Math.sin(this.t * 2.4) * 0.25, g.z + (i < 3 ? 5 : 0)); this.beacon.rotation.y += dt * 1.6; }
@@ -158,6 +161,7 @@ const ready = new Map<ClassId, Awaited<ReturnType<typeof loadHero>>>();
 export async function loadAll(step: () => void) { await Promise.all((['sword', 'bow', 'fan'] as ClassId[]).map(async (c) => { ready.set(c, await loadHero(c)); step(); })); }
 export const asset = (c: ClassId) => ready.get(c)!;
 /** ปั้นอสูรไว้ล่วงหน้าในห้องรอ */
-export function warmBeasts(q: Quality) { for (const k of ['leaf', 'lantern', 'wolf', 'boss'] as const) beast(k, q ? 1 : 0).dispose(); }
-let valley: Valley | null = null, vq = -1;
-export function getValley(r: T.WebGLRenderer, q: Quality) { if (!valley || vq !== q) { valley?.dispose(); valley = buildValley(r, q); vq = q; } return valley; }
+export function warmBeasts(q: Quality, no: number) { for (const k of ['leaf', 'lantern', 'wolf', 'boss'] as const) beast(k, q ? 1 : 0, no === 2).dispose(); }
+/** เก็บไว้ทีละฉาก มือถือหน่วยความจำน้อยจะได้ไม่ล้น */
+let valley: Valley | null = null, vk = '';
+export function getValley(r: T.WebGLRenderer, q: Quality, no: number) { const k = `${q}|${no}`; if (!valley || vk !== k) { valley?.dispose(); valley = (no === 2 ? buildLake : buildValley)(r, q); vk = k; } return valley; }

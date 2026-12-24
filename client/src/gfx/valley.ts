@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { ARENA, START_Z, WAVES, clampWalk, pathHalf, pathX } from '../../../shared/world';
 import { wind } from './cloth';
+import { mason } from './mason';
 import { bakeSky, disposeAll, fbm, mat4, merge, noise, puff, rng, rockGeo, sstep, type Quality, type Stage } from './env';
 
 /** ระยะห่างจากขอบทางเดิน (ลบ = อยู่ข้างใน) */
@@ -19,7 +20,7 @@ export function ground(x: number, z: number) {
 }
 const dummy = new T.Object3D(), col = new T.Color();
 
-function windy(m: T.Material, amp: number, key: string, u: { t: T.IUniform }, extra = '') {
+export function windy(m: T.Material, amp: number, key: string, u: { t: T.IUniform }, extra = '') {
   m.onBeforeCompile = (s) => {
     s.uniforms.uT = u.t;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec4 ip = instanceMatrix * vec4(0.,0.,0.,1.); float wv = sin(uT * 1.6 + ip.x * .35 + ip.z * .5) * .6 + sin(uT * 3.7 + ip.x * 1.3 + position.y * 2.) * .25 + .35; transformed.x += wv * ${amp.toFixed(3)} * position.y; transformed.z += wv * ${(amp * 0.5).toFixed(3)} * position.y;\n#endif`);
@@ -27,7 +28,7 @@ function windy(m: T.Material, amp: number, key: string, u: { t: T.IUniform }, ex
   };
   m.customProgramCacheKey = () => 'w' + key; return m;
 }
-function leafTex() {
+export function leafTex() {
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!, r = rng(11);
   for (let i = 0; i < 58; i++) {
     const a = r() * 6.28, d = Math.pow(r(), 0.6) * 96, s = 15 + r() * 15; x.save(); x.translate(128 + Math.cos(a) * d, 128 + Math.sin(a) * d); x.rotate(r() * 6.28); const l = 150 + r() * 105; x.fillStyle = `rgb(${l},${l},${l})`;
@@ -36,7 +37,7 @@ function leafTex() {
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
 }
 /** ต้นเมเปิลหนึ่งต้น: ลำต้นกิ่งคด กับพุ่มใบที่รับแสงเป็นก้อนกลม */
-function maple(seed: number, dense: number) {
+export function maple(seed: number, dense: number) {
   const r = rng(seed), parts: { g: T.BufferGeometry; c: string }[] = [], tips: [T.Vector3, number][] = [];
   const top = new T.Vector3((r() - 0.5) * 1.4, 3.1 + r() * 0.7, (r() - 0.5) * 1.2), limb = (a: T.Vector3, b: T.Vector3, r0: number, r1: number, bend: number) => {
     const mid = a.clone().lerp(b, 0.5).add(new T.Vector3((r() - 0.5) * bend, r() * bend * 0.3, (r() - 0.5) * bend)), g = new T.TubeGeometry(new T.QuadraticBezierCurve3(a, mid, b), 5, 1, 6), p = g.attributes.position, cv = new T.QuadraticBezierCurve3(a, mid, b);
@@ -65,14 +66,14 @@ function runeTex() {
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 /** ม่านพลังกั้นทางจนกว่าจะปราบระลอกนั้นหมด */
-function gateMesh(u: { t: T.IUniform }) {
+export function gateMesh(u: { t: T.IUniform }) {
   const m = new T.Mesh(new T.PlaneGeometry(22, 6, 1, 1).translate(0, 3, 0), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { t: u.t, a: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec2 u; uniform float t, a; void main(){ vec2 p = u * vec2(22., 6.); float f = pow(1. - u.y, 1.8) * smoothstep(0., .04, u.x) * smoothstep(1., .96, u.x); vec2 q = fract(p * vec2(.9, .9) + vec2(0., -t * .25)) - .5; float hexa = smoothstep(.05, .0, abs(max(abs(q.x), abs(q.y)) - .34)) ; float ln = smoothstep(.94, 1., sin(p.x * 2.4 + sin(p.y * 1.4 + t) * .6)); vec3 c = mix(vec3(.35, .9, .8), vec3(1., .82, .4), hexa); gl_FragColor = vec4(c, (f * .42 + hexa * .4 * f + ln * .25 * f + smoothstep(.06, .0, u.y) * .7) * a); }` }));
   m.renderOrder = 4; m.visible = false; return m;
 }
 
 /** ของที่ขวางระหว่างกล้องกับผู้เล่นจะโปร่งเป็นจุด มองทะลุได้ */
-function seeThrough<M extends T.Material>(m: M, fd: { value: number }) {
+export function seeThrough<M extends T.Material>(m: M, fd: { value: number }) {
   const old = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m);
   m.onBeforeCompile = (s, r) => { old.call(m, s, r); s.uniforms.uFocus = fd; s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float uFocus;
 void main() { { float d = vViewPosition.z, w = length(vViewPosition.xy) / max(d, .01); float k = max(smoothstep(uFocus - .6, uFocus - 2.6, d) * smoothstep(.8, .45, w), smoothstep(4.5, 2.5, d)); if (k * 1.02 > fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }`); };
@@ -119,12 +120,9 @@ export function buildValley(r: T.WebGLRenderer, q: Quality): Valley {
   for (let i = 0; i < want && fm.length < [220, 620, 1100][q]; i++) { const z = 14 - rnd() * 130, cx = pathX(Math.max(ARENA.z, Math.min(START_Z, z))), x = cx + (rnd() * 2 - 1) * (Math.abs(z - ARENA.z) < 22 ? 23 : 12), d = edge(x, z); if (d < -2.4 || d > 4.5 || noise(x * 0.3 + 5, z * 0.3) < 0.46) continue; const y = ground(x, z); if (y < -0.6) continue; fm.push(mat4(x, y, z, (rnd() - 0.5) * 0.4, rnd() * 6, (rnd() - 0.5) * 0.4, 0.75 + rnd() * 0.6)); }
   place(merge(petals), windy(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, emissive: '#3a3530' }), 0.2, 'flower', u), fm, undefined, false);
   // ---- ประตูหิน โคมหิน เสาลาน ----
-  const st = '#a39a94', stD = '#7b7276', roof = '#3f6a68', wood = '#8f3227', gold = '#e6bd62', props: { g: T.BufferGeometry; c: string; m: T.Matrix4 }[] = [];
-  const at = (bx: number, bz: number, ry: number) => (g: T.BufferGeometry, c: string, x: number, y: number, z: number, rx = 0, ry2 = 0, rz = 0) => props.push({ g, c, m: mat4(bx, 0, bz, 0, ry).multiply(mat4(x, y, z, rx, ry2, rz)) });
-  const roofG = (w: number, d: number, h: number) => { const g = new T.CylinderGeometry(0.5, 1, 1, 4, 3, false).rotateY(Math.PI / 4), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = 0.5 - p.getY(i), k = Math.pow(t, 2.2) * 0.35, cr = Math.abs(p.getX(i) * p.getZ(i)); p.setXYZ(i, p.getX(i) * 0.7 * w, (p.getY(i) + (t > 0.9 ? cr * 0.55 : 0)) * h - k * 0.2, p.getZ(i) * 0.7 * d); } g.computeVertexNormals(); return g; };
-  const paifang = (z: number) => { const a = at(pathX(z), z, Math.atan(6 / 22 * Math.cos(z / 22))); for (const s of [-1, 1]) { a(new T.CylinderGeometry(0.28, 0.32, 5.6, 10), wood, s * 5.2, 2.8, 0); a(new T.CylinderGeometry(0.55, 0.65, 0.7, 8), st, s * 5.2, 0.35, 0); a(new T.CylinderGeometry(0.2, 0.23, 4.4, 8), wood, s * 7.6, 2.2, 0); a(new T.BoxGeometry(2.8, 0.3, 0.3), wood, s * 6.4, 3.9, 0); a(roofG(3.4, 1.7, 0.75), roof, s * 6.5, 4.75, 0); } a(new T.BoxGeometry(11.6, 0.42, 0.4), wood, 0, 4.5, 0); a(new T.BoxGeometry(12, 0.3, 0.5), '#2f5b63', 0, 5.5, 0); a(new T.BoxGeometry(3, 0.85, 0.24), '#23384a', 0, 5.0, 0.12); a(new T.BoxGeometry(3.2, 0.07, 0.3), gold, 0, 5.43, 0.12); a(new T.BoxGeometry(3.2, 0.07, 0.3), gold, 0, 4.57, 0.12); a(roofG(13.6, 2.7, 1.25), roof, 0, 6.35, 0); a(new T.BoxGeometry(6.6, 0.18, 0.2), gold, 0, 7.0, 0); for (let i = -5; i <= 5; i++) a(new T.BoxGeometry(0.24, 0.24, 0.8), gold, i * 1.1, 5.78, 0); };
+  const st = '#a39a94', stD = '#7b7276', roof = '#3f6a68', gold = '#e6bd62', { props, at, roofG, paifang, lantern } = mason({ st, stD, roof, wood: '#8f3227', gold, beam: '#2f5b63', sign: '#23384a' });
   paifang(-6.5); paifang(-82);
-  const lamps: [number, number][] = []; for (let z = 2; z > -80; z -= 11) for (const s of [-1, 1]) { const x = pathX(z) + s * (pathHalf(z) - 0.35); lamps.push([x, z]); const a = at(x, z, 0); a(new T.CylinderGeometry(0.3, 0.38, 0.22, 6), st, 0, 0.1, 0); a(new T.CylinderGeometry(0.11, 0.15, 0.85, 6), st, 0, 0.6, 0); a(new T.CylinderGeometry(0.3, 0.2, 0.14, 6), st, 0, 1.08, 0); a(new T.CylinderGeometry(0.05, 0.46, 0.26, 6), stD, 0, 1.6, 0); a(new T.SphereGeometry(0.07, 6, 5), stD, 0, 1.76, 0); for (let i = 0; i < 6; i++) a(new T.BoxGeometry(0.05, 0.34, 0.05), st, Math.cos(i * 1.047) * 0.22, 1.3, Math.sin(i * 1.047) * 0.22); }
+  const lamps: [number, number][] = []; for (let z = 2; z > -80; z -= 11) for (const s of [-1, 1]) { const x = pathX(z) + s * (pathHalf(z) - 0.35); lamps.push([x, z]); lantern(x, z); }
   for (let i = 0; i < 12; i++) { const an = (i / 12) * 6.283 + 0.26; if (Math.cos(an) > 0.88) continue; const a = at(ARENA.x + Math.sin(an) * 20.4, ARENA.z + Math.cos(an) * 20.4, an), br = [6.4, 3.2, 6.4, 5, 2.1][i % 5]; a(new T.CylinderGeometry(1, 1.15, 0.6, 8), stD, 0, 0.3, 0); a(new T.CylinderGeometry(0.62, 0.7, br, 10), st, 0, br / 2 + 0.5, 0, 0, 0, br < 5 ? 0.06 : 0); for (const h of [0.25, 0.7]) a(new T.TorusGeometry(0.7, 0.09, 5, 14), gold, 0, 0.6 + br * h, 0, Math.PI / 2); if (br > 6) { a(new T.CylinderGeometry(1.02, 0.7, 0.5, 8), stD, 0, br + 0.7, 0); a(roofG(2.6, 2.6, 0.9), roof, 0, br + 1.4, 0); } }
   const pg = new T.Mesh(merge(props), seeThrough(new T.MeshLambertMaterial({ vertexColors: true }), focusD)); pg.castShadow = pg.receiveShadow = q > 0; group.add(pg);
   const lampG = new T.InstancedMesh(new T.SphereGeometry(0.15, 8, 6), new T.MeshBasicMaterial({ color: '#ffd98a' }), lamps.length); lamps.forEach(([x, z], i) => lampG.setMatrixAt(i, mat4(x, 1.3, z))); lampG.computeBoundingSphere(); group.add(lampG);

@@ -19,6 +19,7 @@ export class RoomCore {
   private ms: M[] = [];
   private host = 0;
   private want = 1;
+  private stage = 1;
   private sim: Sim | null = null;
   private seq = 0;
   private conns = new Map<string, { m: M | null; tokens: number; at: number; junk: number }>();
@@ -55,6 +56,7 @@ export class RoomCore {
       case 'grow': m.g = msg.g; this.tell(); break; // ระหว่างลุยมีผลรอบถัดไป เพราะค่าพลังถูกล็อกตอนเริ่ม
       case 'wear': if (msg.n !== m.wear) { m.wear = msg.n; this.tell(); } break;
       case 'tier': if (!this.sim && m.id === this.host && msg.n !== this.want) { this.want = msg.n; this.tell(); } break;
+      case 'stage': if (!this.sim && m.id === this.host && msg.n !== this.stage) { this.stage = msg.n; this.tell(); } break;
       case 'ready': if (!this.sim) { m.ready = msg.on; this.tell(); } break;
       case 'start': this.start(m); break;
       case 'bye': this.remove(m); this.kick(conn, 'bye'); this.tell(); break;
@@ -112,7 +114,7 @@ export class RoomCore {
     if (team.some((x) => x.id !== this.host && !x.ready)) return;
     for (const x of this.ms) { x.run = !!x.conn; x.left = false; x.auto = false; x.ready = false; }
     this.runTier = this.tier;
-    this.sim = new Sim({ players: team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), tier: this.runTier, seed: this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31) });
+    this.sim = new Sim({ players: team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), tier: this.runTier, stage: this.stage, seed: this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31) });
     this.last = this.o.now(); this.acc = 0;
     this.tell(); this.all({ t: 'start' });
   }
@@ -168,7 +170,7 @@ export class RoomCore {
   private all(msg: ServerMsg) { for (const m of this.ms) if (m.conn) this.o.send(m.conn, msg); }
   private tell() {
     const members = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, lv: m.g.lv, wear: m.wear, ready: m.ready, on: !!m.conn, run: m.run }));
-    for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, members });
+    for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, stage: this.stage, members });
   }
   /** สำหรับทดสอบเท่านั้น */
   get debug() { return { sim: this.sim, ms: this.ms }; }

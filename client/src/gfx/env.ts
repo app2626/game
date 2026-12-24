@@ -29,7 +29,7 @@ export function bakeSky(r: T.WebGLRenderer, o: SkyOpts, q: Quality) {
       float s = max(0., dot(d, sun)); c += sunC * (pow(s, 6.) * .22 + pow(s, 60.) * .3);
       if (k.x > 0.) { vec2 g = vec2(az * 60. * max(.25, cos(el)), el * 60.); vec2 id = floor(g); float r = h21(id + 3.1); vec2 off = vec2(h21(id + 9.), h21(id + 17.)) * .7 + .15; float st = smoothstep(.13, 0., length(fract(g) - off)) * step(.72, r); c += st * (.35 + .65 * h21(id + 5.)) * k.x * smoothstep(.02, .3, e) * mix(vec3(.75,.85,1.), vec3(1.,.93,.85), h21(id));
         float mw = fb(vec2(vUv.x * 12. + el * 2.4, el * 5.), 12.); c += vec3(.16,.2,.34) * smoothstep(.45, .8, mw) * k.x * smoothstep(.1, .5, e); }
-      float moon = smoothstep(.9982, .9986, dot(d, sun)) * k.y; c = mix(c, vec3(1., .98, .93) * (.9 + .1 * fb(vUv * 90., 90.)), moon);
+      float mr = .0018 * k.y * k.y, moon = smoothstep(1. - mr, 1. - mr * .8, dot(d, sun)) * step(.01, k.y); c = mix(c, vec3(1., .98, .93) * (.9 + .1 * fb(vUv * 90., 90.)), moon);
       float cv = fb(vec2(vUv.x * 10., e * 9. + 2.), 10.); float cw = smoothstep(.5, .78, cv) * smoothstep(.0, .12, e) * smoothstep(.75, .2, e); c = mix(c, cl, cw * .75);
       for (int i = 0; i < 5; i++) { float f = float(i) / 4., per = 6. + float(i) * 5.; float n = fb(vec2(vUv.x * per, float(i) * 7.3), per); float n2 = ns(vec2(vUv.x * per * 4., float(i) * 3.7), per * 4.);
         float h = (.05 + .5 * pow(n, 2.2) * (1.15 - f * .72) + .02 * n2) * k.z - f * .035; float a = smoothstep(-.0025, .0025, h - e);

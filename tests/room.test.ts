@@ -100,6 +100,8 @@ describe('ระดับความยากและเลเวล', () => {
     hi('1', { lv: 6, st: 1, w: 0 }); hi('2', { lv: 20, st: 3, w: 10 }); expect(last('2', 'room')!.members.map((m) => m.lv)).toEqual([6, 20]);
     say('2', { t: 'tier', n: 2 }); expect(last('1', 'room')!.tier).toBe(1); say('1', { t: 'tier', n: 4 }); expect(last('2', 'room')!.tier).toBe(2);
     say('1', { t: 'tier', n: 9 }); say('1', { t: 'tier', n: 0 }); expect(last('2', 'room')!.tier).toBe(2);
+    expect(last('2', 'room')!.stage).toBe(1); say('2', { t: 'stage', n: 2 }); expect(last('1', 'room')!.stage).toBe(1); say('1', { t: 'stage', n: 2 }); expect(last('2', 'room')!.stage).toBe(2);
+    say('1', { t: 'stage', n: 3 }); say('1', { t: 'stage', n: 0 }); expect(last('2', 'room')!.stage).toBe(2);
     say('1', { t: 'bye' }); expect(last('2', 'room')).toMatchObject({ host: 2, tier: 4 });
   });
   it('เปลี่ยนชุดแล้วทุกคนเห็น ไม่ต้องกดพร้อมใหม่ และค่าเพี้ยนเป็นชุดเริ่มต้น', () => {
@@ -108,6 +110,7 @@ describe('ระดับความยากและเลเวล', () => {
   });
   it('พลังและระดับถูกล็อกตอนเริ่ม อัปเกรดกลางรอบมีผลรอบหน้า', () => {
     hi('1', { lv: 6, st: 1, w: 2 }); say('1', { t: 'tier', n: 2 }); say('1', { t: 'start' }); const p = room.debug.sim!.debug.ps[0]; expect([p.max, p.atk]).toEqual([2016, 111]);
+    say('1', { t: 'stage', n: 2 }); expect(last('1', 'room')!.stage).toBe(1); expect(room.debug.sim!.stage).toBe(1); // ระหว่างลุยเปลี่ยนด่านไม่ได้
     say('1', { t: 'tier', n: 1 }); say('1', { t: 'grow', g: { lv: 20, st: 3, w: 10 } }); expect(last('1', 'room')).toMatchObject({ tier: 2, phase: 'run' }); expect(p.max).toBe(2016);
     p.selfUsed = true; room.debug.sim!.debug.hurt(p, 1e9); wait(300); expect(last('1', 'end')).toMatchObject({ win: false, tier: 2 }); expect(last('1', 'room')!.members[0].lv).toBe(20);
   });

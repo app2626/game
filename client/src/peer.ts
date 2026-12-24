@@ -1,6 +1,6 @@
 /** ห้องปาร์ตี้ผ่านหน้าเกมบน claude.ai: เครื่องคนสร้างห้องคิดกติกา ส่วนทุกคนคุยกันผ่าน "สถานะ" ที่หน้าเว็บแบ่งให้คนที่เปิดอยู่
  *  สถานะอาจข้ามบางค่าหรือมาช้า ทุกข้อความจึงมีเลขลำดับ และส่งซ้ำจนกว่าอีกฝั่งบอกว่าได้รับ */
-import { CLASS_IDS, TIERS, type ClassId, type EnemyKind } from '../../shared/data';
+import { CLASS_IDS, STAGES, TIERS, type ClassId, type EnemyKind } from '../../shared/data';
 import { VERSION, cleanName, type ClientMsg, type ServerMsg } from '../../shared/protocol';
 import { MAX_PLAYERS, RoomCore } from '../../shared/room';
 import { cleanWear } from '../../shared/shop';
@@ -81,7 +81,7 @@ export class HostLink implements Link {
     const src: unknown = m.t === 'room' ? m.members : m, tail = this.log.at(-1);
     if (tail && tail.src === src) { tail.to.push(c); if (m.t === 'room') (tail.m.ids as Bag)[c] = m.you; return; }
     const it: Item = { n: ++this.n, at: this.now(), src, to: [c], m: { t: m.t } };
-    if (m.t === 'room') it.m = { t: 'room', host: m.host, phase: m.phase, tier: m.tier, members: m.members, ids: { [c]: m.you } }; else if (m.t === 's') { it.ev = m.ev; it.s = pack(m.s); } else it.m = { ...m };
+    if (m.t === 'room') it.m = { t: 'room', host: m.host, phase: m.phase, tier: m.tier, stage: m.stage, members: m.members, ids: { [c]: m.you } }; else if (m.t === 's') { it.ev = m.ev; it.s = pack(m.s); } else it.m = { ...m };
     this.log.push(it);
   }
   private peers() {
@@ -139,7 +139,7 @@ export class GuestLink implements Link {
       const you = bag(b.ids)?.[this.c]; if (typeof you !== 'number' || !Array.isArray(b.members) || typeof b.host !== 'number' || (b.phase !== 'run' && b.phase !== 'lobby')) return;
       const members = b.members.map(bag).flatMap((x) => { const name = cleanName(x?.name); return x && name && typeof x.id === 'number' && CLASS_IDS.includes(x.cls as ClassId) ? [{ id: x.id, name, cls: x.cls as ClassId, lv: typeof x.lv === 'number' ? x.lv : 1, wear: cleanWear(x.wear), ready: x.ready === true, on: x.on === true, run: x.run === true }] : []; });
       if (!members.some((x) => x.id === you)) return; if (!this.ever) { this.ever = true; this.lost = 0; this.h.state('on'); }
-      return this.h.msg({ t: 'room', you, host: b.host, phase: b.phase, tier: TIERS[Number(b.tier) - 1] ? Number(b.tier) : 1, members });
+      return this.h.msg({ t: 'room', you, host: b.host, phase: b.phase, tier: TIERS[Number(b.tier) - 1] ? Number(b.tier) : 1, stage: STAGES[Number(b.stage) - 1] ? Number(b.stage) : 1, members });
     }
     if (b.t === 's') { if (Array.isArray(b.ev)) this.ev.push(...(b.ev as Ev[])); const s = unpack(b.s); if (s) { const ev = this.ev; this.ev = []; this.h.msg({ t: 's', s, ev }); } return; }
     if (b.t === 'close') return this.finish(typeof b.why === 'string' ? (b.why as 'full') : 'net');

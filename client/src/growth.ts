@@ -1,5 +1,5 @@
 /** หน้าจอการเติบโต: แถบเลเวล กล่องอัปเกรด เลือกระดับ รางวัล และรหัสเซฟ */
-import { TIERS, type ClassId } from '../../shared/data';
+import { STAGES, TIERS, type ClassId } from '../../shared/data';
 import { GATE_COST, MAX_LV, MAX_W, NEW_SAVE, RANKS, atGate, breakthrough, canGrow, cleanSave, decodeSave, encodeSave, need, statsOf, tierMax, upgradeWeapon, weaponCost, type Grow, type Reward, type Save } from '../../shared/progress';
 import { $ui, button, el, fmt, glyph } from './dom';
 import { sfx } from './audio';
@@ -40,10 +40,13 @@ export function growDialog(cls: ClassId, changed: (rankUp: boolean) => void) {
   draw();
 }
 
-export function tierDialog(cur: number, pick: (n: number) => void, title = 'เลือกระดับความยาก') {
-  const max = tierMax(loadSave().lv), b = box('tiers', [el('h2', '', title), ...TIERS.map((t, i) => {
-    const n = i + 1, open = n <= max, k = button(`tier${n === cur ? ' on' : ''}`, [el('b', '', `ระดับ ${n}`), el('span', '', !open ? `เปิดเมื่อถึงเลเวล ${t.lv}` : n === 1 ? 'ศัตรูปกติ' : `ศัตรูแกร่ง ${t.mob} เท่า`), open && el('small', '', `${fmt(t.xp)} EXP · ${t.jade} หยก · ${t.core} แก่น`)], () => { b.remove(); sfx('tap'); pick(n); }, { 'aria-pressed': String(n === cur) }); k.disabled = !open; return k;
-  }), button('ghost', 'ปิด', () => b.remove())]);
+/** เลือกด่านและระดับในกล่องเดียว กดปุ่มทองแล้วจึงมีผล */
+export function questDialog(stage: number, tier: number, go: string, pick: (stage: number, tier: number) => void) {
+  const max = tierMax(loadSave().lv); let at = stage, cur = Math.min(tier, max); const maps = el('div', 'maps', [], { role: 'radiogroup', 'aria-label': 'เลือกด่าน' }), list = el('div', 'tlist', [], { role: 'radiogroup', 'aria-label': 'เลือกระดับความยาก' });
+  const draw = () => { maps.replaceChildren(...STAGES.map((s, i) => button(`map m${i + 1}${at === i + 1 ? ' on' : ''}`, [el('b', '', s.name), el('span', '', s.boss), el('small', '', s.blurb)], () => { at = i + 1; sfx('tap'); draw(); }, { role: 'radio', 'aria-checked': String(at === i + 1) }))); list.replaceChildren(...TIERS.map((t, i) => {
+    const n = i + 1, open = n <= max, k = button(`tier${n === cur ? ' on' : ''}`, [el('b', '', `ระดับ ${n}`), el('span', '', !open ? `เปิดเมื่อถึงเลเวล ${t.lv}` : n === 1 ? 'ศัตรูปกติ' : `ศัตรูแกร่ง ${t.mob} เท่า`), open && el('small', '', `${fmt(t.xp)} EXP · ${t.jade} หยก · ${t.core} แก่น`)], () => { cur = n; sfx('tap'); draw(); }, { role: 'radio', 'aria-checked': String(n === cur) }); k.disabled = !open; return k;
+  })); };
+  draw(); const b = box('tiers', [el('h2', '', 'เลือกด่าน'), maps, list, el('div', 'row foot', [button('ghost', 'ปิด', () => b.remove()), button('gold', go, () => { b.remove(); sfx('tap'); pick(at, cur); })])]);
 }
 
 /** กล่องรางวัลหลังจบรอบ */

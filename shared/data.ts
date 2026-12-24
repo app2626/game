@@ -72,6 +72,22 @@ export const BOSS = {
   ringOut: { warn: 1.6, dmg: 170, r0: 6, r1: 19 },
   ringIn: { warn: 1.3, dmg: 170, r: 6.5 },
 };
+/** จิ้งจอกเก้าหาง เน้นอ่านช่องว่างและแยกกันยืน ต่างจากพยัคฆ์ที่เน้นออกจากวง */
+export const FOX = {
+  name: 'จิ้งจอกจันทราเก้าหาง', hp: 26000, speed: 4.8,
+  tail: { warn: 1.3, dmg: 130, r: 7, half: 1.9 },
+  spikes: { warn: 1.4, dmg: 150, len: 22, w: 2, n: 5, gap: 0.5 },
+  blink: { warn: 1.25, dmg: 150, r: 5 },
+  moon: { warn: 1.6, dmg: 160, r: 3.4 },
+  tideIn: { warn: 1.5, dmg: 170, r: 6.5 },
+  tideOut: { warn: 1.4, dmg: 170, r0: 6, r1: 19 },
+};
+/** ด่านให้เลือก ทุกด่านใช้เส้นทางและลานบอสรูปเดียวกัน ต่างที่ฉาก ลำดับศัตรู และบอส */
+export interface StageDef { name: string; boss: string; task: string; blurb: string; waves: MobKind[][] }
+export const STAGES: StageDef[] = [
+  { name: 'หุบเขาใบไม้แดง', boss: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี', blurb: 'บอสพ่นไฟและกระโดดทับ ออกจากวงให้ทัน', waves: [['leaf', 'leaf', 'lantern'], ['leaf', 'wolf', 'lantern'], ['wolf', 'leaf', 'wolf', 'lantern']] },
+  { name: 'ทะเลสาบจันทร์เยือกแข็ง', boss: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง', blurb: 'บอสหายตัวและปักหนามน้ำแข็ง ยืนในช่องว่าง แยกกันยืน', waves: [['wolf', 'leaf', 'leaf'], ['lantern', 'leaf', 'wolf'], ['wolf', 'lantern', 'wolf', 'leaf']] },
+];
 /** ความยาก 4 ระดับ: เลเวลที่ปลดล็อก ตัวคูณศัตรู และรางวัลเมื่อชนะ */
 export const TIERS = [
   { lv: 1, boss: 1, mob: 1, xp: 800, jade: 100, core: 1 }, { lv: 6, boss: 2, mob: 1.8, xp: 1500, jade: 160, core: 1 },
