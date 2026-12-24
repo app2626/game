@@ -1,0 +1,64 @@
+import { CLASS_IDS, EMOTES, SAYS, type ActKey, type ClassId } from './data';
+import type { Ev, Snap } from './sim';
+
+export const VERSION = 1;
+export const MAX_MSG = 512;
+export const NAME_MIN = 2, NAME_MAX = 16;
+
+export type ClientMsg =
+  | { t: 'hi'; v: number; key: string; name: string; cls: ClassId }
+  | { t: 'cls'; cls: ClassId }
+  | { t: 'ready'; on: boolean }
+  | { t: 'start' } | { t: 'bye' } | { t: 'ping' }
+  | { t: 'mv'; x: number; z: number; r: number }
+  | { t: 'act'; k: ActKey; r: number }
+  | { t: 'auto'; on: boolean }
+  | { t: 'help'; on: boolean }
+  | { t: 'say'; i: number } | { t: 'emote'; i: number };
+
+export interface Member { id: number; name: string; cls: ClassId; ready: boolean; on: boolean; run: boolean }
+export type CloseWhy = 'full' | 'version' | 'gone' | 'idle' | 'replaced' | 'spam' | 'bye';
+export type ServerMsg =
+  | { t: 'room'; you: number; host: number; phase: 'lobby' | 'run'; members: Member[] }
+  | { t: 'start' }
+  | { t: 's'; s: Snap; ev: Ev[] }
+  | { t: 'end'; win: boolean; time: number; stats: { id: number; dealt: number; healed: number }[] }
+  | { t: 'say'; id: number; i: number } | { t: 'emote'; id: number; i: number }
+  | { t: 'close'; why: CloseWhy };
+
+const seg = new Intl.Segmenter('th', { granularity: 'grapheme' });
+/** ชื่อเล่นที่ผ่านการล้างแล้ว หรือ null ถ้าใช้ไม่ได้ */
+export function cleanName(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length > 200) return null;
+  const s = raw.normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
+  const n = [...seg.segment(s)].length;
+  return n >= NAME_MIN && n <= NAME_MAX && s.length <= NAME_MAX * 3 ? s : null;
+}
+
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e4;
+const bool = (v: unknown): v is boolean => typeof v === 'boolean';
+const idx = (v: unknown, n: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < n;
+const isCls = (v: unknown): v is ClassId => CLASS_IDS.includes(v as ClassId);
+const ACTS: unknown[] = ['atk', 's1', 's2', 's3', 'dodge'];
+
+/** ตรวจข้อความจากผู้เล่นทุกช่อง คืนเฉพาะช่องที่รู้จัก */
+export function parseClientMsg(raw: unknown): ClientMsg | null {
+  if (typeof raw !== 'string' || raw.length > MAX_MSG) return null;
+  let m: Record<string, unknown>;
+  try { m = JSON.parse(raw); } catch { return null; }
+  if (!m || typeof m !== 'object') return null;
+  switch (m.t) {
+    case 'hi': {
+      const name = cleanName(m.name);
+      return name && isCls(m.cls) && num(m.v) && typeof m.key === 'string' && /^[0-9a-f]{32}$/.test(m.key) ? { t: 'hi', v: m.v, key: m.key, name, cls: m.cls } : null;
+    }
+    case 'cls': return isCls(m.cls) ? { t: 'cls', cls: m.cls } : null;
+    case 'start': case 'bye': case 'ping': return { t: m.t };
+    case 'mv': return num(m.x) && num(m.z) && num(m.r) ? { t: 'mv', x: m.x, z: m.z, r: m.r } : null;
+    case 'act': return ACTS.includes(m.k) && num(m.r) ? { t: 'act', k: m.k as ActKey, r: m.r } : null;
+    case 'ready': case 'auto': case 'help': return bool(m.on) ? { t: m.t, on: m.on } : null;
+    case 'say': return idx(m.i, SAYS.length) ? { t: 'say', i: m.i } : null;
+    case 'emote': return idx(m.i, EMOTES.length) ? { t: 'emote', i: m.i } : null;
+    default: return null;
+  }
+}
