@@ -1,5 +1,6 @@
 import type { ClassId } from './data';
 import { VERSION, parseClientMsg, type CloseWhy, type ServerMsg } from './protocol';
+import { tierMax, type Grow } from './progress';
 import { Sim } from './sim';
 
 export const TICK = 100;
@@ -8,7 +9,7 @@ export const IDLE_AFTER = 15 * 60_000;
 export const MAX_PLAYERS = 4;
 
 interface M {
-  id: number; key: string; conn: string | null; name: string; cls: ClassId; ready: boolean; seq: number;
+  id: number; key: string; conn: string | null; name: string; cls: ClassId; g: Grow; ready: boolean; seq: number;
   offAt: number; run: boolean; auto: boolean; left: boolean; chatAt: number;
 }
 interface Out { send(conn: string, m: ServerMsg): void; close(conn: string, why: CloseWhy): void; now(): number; seed?: () => number }
@@ -17,6 +18,7 @@ interface Out { send(conn: string, m: ServerMsg): void; close(conn: string, why:
 export class RoomCore {
   private ms: M[] = [];
   private host = 0;
+  private want = 1;
   private sim: Sim | null = null;
   private seq = 0;
   private conns = new Map<string, { m: M | null; tokens: number; at: number; junk: number }>();
@@ -30,6 +32,8 @@ export class RoomCore {
   /** ต้องเรียก tick ต่อไปไหม ถ้าไม่ เซิร์ฟเวอร์หยุดนาฬิกาได้ */
   get busy() { return this.online().length > 0 && (!!this.sim || this.ms.some((m) => !m.conn)); }
   get empty() { return this.conns.size === 0; }
+  /** ระดับที่หัวห้องเลือก ไม่เกินที่หัวห้องคนปัจจุบันปลดล็อก */
+  private get tier() { return Math.min(this.want, tierMax(this.ms.find((m) => m.id === this.host)?.g.lv ?? 1)); }
   private online = () => this.ms.filter((m) => m.conn);
 
   open(conn: string) { this.conns.set(conn, { m: null, tokens: 60, at: this.o.now(), junk: 0 }); }
@@ -48,6 +52,8 @@ export class RoomCore {
     const m = c.m, sim = m.run ? this.sim : null;
     switch (msg.t) {
       case 'cls': if (!this.sim || !m.run) { m.cls = msg.cls; m.ready = false; this.tell(); } break;
+      case 'grow': m.g = msg.g; this.tell(); break; // ระหว่างลุยมีผลรอบถัดไป เพราะค่าพลังถูกล็อกตอนเริ่ม
+      case 'tier': if (!this.sim && m.id === this.host && msg.n !== this.want) { this.want = msg.n; this.tell(); } break;
       case 'ready': if (!this.sim) { m.ready = msg.on; this.tell(); } break;
       case 'start': this.start(m); break;
       case 'bye': this.remove(m); this.kick(conn, 'bye'); this.tell(); break;
@@ -71,7 +77,7 @@ export class RoomCore {
     this.tell();
   }
 
-  private join(conn: string, h: { v: number; key: string; name: string; cls: ClassId }) {
+  private join(conn: string, h: { v: number; key: string; name: string; cls: ClassId; g: Grow }) {
     if (h.v !== VERSION) return this.kick(conn, 'version');
     const now = this.o.now();
     if (this.pausedAt) { // ไม่มีใครอยู่เลยช่วงหนึ่ง เวลาหยุดเดิน
@@ -82,14 +88,14 @@ export class RoomCore {
     let m = this.ms.find((x) => x.key === h.key);
     if (m) {
       if (m.conn) { const old = m.conn; m.conn = null; this.kick(old, 'replaced'); }
-      m.conn = conn; m.name = h.name;
+      m.conn = conn; m.name = h.name; m.g = h.g;
       if (this.sim && m.run) { if (m.left) { m.left = false; this.sim.back(m.id); } this.sim.setAuto(m.id, m.auto); } else m.cls = h.cls;
     } else {
       if (this.ms.length >= MAX_PLAYERS) return this.kick(conn, 'full');
       // เลขของคนที่เพิ่งออกกลางด่านยังถูกใช้อยู่ในด่าน ห้ามใช้ซ้ำจนจบรอบ
       const used = new Set([...this.ms.map((x) => x.id), ...(this.sim?.snapshot().ps.map((p) => p.id) ?? [])]);
       let id = 1; while (used.has(id)) id++;
-      m = { id, key: h.key, conn, name: h.name, cls: h.cls, ready: false, seq: ++this.seq, offAt: 0, run: false, auto: false, left: false, chatAt: 0 };
+      m = { id, key: h.key, conn, name: h.name, cls: h.cls, g: h.g, ready: false, seq: ++this.seq, offAt: 0, run: false, auto: false, left: false, chatAt: 0 };
       this.ms.push(m);
     }
     this.conns.get(conn)!.m = m;
@@ -98,12 +104,14 @@ export class RoomCore {
     if (this.sim) this.o.send(conn, { t: 's', s: this.sim.snapshot(), ev: [] });
   }
 
+  private runTier = 1;
   private start(m: M) {
     if (this.sim || m.id !== this.host) return;
     const team = this.online();
     if (team.some((x) => x.id !== this.host && !x.ready)) return;
     for (const x of this.ms) { x.run = !!x.conn; x.left = false; x.auto = false; x.ready = false; }
-    this.sim = new Sim({ players: team.map((x) => ({ id: x.id, cls: x.cls })), tier: 1, seed: this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31) });
+    this.runTier = this.tier;
+    this.sim = new Sim({ players: team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), tier: this.runTier, seed: this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31) });
     this.last = this.o.now(); this.acc = 0;
     this.tell(); this.all({ t: 'start' });
   }
@@ -120,7 +128,7 @@ export class RoomCore {
     const sim = this.sim;
     this.all({ t: 's', s: sim.snapshot(), ev: sim.drain() });
     if (sim.result) {
-      this.all({ t: 'end', win: sim.result === 'win', time: Math.round(sim.t), stats: sim.stats() });
+      this.all({ t: 'end', win: sim.result === 'win', tier: this.runTier, time: Math.round(sim.t), stats: sim.stats() });
       this.sim = null;
       for (const m of this.ms) { m.run = false; m.left = false; m.ready = false; }
       this.sweep(); this.tell();
@@ -158,8 +166,8 @@ export class RoomCore {
   }
   private all(msg: ServerMsg) { for (const m of this.ms) if (m.conn) this.o.send(m.conn, msg); }
   private tell() {
-    const members = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, ready: m.ready, on: !!m.conn, run: m.run }));
-    for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', members });
+    const members = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, lv: m.g.lv, ready: m.ready, on: !!m.conn, run: m.run }));
+    for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, members });
   }
   /** สำหรับทดสอบเท่านั้น */
   get debug() { return { sim: this.sim, ms: this.ms }; }

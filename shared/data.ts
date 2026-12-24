@@ -72,8 +72,10 @@ export const BOSS = {
   ringOut: { warn: 1.6, dmg: 170, r0: 6, r1: 19 },
   ringIn: { warn: 1.3, dmg: 170, r: 6.5 },
 };
+/** ความยาก 4 ระดับ: เลเวลที่ปลดล็อก ตัวคูณศัตรู และรางวัลเมื่อชนะ */
 export const TIERS = [
-  { boss: 1, mob: 1 }, { boss: 1.8, mob: 1.8 }, { boss: 3, mob: 3 }, { boss: 4.8, mob: 4.8 },
+  { lv: 1, boss: 1, mob: 1, xp: 800, jade: 100, core: 1 }, { lv: 6, boss: 1.8, mob: 1.8, xp: 1500, jade: 160, core: 1 },
+  { lv: 11, boss: 3, mob: 3, xp: 2500, jade: 240, core: 2 }, { lv: 16, boss: 4.8, mob: 4.8, xp: 4000, jade: 350, core: 2 },
 ];
 /** HP ศัตรูตามจำนวนคน */
 export const partyScale = (n: number) => 1 + 0.8 * (Math.max(1, Math.min(4, n)) - 1);

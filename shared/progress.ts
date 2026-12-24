@@ -1,0 +1,71 @@
+/** การเติบโตของผู้เล่น: เลเวล ทะลวงขั้น อาวุธ รางวัล และรหัสเซฟ เป็นกติกาล้วน ไม่รู้จักหน้าจอหรือเครือข่าย */
+import { CLASSES, TIERS, type ClassId } from './data';
+
+/** ส่วนที่มีผลในการต่อสู้ ส่งให้ห้องรู้ */
+export interface Grow { lv: number; st: number; w: number }
+/** เซฟทั้งหมดของผู้เล่นหนึ่งคน */
+export interface Save extends Grow { xp: number; core: number; jade: number }
+export interface Reward { xp: number; jade: number; core: number }
+
+export const MAX_LV = 20, MAX_W = 10, GATES = [5, 10, 15], GATE_COST = [1, 3, 5];
+export const RANKS = ['ฝึกกาย', 'หลอมปราณ', 'สร้างแก่น', 'เซียนเมฆา'];
+export const NEW_SAVE: Readonly<Save> = { lv: 1, st: 0, w: 0, xp: 0, core: 0, jade: 0 };
+const BIG = 9_999_999;
+
+/** EXP ที่ต้องใช้จากเลเวล n ไป n+1 */
+export const need = (lv: number) => Math.round(100 * lv ** 1.4);
+/** เลเวลสูงสุดที่ขึ้นได้ก่อนทะลวงขั้นถัดไป */
+export const capOf = (st: number) => GATES[st] ?? MAX_LV;
+export const weaponCost = (w: number) => 80 * (w + 1);
+/** ระดับความยากสูงสุดที่เลเวลนี้เปิดได้ นับจาก 1 */
+export const tierMax = (lv: number) => TIERS.filter((t) => lv >= t.lv).length;
+
+export const hpMul = (g: Grow) => (1 + 0.08 * (g.lv - 1)) * 1.2 ** g.st;
+export const atkMul = (g: Grow) => hpMul(g) * (1 + 0.05 * g.w);
+export function statsOf(cls: ClassId, g: Grow) {
+  const hp = Math.round(CLASSES[cls].hp * hpMul(g)), atk = Math.round(CLASSES[cls].atk * atkMul(g));
+  return { hp, atk, power: atk * 10 + hp };
+}
+
+const int = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : lo);
+/** รับค่าอะไรมาก็ได้ค่าที่เป็นไปได้จริงในเกม */
+export function cleanGrow(raw: unknown): Grow {
+  const g = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, lv = int(g.lv, 1, MAX_LV);
+  return { lv, st: int(g.st, GATES.filter((x) => lv > x).length, GATES.filter((x) => lv >= x).length), w: int(g.w, 0, MAX_W) };
+}
+export function cleanSave(raw: unknown): Save {
+  const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return settle({ ...cleanGrow(s), xp: int(s.xp, 0, BIG), core: int(s.core, 0, BIG), jade: int(s.jade, 0, BIG) });
+}
+function settle(s: Save): Save {
+  while (s.lv < capOf(s.st) && s.xp >= need(s.lv)) { s.xp -= need(s.lv); s.lv++; }
+  if (s.lv >= MAX_LV) s.xp = 0;
+  return s;
+}
+
+/** แพ้ได้ EXP ครึ่งเดียว ไม่ได้หยกและแก่น */
+export function rewardOf(win: boolean, tier: number): Reward {
+  const t = TIERS[tier - 1] ?? TIERS[0];
+  return win ? { xp: t.xp, jade: t.jade, core: t.core } : { xp: t.xp / 2, jade: 0, core: 0 };
+}
+export const gain = (s: Save, r: Reward) => cleanSave({ ...s, xp: s.xp + r.xp, jade: s.jade + r.jade, core: s.core + r.core });
+/** ติดคอขวดอยู่ ต้องทะลวงขั้นก่อนถึงขึ้นเลเวลต่อได้ */
+export const atGate = (s: Grow) => s.lv === GATES[s.st];
+export function breakthrough(s: Save): Save | null {
+  return atGate(s) && s.core >= GATE_COST[s.st] ? cleanSave({ ...s, core: s.core - GATE_COST[s.st], st: s.st + 1 }) : null;
+}
+export function upgradeWeapon(s: Save): Save | null {
+  return s.w < MAX_W && s.jade >= weaponCost(s.w) ? { ...s, jade: s.jade - weaponCost(s.w), w: s.w + 1 } : null;
+}
+/** มีอะไรให้กดอัปเกรดได้ตอนนี้ไหม */
+export const canGrow = (s: Save) => !!(breakthrough(s) || upgradeWeapon(s));
+
+// ---------- รหัสเซฟ: จดไว้ย้ายเครื่องได้ ----------
+const sum = (t: string) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(36).slice(-4).padStart(4, '0').toUpperCase(); };
+export function encodeSave(s: Save) { const t = ['MK1', ...[s.lv, s.st, s.w, s.xp, s.core, s.jade].map((n) => n.toString(36).toUpperCase())].join('-'); return `${t}-${sum(t)}`; }
+export function decodeSave(raw: string): Save | null {
+  const p = raw.toUpperCase().replace(/\s+/g, '').split('-');
+  if (p.length !== 8 || p[0] !== 'MK1' || p.slice(1, 7).some((x) => !/^[0-9A-Z]{1,6}$/.test(x)) || sum(p.slice(0, 7).join('-')) !== p[7]) return null;
+  const [lv, st, w, xp, core, jade] = p.slice(1, 7).map((x) => parseInt(x, 36));
+  return cleanSave({ lv, st, w, xp, core, jade });
+}

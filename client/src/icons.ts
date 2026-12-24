@@ -16,6 +16,7 @@ export const ICON: Record<string, string> = {
   'fan.s3': s('<path d="M24 9c-7 8-7 18 0 27 7-9 7-19 0-27zM24 36C14 34 8 27 8 17c5 1 9 4 11 7M24 36c10-2 16-9 16-19-5 1-9 4-11 7M10 40c9 3 19 3 28 0"/>'),
   dodge: s('<circle cx="31" cy="9" r="4"/><path d="m29 17-9 5 8 7-3 12M20 22l-7 1M28 29l8 3 3 7M29 17l7 6 6-1M6 12h9M4 19h7M8 35h8" />'),
   chat: s('<path d="M7 9h34v24H23l-9 8v-8H7z"/><path d="M15 18h18M15 25h11" opacity=".7"/>'), sound: s('<path d="M7 19v10h8l10 9V10l-10 9zM32 18c3 4 3 8 0 12M37 12c7 8 7 16 0 24"/>'), mute: s('<path d="M7 19v10h8l10 9V10l-10 9zM32 19l10 10M42 19 32 29"/>'),
+  jade: s('<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="6"/><path d="M12 18c4-5 8-7 13-7" opacity=".7"/>'), core: s('', f('M25 3c3 9 14 13 14 26 0 9-7 16-15 16S9 38 9 29c0-6 3-10 6-13 0 4 2 6 4 7 0-8 2-15 6-20z')),
   exit: s('<path d="M20 8H9v32h11M18 24h22M32 15l9 9-9 9"/>'), gear: s('<circle cx="24" cy="24" r="7"/><path d="M24 6v6M24 36v6M6 24h6M36 24h6M11 11l5 5M32 32l5 5M37 11l-5 5M16 32l-5 5"/>'), full: s('<path d="M8 17V8h9M40 17V8h-9M8 31v9h9M40 31v9h-9"/>'), crown: s('', f('M7 36 5 14l11 9 8-14 8 14 11-9-2 22z')), help: s('<path d="M24 41C10 31 6 24 6 17 6 8 18 5 24 14c6-9 18-6 18 3 0 7-4 14-18 24z"/><path d="M24 19v12M18 25h12"/>'),
 };
 export const icon = (c: ClassId, k: string) => ICON[`${c}.${k}`] ?? ICON[k] ?? '';

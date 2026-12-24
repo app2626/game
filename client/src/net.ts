@@ -1,5 +1,6 @@
 import { CLASS_IDS, REVIVE_RANGE, SPEED, type ClassId } from '../../shared/data';
 import { VERSION, type ClientMsg, type CloseWhy, type ServerMsg } from '../../shared/protocol';
+import type { Grow } from '../../shared/progress';
 import { RoomCore, TICK } from '../../shared/room';
 import { inside, type Shape, type Snap } from '../../shared/sim';
 import { ARENA } from '../../shared/world';
@@ -7,7 +8,9 @@ import { ARENA } from '../../shared/world';
 export type EndWhy = CloseWhy | 'net' | 'quota' | 'busy' | 'left';
 export interface Handlers { msg(m: ServerMsg): void; state(s: 'on' | 'retry'): void; end(why: EndWhy): void }
 export interface Link { send(m: ClientMsg): void; close(): void; code: string | null }
-export interface Me { key: string; name: string; cls: ClassId }
+export interface Me { key: string; name: string; cls: ClassId; g: Grow }
+/** จำค่าล่าสุดไว้ใช้ตอนต่อใหม่ */
+export function note(me: Me, m: ClientMsg) { if (m.t === 'cls') me.cls = m.cls; if (m.t === 'grow') me.g = m.g; }
 
 export async function createRoom(): Promise<string> {
   let r: Response;
@@ -51,7 +54,7 @@ export class WsLink implements Link {
   }
   private finish(why: EndWhy) { if (this.done) return; this.stop(); this.h.end(why); }
   private stop() { this.done = true; clearTimeout(this.timer); clearInterval(this.beat); document.removeEventListener('visibilitychange', this.vis); removeEventListener('online', this.now); removeEventListener('offline', this.cut); this.ws?.close(); this.ws = null; }
-  send(m: ClientMsg) { if (m.t === 'cls') this.me.cls = m.cls; if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
+  send(m: ClientMsg) { note(this.me, m); if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
   close() { this.send({ t: 'bye' }); this.stop(); }
 }
 
@@ -86,12 +89,13 @@ export class LocalLink implements Link {
   code = null; private core: RoomCore; private timer = 0; private pals = new Map<string, Pal>(); private done = false;
   constructor(me: Me, pals: number, h: Handlers) {
     this.core = new RoomCore({ now: () => performance.now(), send: (c, m) => queueMicrotask(() => { if (this.done) return; if (c === 'me') { if (m.t === 'close') { this.stop(); h.end(m.why); } else h.msg(m); } else this.pals.get(c)?.on(m); }), close: () => {} });
-    const join = (c: string, key: string, name: string, cls: ClassId) => { this.core.open(c); this.core.message(c, JSON.stringify({ t: 'hi', v: VERSION, key, name, cls })); };
+    const join = (c: string, key: string, name: string, cls: ClassId) => { this.core.open(c); this.core.message(c, JSON.stringify({ t: 'hi', v: VERSION, key, name, cls, g: me.g })); };
     join('me', me.key, me.name, me.cls); const names = { sword: 'หลิงเซวีย', bow: 'ไป๋ลู่', fan: 'อวิ๋นซี' };
     CLASS_IDS.filter((c) => c !== me.cls).sort((a) => (a === 'fan' ? -1 : 1)).slice(0, pals).forEach((c, i) => { const id = 'p' + i; this.pals.set(id, new Pal((m) => this.core.message(id, JSON.stringify(m)), 1)); join(id, String(i + 1).repeat(32), `${names[c]} (AI)`, c); this.core.message(id, '{"t":"ready","on":true}'); });
     h.state('on'); this.timer = window.setInterval(() => { if (!document.hidden) this.core.tick(); }, TICK / 2);
   }
-  send(m: ClientMsg) { if (m.t === 'start') for (const id of this.pals.keys()) this.core.message(id, '{"t":"ready","on":true}'); this.core.message('me', JSON.stringify(m)); }
+  // เพื่อน AI เก่งเท่าผู้เล่นเสมอ
+  send(m: ClientMsg) { if (m.t === 'grow') for (const id of this.pals.keys()) this.core.message(id, JSON.stringify(m)); if (m.t === 'start') for (const id of this.pals.keys()) this.core.message(id, '{"t":"ready","on":true}'); this.core.message('me', JSON.stringify(m)); }
   private stop() { this.done = true; clearInterval(this.timer); }
   close() { this.stop(); }
   /** ใช้ตอนทดสอบ: ข้ามไปหน้าบอส */

@@ -3,6 +3,7 @@ import {
   REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SPEED, TIERS, partyScale, waveSize,
   type ActKey, type ClassId, type EnemyKind, type MobKind, type SkillKey,
 } from './data';
+import { NEW_SAVE, statsOf, type Grow } from './progress';
 import { ARENA, WAVES, clampWalk, pathX, spawnPoint } from './world';
 
 /** รูปทรงพื้นที่เตือน/พื้นที่โดน */
@@ -84,12 +85,12 @@ export class Sim {
   readonly size: number;
   private tier: { boss: number; mob: number };
 
-  constructor(o: { players: { id: number; cls: ClassId }[]; tier: number; seed: number }) {
+  constructor(o: { players: { id: number; cls: ClassId; grow?: Grow }[]; tier: number; seed: number }) {
     this.seed = o.seed >>> 0;
     this.size = o.players.length;
     this.tier = TIERS[o.tier - 1] ?? TIERS[0];
     this.ps = o.players.map((p, i) => {
-      const c = CLASSES[p.cls], [x, z] = spawnPoint(i);
+      const c = statsOf(p.cls, p.grow ?? NEW_SAVE), [x, z] = spawnPoint(i);
       return {
         id: p.id, cls: p.cls, x, z, r: Math.PI, hp: c.hp, max: c.hp, atk: c.atk, st: 'ok',
         ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0,

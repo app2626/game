@@ -33,12 +33,21 @@ export class Court {
     });
     this.wantBack = n > 2 ? 10.2 : n > 1 ? 8.6 : 7.4; if (n !== 1) this.spin = 0;
   }
+  private fx: { m: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>; t: number; beam: boolean }[] = [];
+  /** แสงทะลวงขั้น: วงพลังแผ่ออกและลำแสงพุ่งขึ้นรอบตัวละคร */
+  burst(key: string) {
+    const v = this.hs.get(key); if (!v) return; const mat = (c: string, add = false) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, blending: add ? T.AdditiveBlending : T.NormalBlending, side: T.DoubleSide, fog: false });
+    for (let i = 0; i < 3; i++) { const m = new T.Mesh(new T.RingGeometry(0.86, 1, 64).rotateX(-Math.PI / 2), mat(i % 2 ? '#3fc9a8' : '#f2b84a')); m.position.set(v.x, 0.03 + i * 0.01, v.z); this.fx.push({ m, t: -i * 0.28, beam: false }); }
+    for (const [r, c] of [[0.62, '#ffc45a'], [0.85, '#4a7dff']] as const) { const g = new T.CylinderGeometry(r, r, 5, 40, 12, true).translate(0, 2.5, 0), p = g.attributes.position, col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) col.fill(Math.pow(1 - p.getY(i) / 5, 2) * 0.3, i * 3, i * 3 + 3); g.setAttribute('color', new T.BufferAttribute(col, 3)); const m = new T.Mesh(g, mat(c, true)); m.material.vertexColors = true; m.material.side = T.BackSide; m.position.set(v.x, 0, v.z); this.fx.push({ m, t: 0, beam: true }); }
+    for (const f of this.fx) this.scene.add(f.m);
+  }
   play(key: string, clip: string) { this.hs.get(key)?.h.play(clip); }
   /** ตำแหน่งบนจอเหนือหัวตัวละคร */
   above(key: string, w: number, h: number): [number, number] | null { const v = this.hs.get(key); if (!v) return null; this.o.set(v.h.pos.x, v.h.height + 0.18, v.h.pos.z).project(this.cam); return [((this.o.x + 1) / 2) * w, ((1 - this.o.y) / 2) * h]; }
   frame(dt: number, w: number, h: number) {
     this.t += dt; this.back += (this.wantBack - this.back) * (1 - Math.exp(-5 * dt)); const [px, py] = this.pad, fw = w - px, fh = h - py, tall = fw / fh < 0.9 ? 0.9 / (fw / fh) : 1;
     for (const v of this.hs.values()) { const k = 1 - Math.exp(-7 * dt); v.h.pos.x += (v.x - v.h.pos.x) * k; v.h.pos.z += (v.z - v.h.pos.z) * k; v.h.yaw = this.spin + (this.hs.size > 1 ? -v.x * 0.07 : 0.12); v.h.update(dt); }
+    this.fx = this.fx.filter((f) => { f.t += dt / (f.beam ? 2.2 : 1.3); if (f.t >= 1) { f.m.removeFromParent(); f.m.geometry.dispose(); f.m.material.dispose(); return false; } const k = Math.max(0, f.t); f.m.material.opacity = f.t < 0 ? 0 : f.beam ? Math.min(1, k * 6) * (1 - k) : 1 - k; if (f.beam) f.m.scale.set(1 + k * 0.25, 1, 1 + k * 0.25); else f.m.scale.setScalar(0.4 + (1 - (1 - k) ** 3) * 2.9); return true; });
     this.cam.aspect = w / h; this.cam.fov = 2 * Math.atan(Math.tan((30 * Math.PI) / 360) * (h / fh)) * (180 / Math.PI); const b = this.back * (this.hs.size > 1 ? Math.max(1, tall) * Math.max(1, (0.5 * this.hs.size) / (fw / fh)) : 1); this.cam.position.set(Math.sin(this.t * 0.11) * 0.35, 1.75 + b * 0.05, b); this.cam.lookAt(0, 1.02, 0); this.cam.setViewOffset(w, h, px / 2, py / 2, w, h); this.cam.updateMatrixWorld(); this.stage.update(dt, this.cam, this.o.set(0, 0, 0));
   }
 }

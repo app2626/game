@@ -1,0 +1,68 @@
+/** หน้าจอการเติบโต: แถบเลเวล กล่องอัปเกรด เลือกระดับ รางวัล และรหัสเซฟ */
+import { TIERS, type ClassId } from '../../shared/data';
+import { GATE_COST, MAX_LV, MAX_W, NEW_SAVE, RANKS, atGate, breakthrough, canGrow, cleanSave, decodeSave, encodeSave, need, statsOf, tierMax, upgradeWeapon, weaponCost, type Grow, type Reward, type Save } from '../../shared/progress';
+import { $ui, button, el, fmt, glyph } from './dom';
+import { sfx } from './audio';
+import { ICON } from './icons';
+import { store } from './store';
+
+/** อ่านใหม่ทุกครั้ง เพราะอาจเปิดเกมไว้หลายแท็บ */
+export function loadSave(): Save { try { return cleanSave(JSON.parse(store.get('save') ?? 'null')); } catch { return { ...NEW_SAVE }; } }
+export const putSave = (s: Save) => store.set('save', JSON.stringify(s));
+export const growOf = (s: Save): Grow => ({ lv: s.lv, st: s.st, w: s.w });
+
+const coin = (ic: string, n: number, label: string) => el('span', `coin ${ic}`, [glyph(ICON[ic]), el('b', '', fmt(n))], { 'aria-label': `${label} ${fmt(n)}`, role: 'img' });
+const purse = (s: Save) => el('div', 'purse', [coin('jade', s.jade, 'หยก'), coin('core', s.core, 'แก่นอัคคี')]);
+function xpBar(s: Save) { const i = el('i'), full = s.lv >= MAX_LV, gate = atGate(s); i.style.width = `${full || gate ? 100 : (s.xp / need(s.lv)) * 100}%`; return el('div', `xp${gate ? ' gate' : ''}`, [i, el('em', '', full ? 'เลเวลสูงสุด' : gate ? 'พร้อมทะลวงขั้น' : `${fmt(s.xp)} / ${fmt(need(s.lv))} EXP`)]); }
+function box(cls: string, kids: Parameters<typeof el>[2]) { const b = el('div', 'ask', [el('div', `card ${cls}`, kids, { role: 'dialog', 'aria-modal': 'true' })]); b.addEventListener('click', (e) => { if (e.target === b) b.remove(); }); $ui().append(b); return b; }
+
+/** แถบเลเวลมุมจอ แตะเพื่อเปิดหน้าอัปเกรด */
+export function growChip(cls: ClassId, on: () => void) {
+  const s = loadSave(), hot = canGrow(s);
+  return button(`grow${hot ? ' hot' : ''}`, [el('span', 'lv', String(s.lv)), el('span', 'gb', [el('span', 'gt', [el('b', '', RANKS[s.st]), el('small', '', `พลัง ${fmt(statsOf(cls, s).power)}`)]), xpBar(s)]), el('span', 'up', hot ? 'อัปเกรดได้' : 'อัปเกรด')], on, { 'aria-label': `เลเวล ${s.lv} ${RANKS[s.st]} เปิดหน้าอัปเกรด` });
+}
+
+export function growDialog(cls: ClassId, changed: (rankUp: boolean) => void) {
+  const body = el('div', 'gd'), b = box('gcard', [body]);
+  const apply = (f: (s: Save) => Save | null) => { const n = f(loadSave()); if (!n) return draw(); const up = n.st > loadSave().st; putSave(n); if (up) { b.remove(); changed(true); } else { sfx('guard'); changed(false); draw(true); } };
+  const draw = (pulse = false) => {
+    const s = loadSave(), a = statsOf(cls, s), w = s.w < MAX_W ? statsOf(cls, { ...s, w: s.w + 1 }) : null, gate = atGate(s), cost = GATE_COST[s.st];
+    const forge = button('gold', w ? [glyph(ICON.jade), fmt(weaponCost(s.w))] : 'เต็มแล้ว', () => apply(upgradeWeapon), { 'aria-label': w ? `อัปเกรดอาวุธ ใช้หยก ${weaponCost(s.w)}` : 'อาวุธเต็มแล้ว' }); forge.disabled = !upgradeWeapon(s);
+    const rise = button('jade', [glyph(ICON.core), String(cost ?? '')], () => apply(breakthrough), { 'aria-label': `ทะลวงขั้น ใช้แก่นอัคคี ${cost}` }); rise.disabled = !breakthrough(s);
+    const nextGate = [5, 10, 15][s.st];
+    body.replaceChildren(
+      el('div', 'gh', [el('h2', '', `Lv.${s.lv} ${RANKS[s.st]}`), purse(s)]), xpBar(s),
+      el('dl', `stats${pulse ? ' pulse' : ''}`, [['พลังรวม', a.power], ['HP', a.hp], ['ATK', a.atk]].map(([k, v]) => el('div', '', [el('dt', '', String(k)), el('dd', '', fmt(Number(v)))]))),
+      el('div', 'line', [el('div', '', [el('b', '', `อาวุธ +${s.w}`), el('small', '', w ? `+${s.w + 1} แล้ว ATK ${fmt(a.atk)} → ${fmt(w.atk)} ใช้ร่วมกันทุกสาย สำเร็จเสมอ` : 'ตีบวกครบ 10 ขั้นแล้ว')]), forge]),
+      cost === undefined ? el('p', 'note', 'ทะลวงครบทุกขั้นแล้ว') : el('div', 'line', [el('div', '', [el('b', '', `ทะลวงสู่ ${RANKS[s.st + 1]}`), el('small', '', gate ? (s.core >= cost ? 'HP และ ATK เพิ่ม 1.2 เท่า และขึ้นเลเวลต่อได้' : `ต้องใช้แก่นอัคคี ${cost} ชิ้น ชนะบอสได้รอบละ 1–2 ชิ้น`) : `ทำได้เมื่อถึงเลเวล ${nextGate}`)]), rise]),
+      button('ghost', 'ปิด', () => b.remove()));
+  };
+  draw();
+}
+
+export function tierDialog(cur: number, pick: (n: number) => void, title = 'เลือกระดับความยาก') {
+  const max = tierMax(loadSave().lv), b = box('tiers', [el('h2', '', title), ...TIERS.map((t, i) => {
+    const n = i + 1, open = n <= max, k = button(`tier${n === cur ? ' on' : ''}`, [el('b', '', `ระดับ ${n}`), el('span', '', !open ? `เปิดเมื่อถึงเลเวล ${t.lv}` : n === 1 ? 'ศัตรูปกติ' : `ศัตรูแกร่ง ${t.mob} เท่า`), open && el('small', '', `${fmt(t.xp)} EXP · ${t.jade} หยก · ${t.core} แก่น`)], () => { b.remove(); sfx('tap'); pick(n); }, { 'aria-pressed': String(n === cur) }); k.disabled = !open; return k;
+  }), button('ghost', 'ปิด', () => b.remove())]);
+}
+
+/** กล่องรางวัลหลังจบรอบ */
+export function rewardBox(r: Reward, before: Save, after: Save) {
+  const news = [after.lv > before.lv && `เลื่อนเป็นเลเวล ${after.lv}`, tierMax(after.lv) > tierMax(before.lv) && `ปลดล็อกความยากระดับ ${tierMax(after.lv)}`, atGate(after) && 'ถึงคอขวดแล้ว ทะลวงขั้นเพื่อขึ้นเลเวลต่อ'].filter((x): x is string => !!x);
+  return el('div', 'reward', [el('div', 'purse', [before.lv < MAX_LV && el('span', 'coin', [el('b', '', `+${fmt(r.xp)}`), ' EXP']), r.jade > 0 && coin('jade', r.jade, 'ได้หยก'), r.core > 0 && coin('core', r.core, 'ได้แก่นอัคคี')]), el('div', 'lvl', [el('span', 'lv', String(after.lv)), xpBar(after)]), ...news.map((t) => el('p', 'news', t))]);
+}
+
+/** ส่วนรหัสเซฟในหน้าตั้งค่า */
+export function saveSection(changed: () => void) {
+  const root = el('div', 'saves');
+  const draw = (msg = '', bad = false) => {
+    const code = encodeSave(loadSave()), out = el('input', 'link', [], { readonly: '', 'aria-label': 'รหัสเซฟของคุณ' }), inp = el('input', '', [], { type: 'text', placeholder: 'วางรหัสเซฟที่จดไว้', autocomplete: 'off', autocapitalize: 'characters', maxlength: '80', 'aria-label': 'รหัสเซฟที่จะกู้' }); out.value = code;
+    const put = (s: Save, t: string) => { putSave(s); changed(); draw(t); };
+    const sure = (q: string, yes: string, on: () => void) => { root.replaceChildren(el('p', '', q), el('div', 'row', [button('ghost', 'ยกเลิก', () => draw()), button('gold', yes, on)])); };
+    root.replaceChildren(el('p', 'note', store.keeps ? 'เลเวลและของเก็บไว้ในเครื่องนี้ ถ้าจะย้ายเครื่อง ให้จดรหัสนี้ไว้ รหัสเปลี่ยนทุกครั้งที่ก้าวหน้า' : 'เครื่องนี้ไม่ยอมให้เกมจำเซฟ ปิดหน้าแล้วจะหาย จดรหัสนี้ไว้ก่อนออกทุกครั้ง'),
+      el('div', 'row', [out, button('chip', 'คัดลอก', () => { out.select(); navigator.clipboard?.writeText(code).then(() => draw('คัดลอกแล้ว')).catch(() => draw('คัดลอกเองไม่ได้ กดค้างที่รหัสแล้วเลือกคัดลอก', true)); })]),
+      el('div', 'row', [inp, button('chip', 'กู้เซฟ', () => { const s = decodeSave(inp.value); if (!s) return draw('รหัสไม่ถูกต้อง ตรวจตัวอักษรอีกครั้ง', true); sure(`ใช้เซฟเลเวล ${s.lv} แทนเลเวล ${loadSave().lv} ในเครื่องนี้?`, 'ใช้เซฟนี้', () => put(s, 'กู้เซฟแล้ว')); })]),
+      el('p', bad ? 'warn' : 'news', msg, { role: 'status' }), button('chip', 'ลบเซฟแล้วเริ่มใหม่', () => sure('ลบเลเวล หยก และอาวุธทั้งหมดในเครื่องนี้? กู้คืนได้ด้วยรหัสเซฟที่จดไว้เท่านั้น', 'ลบเซฟ', () => put({ ...NEW_SAVE }, 'เริ่มใหม่แล้ว'))));
+  };
+  draw(); return root;
+}

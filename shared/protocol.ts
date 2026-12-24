@@ -1,12 +1,14 @@
-import { CLASS_IDS, EMOTES, SAYS, type ActKey, type ClassId } from './data';
+import { CLASS_IDS, EMOTES, SAYS, TIERS, type ActKey, type ClassId } from './data';
+import { cleanGrow, type Grow } from './progress';
 import type { Ev, Snap } from './sim';
 
-export const VERSION = 1;
+export const VERSION = 2;
 export const MAX_MSG = 512;
 export const NAME_MIN = 2, NAME_MAX = 16;
 
 export type ClientMsg =
-  | { t: 'hi'; v: number; key: string; name: string; cls: ClassId }
+  | { t: 'hi'; v: number; key: string; name: string; cls: ClassId; g: Grow }
+  | { t: 'grow'; g: Grow } | { t: 'tier'; n: number }
   | { t: 'cls'; cls: ClassId }
   | { t: 'ready'; on: boolean }
   | { t: 'start' } | { t: 'bye' } | { t: 'ping' }
@@ -16,13 +18,13 @@ export type ClientMsg =
   | { t: 'help'; on: boolean }
   | { t: 'say'; i: number } | { t: 'emote'; i: number };
 
-export interface Member { id: number; name: string; cls: ClassId; ready: boolean; on: boolean; run: boolean }
+export interface Member { id: number; name: string; cls: ClassId; lv: number; ready: boolean; on: boolean; run: boolean }
 export type CloseWhy = 'full' | 'version' | 'gone' | 'idle' | 'replaced' | 'spam' | 'bye';
 export type ServerMsg =
-  | { t: 'room'; you: number; host: number; phase: 'lobby' | 'run'; members: Member[] }
+  | { t: 'room'; you: number; host: number; phase: 'lobby' | 'run'; tier: number; members: Member[] }
   | { t: 'start' }
   | { t: 's'; s: Snap; ev: Ev[] }
-  | { t: 'end'; win: boolean; time: number; stats: { id: number; dealt: number; healed: number }[] }
+  | { t: 'end'; win: boolean; tier: number; time: number; stats: { id: number; dealt: number; healed: number }[] }
   | { t: 'say'; id: number; i: number } | { t: 'emote'; id: number; i: number }
   | { t: 'close'; why: CloseWhy };
 
@@ -51,9 +53,11 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
   switch (m.t) {
     case 'hi': {
       const name = cleanName(m.name);
-      return name && isCls(m.cls) && num(m.v) && typeof m.key === 'string' && /^[0-9a-f]{32}$/.test(m.key) ? { t: 'hi', v: m.v, key: m.key, name, cls: m.cls } : null;
+      return name && isCls(m.cls) && num(m.v) && typeof m.key === 'string' && /^[0-9a-f]{32}$/.test(m.key) ? { t: 'hi', v: m.v, key: m.key, name, cls: m.cls, g: cleanGrow(m.g) } : null;
     }
     case 'cls': return isCls(m.cls) ? { t: 'cls', cls: m.cls } : null;
+    case 'grow': return { t: 'grow', g: cleanGrow(m.g) };
+    case 'tier': return idx(m.n, TIERS.length + 1) && m.n > 0 ? { t: 'tier', n: m.n } : null;
     case 'start': case 'bye': case 'ping': return { t: m.t };
     case 'mv': return num(m.x) && num(m.z) && num(m.r) ? { t: 'mv', x: m.x, z: m.z, r: m.r } : null;
     case 'act': return ACTS.includes(m.k) && num(m.r) ? { t: 'act', k: m.k as ActKey, r: m.r } : null;

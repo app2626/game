@@ -7,6 +7,8 @@ import { NAME_MAX, cleanName, type Member, type ServerMsg } from '../../shared/p
 import { $ui, button, el, fmt, glyph, mmss } from './dom';
 import { ICON, icon } from './icons';
 import { isMuted, music, setMuted, sfx, unlock } from './audio';
+import { gain, rewardOf, RANKS, canGrow, tierMax, type Reward, type Save } from '../../shared/progress';
+import { growChip, growDialog, growOf, loadSave, putSave, rewardBox, saveSection, tierDialog } from './growth';
 import { playerKey, store } from './store';
 import { LocalLink, WsLink, createRoom, type EndWhy, type Link } from './net';
 import { GuestLink, HostLink, newCode, openChannel, openRooms, type Channel } from './peer';
@@ -23,7 +25,7 @@ const WHY: Record<EndWhy, [string, string]> = {
 };
 const code6 = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 let cls = (CLASS_IDS.includes(store.get('cls') as ClassId) ? store.get('cls') : 'sword') as ClassId, name = cleanName(store.get('name')) ?? '', renderer: T.WebGLRenderer, portraits: Record<ClassId, string>, court: Court, quality: Quality = 1, scale = 1;
-let link: Link | null = null, run: Run | null = null, room: Extract<ServerMsg, { t: 'room' }> | null = null, screen: HTMLElement | null = null, local = false, result: Extract<ServerMsg, { t: 'end' }> | null = null, tagEls: { key: string; e: HTMLElement }[] = [], runNames = new Map<number, Member>(), wait = 0, channel: Channel | null | undefined, refresh = () => {};
+let link: Link | null = null, run: Run | null = null, room: Extract<ServerMsg, { t: 'room' }> | null = null, screen: HTMLElement | null = null, local = false, result: Extract<ServerMsg, { t: 'end' }> | null = null, tagEls: { key: string; e: HTMLElement }[] = [], runNames = new Map<number, Member>(), wait = 0, prize: { r: Reward; before: Save; after: Save } | null = null, channel: Channel | null | undefined, refresh = () => {};
 
 function show(e: HTMLElement | null, pad: [number, number] | null = null) { screen?.remove(); screen = e; tagEls = []; if (e) ui.append(e); if (court) court.pad = pad ?? [0, 0]; }
 function fatal(h: string, p: string, label: string, on: () => void) { show(el('main', 'fatal', [el('h1', '', 'เมฆาพันธะ'), el('h2', '', h), el('p', '', p), button('gold', label, on)])); }
@@ -33,6 +35,14 @@ function setUrl(code: string | null) { if (PREVIEW) return; try { const u = new 
 function toast(t: string) { const e = el('div', 'flash', t, { role: 'status' }); ui.append(e); setTimeout(() => e.remove(), 3000); }
 function goWide() { if (!touch) return; const d = document.documentElement; d.requestFullscreen?.({ navigationUI: 'hide' }).then(() => (screen_().lock?.('landscape') as Promise<void> | undefined)?.catch(() => {})).catch(() => {}); }
 const screen_ = () => (window.screen.orientation ?? {}) as unknown as { lock?: (o: string) => Promise<void> };
+
+// ---------- การเติบโต ----------
+/** เปลี่ยนเซฟแล้วบอกห้องด้วย จะได้มีผลรอบถัดไป */
+const tellGrow = () => link?.send({ t: 'grow', g: growOf(loadSave()) });
+const self = () => ({ name, cls, g: growOf(loadSave()) });
+/** กล่องอัปเกรด ใช้ได้ทั้งหน้าแรก ห้องรอ และหน้าสรุป */
+function openGrow(key: string, redraw: () => void) { sfx('tap'); growDialog(cls, (rank) => { tellGrow(); redraw(); if (!rank) return; sfx('ult'); court.burst(key); court.play(key, 's3'); toast(`ทะลวงขั้นสำเร็จ: ${RANKS[loadSave().st]}`); }); }
+const wantTier = () => Math.max(1, Math.min(4, Number(store.get('tier')) || 1));
 
 // ---------- หน้าแรก ----------
 function classPicker(on: (c: ClassId) => void) { const row = el('div', 'classes', [], { role: 'radiogroup', 'aria-label': 'เลือกสาย' }); const draw = () => row.replaceChildren(...CLASS_IDS.map((c) => button(`cls ${c}${c === cls ? ' on' : ''}`, [el('img', '', [], { src: portraits[c], alt: '' }), el('b', '', CLASSES[c].role), el('span', '', CLASSES[c].name)], () => { cls = c; store.set('cls', c); sfx('tap'); draw(); on(c); }, { role: 'radio', 'aria-checked': String(c === cls) }))); draw(); return row; }
@@ -44,7 +54,7 @@ function menu(err?: EndWhy) {
   const make = async (b: HTMLButtonElement) => { if (!ok()) return; goWide(); b.disabled = true; b.textContent = 'กำลังเปิดห้อง…'; try { if (PREVIEW) hostRoom(); else join(await createRoom()); } catch (e) { menu(typeof e === 'string' ? (e as EndWhy) : 'net'); } };
   const joinB = () => { const c = code6(code.value); if (c.length !== 6) { warn.textContent = 'รหัสห้องมี 6 ตัว'; code.focus(); return; } if (ok()) { goWide(); join(c); } };
   code.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinB(); }); nm.addEventListener('keydown', (e) => { if (e.key === 'Enter') nm.blur(); });
-  const practice = button(PREVIEW ? 'gold' : 'ghost', PREVIEW ? 'เริ่มลุย' : 'ฝึกคนเดียว', () => { if (ok()) { goWide(); solo(); } });
+  const practice = button(PREVIEW ? 'gold' : 'ghost', PREVIEW ? 'เริ่มลุย' : 'ฝึกคนเดียว', () => { if (!ok()) return; const go = (n: number) => { goWide(); solo(n); }; if (tierMax(loadSave().lv) > 1) tierDialog(wantTier(), go, 'ฝึกระดับไหน'); else go(1); });
   const create = button(invited.length === 6 ? 'ghost' : 'gold', 'สร้างห้อง', () => void make(create)), inv = button('gold', `เข้าห้อง ${invited}`, () => { if (ok()) { goWide(); join(invited); } });
   const online = el('div', 'online'); let shown = '';
   refresh = () => {
@@ -53,24 +63,25 @@ function menu(err?: EndWhy) {
   };
   if (PREVIEW) refresh();
   const acts = PREVIEW ? [online] : [invited.length === 6 && inv, el('div', 'row', [create, practice]), invited.length !== 6 && el('div', 'row join', [code, button('ghost', 'เข้าห้อง', joinB)])];
+  const gc = el('div', 'gc'), chip = () => gc.replaceChildren(growChip(cls, () => openGrow('me', chip))); chip();
   const inApp = /Line\/|FBAN|FBAV|FB_IAB|Instagram/i.test(navigator.userAgent);
-  const panel = el('section', 'panel', [err && el('div', 'err', [el('b', '', WHY[err][0]), el('span', '', WHY[err][1]), err === 'version' && button('gold', 'โหลดหน้าใหม่', () => location.reload())], { role: 'alert' }), nm, classPicker((c) => { const n = skillList(); info.replaceWith(n); info = n; court.set([{ key: 'me', cls: c }]); court.play('me', 's1'); }), info, warn, ...acts, inApp && el('p', 'note', 'ถ้าภาพกระตุกหรือไม่มีเสียง ให้เปิดลิงก์นี้ใน Chrome หรือ Safari')]);
-  const e = el('main', 'menu', [el('header', '', [el('h1', '', 'เมฆาพันธะ'), el('p', '', 'รวมพลังปราบพยัคฆ์เถ้าอัคคี')]), panel, button('mini gear', [glyph(ICON.gear)], settings, { 'aria-label': 'ตั้งค่า' })]);
+  const panel = el('section', 'panel', [err && el('div', 'err', [el('b', '', WHY[err][0]), el('span', '', WHY[err][1]), err === 'version' && button('gold', 'โหลดหน้าใหม่', () => location.reload())], { role: 'alert' }), nm, classPicker((c) => { const n = skillList(); info.replaceWith(n); info = n; court.set([{ key: 'me', cls: c }]); court.play('me', 's1'); chip(); }), info, warn, ...acts, inApp && el('p', 'note', 'ถ้าภาพกระตุกหรือไม่มีเสียง ให้เปิดลิงก์นี้ใน Chrome หรือ Safari')]);
+  const e = el('main', 'menu', [el('header', '', [el('h1', '', 'เมฆาพันธะ'), el('p', '', 'รวมพลังปราบพยัคฆ์เถ้าอัคคี')]), panel, gc, button('mini gear', [glyph(ICON.gear)], () => settings(chip), { 'aria-label': 'ตั้งค่า' })]);
   show(e); fit(panel); court.set([{ key: 'me', cls }]);
 }
 /** บอกกล้องว่าแผงบังตรงไหน ตัวละครจะได้อยู่กลางที่ว่าง */
-function fit(p: HTMLElement) { const r = p.getBoundingClientRect(); court.pad = portrait() ? [0, Math.max(0, innerHeight - r.top)] : [Math.max(0, innerWidth - r.left), 0]; }
-function settings() {
+function fit(p: HTMLElement) { const r = p.getBoundingClientRect(); p.parentElement?.style.setProperty('--pt', `${Math.max(0, innerHeight - r.top)}px`); court.pad = portrait() ? [0, Math.max(0, innerHeight - r.top)] : [Math.max(0, innerWidth - r.left), 0]; }
+function settings(changed: () => void) {
   const cur = store.get('q') ?? 'auto', box = el('div', 'ask'), pick = (v: string, t: string) => button(v === cur ? 'chip on' : 'chip', t, () => { store.set('q', v); location.reload(); }, { 'aria-pressed': String(v === cur) }), snd = button('chip', isMuted() ? 'ปิดอยู่' : 'เปิดอยู่', () => { unlock(); setMuted(!isMuted()); snd.textContent = isMuted() ? 'ปิดอยู่' : 'เปิดอยู่'; });
-  box.append(el('div', 'card', [el('h2', '', 'ตั้งค่า'), el('h3', '', 'ความละเอียดภาพ'), el('div', 'row', [pick('auto', 'อัตโนมัติ'), pick('0', 'ต่ำ'), pick('1', 'กลาง'), pick('2', 'สูง')]), el('h3', '', 'เสียง'), el('div', 'row', [snd]), button('gold', 'เสร็จ', () => box.remove())])); ui.append(box);
+  box.append(el('div', 'card', [el('h2', '', 'ตั้งค่า'), el('h3', '', 'ความละเอียดภาพ'), el('div', 'row', [pick('auto', 'อัตโนมัติ'), pick('0', 'ต่ำ'), pick('1', 'กลาง'), pick('2', 'สูง')]), el('h3', '', 'เสียง'), el('div', 'row', [snd]), el('h3', '', 'เซฟของฉัน'), saveSection(changed), button('gold', 'เสร็จ', () => box.remove())])); ui.append(box);
 }
 
 // ---------- ห้องรอ ----------
 const handlers = { msg: onMsg, state: (s: 'on' | 'retry') => { run?.hud.retry(s === 'retry'); document.body.classList.toggle('offline', s === 'retry'); if (s === 'retry' && !run && !room) connecting('กำลังเชื่อมต่อใหม่…'); }, end: (w: EndWhy) => { leaveRun(); link = null; room = null; document.body.classList.remove('offline'); if (w === 'gone' || w === 'full') { setUrl(null); params.delete('r'); } menu(w === 'bye' ? undefined : w); } };
 function connecting(t: string) { show(el('main', 'wait', [el('div', 'spin'), el('p', '', t), button('ghost', 'ยกเลิก', quit)])); }
-function join(code: string) { local = false; room = null; params.set('r', code); setUrl(code); connecting('กำลังเข้าห้อง…'); if (PREVIEW) { if (channel) link = new GuestLink(channel, code, { key: playerKey('peer'), name, cls }, handlers); else menu('net'); } else link = new WsLink(code, { key: playerKey(), name, cls }, handlers); }
-function hostRoom() { if (!channel) return menu('net'); local = false; room = null; connecting('กำลังเปิดห้อง…'); link = new HostLink(channel, newCode(), { key: playerKey('peer'), name, cls }, handlers); }
-function solo() { local = true; room = null; link = new LocalLink({ key: playerKey(), name, cls }, 2, handlers); setTimeout(() => link?.send({ t: 'start' }), 30); connecting('กำลังเข้าสู่หุบเขา…'); }
+function join(code: string) { local = false; room = null; params.set('r', code); setUrl(code); connecting('กำลังเข้าห้อง…'); if (PREVIEW) { if (channel) link = new GuestLink(channel, code, { key: playerKey('peer'), ...self() }, handlers); else menu('net'); } else link = new WsLink(code, { key: playerKey(), ...self() }, handlers); }
+function hostRoom() { if (!channel) return menu('net'); local = false; room = null; connecting('กำลังเปิดห้อง…'); link = new HostLink(channel, newCode(), { key: playerKey('peer'), ...self() }, handlers); link.send({ t: 'tier', n: wantTier() }); }
+function solo(tier: number) { store.set('tier', String(tier)); local = true; room = null; link = new LocalLink({ key: playerKey(), ...self() }, 2, handlers); link.send({ t: 'tier', n: tier }); setTimeout(() => link?.send({ t: 'start' }), 30); connecting('กำลังเข้าสู่หุบเขา…'); }
 function quit() { const l = link; link = null; l?.close(); leaveRun(); room = null; document.body.classList.remove('offline'); params.delete('r'); setUrl(null); menu(); }
 function invite() {
   sfx('tap'); const step = (n: string, t: string) => el('li', '', [el('b', '', n), el('span', '', t)]), box = el('div', 'ask', [el('div', 'card', [el('h2', '', 'ชวนเพื่อนเข้าห้อง'), el('ol', 'steps', [step('1', 'เจ้าของเกมกดปุ่มแชร์ (Share) ของ Claude แล้วใส่อีเมลเพื่อน ทำครั้งเดียวต่อคน'), step('2', 'เพื่อนเปิดลิงก์ด้วยบัญชี Claude ของตัวเอง'), step('3', `เพื่อนตั้งชื่อ แล้วแตะ "ห้องของ ${name}" ในหน้าแรก`)]), el('p', 'note', 'เปิดหน้านี้ค้างไว้ระหว่างเล่น ถ้าหัวหน้าห้องปิดหน้า ห้องจะปิดด้วย'), button('gold', 'เข้าใจแล้ว', () => box.remove())])]); ui.append(box);
@@ -85,10 +96,11 @@ function lobby() {
   const r = room!; if (local || !link?.code) return; music('calm'); const me = r.members.find((m) => m.id === r.you); if (!me) return; cls = me.cls; const host = r.host === r.you, others = r.members.filter((m) => m.id !== r.host && m.on), ready = others.every((m) => m.ready), busy = r.phase === 'run', c = link.code;
   const main = busy ? el('p', 'note', 'เพื่อนกำลังลุยอยู่ จบรอบแล้วเข้าไปด้วยกันได้') : host ? button('gold big', ready ? (r.members.length > 1 ? 'เริ่มลุย' : 'ลุยคนเดียว') : 'รอเพื่อนกดพร้อม', () => { unlock(); goWide(); link?.send({ t: 'start' }); }) : button(me.ready ? 'ghost big' : 'gold big', me.ready ? 'ยกเลิกพร้อม' : 'พร้อมแล้ว', () => { unlock(); goWide(); sfx('tap'); link?.send({ t: 'ready', on: !me.ready }); });
   if (host && !ready && main instanceof HTMLButtonElement) main.disabled = true;
-  const bar = el('section', 'lobbybar', [el('div', 'rc', [el('span', '', 'รหัสห้อง'), el('strong', '', c)]), button(r.members.length < 4 ? 'jade' : 'ghost', 'ชวนเพื่อน', () => void share(c)), classPicker((k) => link?.send({ t: 'cls', cls: k })), main]);
-  const tags = el('div', 'tags'), e = el('main', 'lobby', [el('header', '', [button('mini', [glyph(ICON.exit)], quit, { 'aria-label': 'ออกจากห้อง' }), el('h2', '', `ปาร์ตี้ ${r.members.length}/4`)]), tags, bar]); show(e, [0, 0]); court.pad = [0, Math.max(0, innerHeight - bar.getBoundingClientRect().top) * 0.9];
+  const lv = button(host && !busy ? 'jade' : 'ghost', `ระดับ ${r.tier}`, () => { sfx('tap'); tierDialog(r.tier, (n) => { store.set('tier', String(n)); link?.send({ t: 'tier', n }); }); }, { 'aria-label': `ความยากระดับ ${r.tier}` }); lv.disabled = !host || busy;
+  const bar = el('section', 'lobbybar', [el('div', 'rc', [el('span', '', 'รหัสห้อง'), el('strong', '', c)]), button(r.members.length < 4 ? 'jade' : 'ghost', 'ชวนเพื่อน', () => void share(c)), lv, classPicker((k) => link?.send({ t: 'cls', cls: k })), main]);
+  const tags = el('div', 'tags'), e = el('main', 'lobby', [el('header', '', [button('mini', [glyph(ICON.exit)], quit, { 'aria-label': 'ออกจากห้อง' }), el('h2', '', `ปาร์ตี้ ${r.members.length}/4`), growChip(cls, () => openGrow('m' + r.you, () => {}))]), tags, bar]); show(e, [0, 0]); court.pad = [0, Math.max(0, innerHeight - bar.getBoundingClientRect().top) * 0.9];
   court.set(r.members.map((m) => ({ key: 'm' + m.id, cls: m.cls })));
-  for (const m of r.members) { const t = el('div', `who${m.id === r.you ? ' me' : ''}`, [m.id === r.host && glyph(ICON.crown, 'crown'), el('b', '', m.name), el('span', m.on && (m.ready || m.id === r.host) ? 'ok' : '', !m.on ? 'เน็ตหลุด' : m.run && busy ? 'กำลังลุย' : m.id === r.host ? 'หัวหน้าห้อง' : m.ready ? 'พร้อมแล้ว' : 'ยังไม่พร้อม')]); tags.append(t); tagEls.push({ key: 'm' + m.id, e: t }); }
+  for (const m of r.members) { const t = el('div', `who${m.id === r.you ? ' me' : ''}`, [m.id === r.host && glyph(ICON.crown, 'crown'), el('b', '', [m.name, el('small', '', ` Lv.${m.lv}`)]), el('span', m.on && (m.ready || m.id === r.host) ? 'ok' : '', !m.on ? 'เน็ตหลุด' : m.run && busy ? 'กำลังลุย' : m.id === r.host ? 'หัวหน้าห้อง' : m.ready ? 'พร้อมแล้ว' : 'ยังไม่พร้อม')]); tags.append(t); tagEls.push({ key: 'm' + m.id, e: t }); }
 }
 
 // ---------- ข้อความจากห้อง ----------
@@ -98,13 +110,13 @@ function onMsg(m: ServerMsg) {
     if (m.phase === 'run' && me.run) { if (!run) startRun(m); else run.members(m.members); m.members.forEach((x) => runNames.set(x.id, x)); }
     else if (run && !run.ended) { leaveRun(); toast('รอบที่แล้วจบไปแล้ว'); lobby(); }
     else if (!run && !result) lobby();
-  } else if (m.t === 'end') { if (run) { result = m; clearTimeout(wait); wait = window.setTimeout(results, m.win ? 4200 : 2600); } }
+  } else if (m.t === 'end') { if (run && !result) { result = m; const before = loadSave(), r = rewardOf(m.win, m.tier), after = gain(before, r); putSave(after); prize = { r, before, after }; tellGrow(); clearTimeout(wait); wait = window.setTimeout(results, m.win ? 4200 : 2600); } }
   else if (run) run.msg(m); else if ((m.t === 'emote' || m.t === 'say') && room) court.play('m' + m.id, m.t === 'emote' ? `emote${m.i}` : 'emote0');
 }
 function startRun(m: Extract<ServerMsg, { t: 'room' }>) {
   clearTimeout(wait); result = null; runNames = new Map(m.members.map((x) => [x.id, x])); const me = m.members.find((x) => x.id === m.you)!; show(null);
   run = new Run({ renderer, quality, portraits }, getValley(renderer, quality), link!, m.you, me.cls, me.name, quit); run.members(m.members); run.resize(innerWidth / innerHeight); ui.append(run.hud.root); void run.awake();
-  run.hud.say('หุบเขาใบไม้แดง', touch ? 'นิ้วซ้ายเดิน นิ้วขวาลากหมุนกล้อง' : 'WASD เดิน ลากเมาส์หมุนกล้อง คลิกโจมตี', 3600);
+  run.hud.say(m.tier > 1 ? `หุบเขาใบไม้แดง ระดับ ${m.tier}` : 'หุบเขาใบไม้แดง', touch ? 'นิ้วซ้ายเดิน นิ้วขวาลากหมุนกล้อง' : 'WASD เดิน ลากเมาส์หมุนกล้อง คลิกโจมตี', 3600);
   if (touch && portrait()) { const h = el('div', 'rotate', [el('div', 'phone'), el('h2', '', 'หมุนเครื่องเป็นแนวนอน'), el('p', '', 'จะเห็นสนามรบกว้างกว่ามาก'), button('ghost', 'เล่นแนวตั้งต่อ', () => h.remove())]); run.hud.root.append(h); }
 }
 function leaveRun() { clearTimeout(wait); run?.dispose(); run = null; }
@@ -112,7 +124,7 @@ function results() {
   const r = result!; leaveRun(); music('calm'); const top = Math.max(1, ...r.stats.map((s) => s.dealt)), best = r.stats.reduce((a, b) => (b.dealt > a.dealt ? b : a)), heal = r.stats.reduce((a, b) => (b.healed > a.healed ? b : a));
   const rows = [...r.stats].sort((a, b) => b.dealt - a.dealt).map((s) => { const m = runNames.get(s.id), i = el('i'); i.style.width = `${(s.dealt / top) * 100}%`; return el('li', s.id === room?.you ? 'me' : '', [el('img', '', [], { src: portraits[m?.cls ?? 'sword'], alt: '' }), el('div', '', [el('b', '', m?.name ?? 'เพื่อน'), el('div', 'dm', [i])]), el('span', '', [el('small', '', 'ดาเมจ'), fmt(s.dealt)]), el('span', 'hl', [el('small', '', 'รักษา'), fmt(s.healed)]), el('em', '', s.id === best.id ? 'ตัวทำดาเมจ' : s.id === heal.id && heal.healed > 0 ? 'ผู้พิทักษ์' : '')]); });
   const next = () => { result = null; if (local) { connecting('กำลังเข้าสู่หุบเขา…'); link?.send({ t: 'start' }); } else if (room) lobby(); };
-  const card = el('section', 'panel res', [el('h1', r.win ? 'win' : 'lose', r.win ? 'ปราบสำเร็จ' : 'พ่ายแพ้'), el('p', '', r.win ? `ใช้เวลา ${mmss(r.time)} นาที` : 'ลองหลบวงแดงให้พ้นก่อนค่อยสวน และรีบชุบเพื่อนที่ล้ม'), el('ul', '', rows), el('div', 'row', [button('ghost', local ? 'กลับหน้าแรก' : 'ออกจากห้อง', quit), button('gold', local ? 'ลุยอีกรอบ' : 'กลับห้อง', next)])]);
+  const card = el('section', 'panel res', [el('h1', r.win ? 'win' : 'lose', r.win ? 'ปราบสำเร็จ' : 'พ่ายแพ้'), el('p', '', r.win ? `ใช้เวลา ${mmss(r.time)} นาที` : 'ลองหลบวงแดงให้พ้นก่อนค่อยสวน และรีบชุบเพื่อนที่ล้ม'), prize && rewardBox(prize.r, prize.before, prize.after), el('ul', '', rows), el('div', 'row foot', [canGrow(loadSave()) && button('jade', 'อัปเกรด', () => openGrow('me', () => {})), button('ghost', local ? 'กลับหน้าแรก' : 'ออกจากห้อง', quit), button('gold', local ? 'ลุยอีกรอบ' : 'กลับห้อง', next)])]);
   show(el('main', 'result', [card])); fit(card); court.set([{ key: 'me', cls }]); if (r.win) setTimeout(() => court.play('me', 'emote2'), 400);
 }
 
