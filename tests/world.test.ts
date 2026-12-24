@@ -5,7 +5,7 @@ import { partyScale, waveSize } from '../shared/data';
 describe('จำนวนคนในปาร์ตี้', () => {
   it('คูณ HP ศัตรูตามแบบเกม', () => {
     expect(partyScale(1)).toBe(1);
-    expect(partyScale(4)).toBeCloseTo(3.4);
+    expect(partyScale(4)).toBeCloseTo(3.85);
     expect(waveSize(1)).toBe(6);
     expect(waveSize(4)).toBe(12);
   });

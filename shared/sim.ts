@@ -1,6 +1,6 @@
 import {
   ATK_CD, BOSS, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, GRACE, MOBS, REGEN, REGEN_WAIT, REVIVE_HP,
-  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SPEED, TIERS, partyScale, waveSize,
+  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SPEED, TIERS, hurtScale, partyScale, waveSize,
   type ActKey, type ClassId, type EnemyKind, type MobKind, type SkillKey,
 } from './data';
 import { NEW_SAVE, statsOf, type Grow } from './progress';
@@ -285,7 +285,7 @@ export class Sim {
   private hurt(p: Player, dmg: number) {
     if (p.st !== 'ok') return;
     if (this.t < p.safeUntil) { this.evs.push({ e: 'dodge', p: p.id }); return; }
-    const v = Math.round(dmg * (this.t < p.guardUntil ? 0.7 : 1));
+    const v = Math.round(dmg * hurtScale(this.size) * (this.t < p.guardUntil ? 0.7 : 1));
     p.hp = Math.max(0, p.hp - v); p.hurtAt = this.t;
     this.evs.push({ e: 'hurt', p: p.id, v });
     if (p.hp === 0) { p.st = 'down'; p.rev = 0; p.helping = false; p.downAt = this.t; this.evs.push({ e: 'down', p: p.id }); }

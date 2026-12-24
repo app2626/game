@@ -30,7 +30,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     },
   },
   fan: {
-    name: 'อวิ๋นซี', role: 'พัด', hp: 1000, atk: 50, range: 9, blurb: 'รักษาเพื่อนและเพิ่มพลังให้ทีม',
+    name: 'อวิ๋นซี', role: 'พัด', hp: 1000, atk: 56, range: 9, blurb: 'รักษาเพื่อนและเพิ่มพลังให้ทีม',
     skills: {
       s1: { name: 'สายลมเยียวยา', cd: 10, hint: 'ฟื้น HP 20% ให้เพื่อนรอบตัว' },
       s2: { name: 'พายุหมุน', cd: 12, hint: 'ดูดลูกน้องมารวมแล้วระเบิด' },
@@ -74,11 +74,13 @@ export const BOSS = {
 };
 /** ความยาก 4 ระดับ: เลเวลที่ปลดล็อก ตัวคูณศัตรู และรางวัลเมื่อชนะ */
 export const TIERS = [
-  { lv: 1, boss: 1, mob: 1, xp: 800, jade: 100, core: 1 }, { lv: 6, boss: 1.8, mob: 1.8, xp: 1500, jade: 160, core: 1 },
-  { lv: 11, boss: 3, mob: 3, xp: 2500, jade: 240, core: 2 }, { lv: 16, boss: 4.8, mob: 4.8, xp: 4000, jade: 350, core: 2 },
+  { lv: 1, boss: 1, mob: 1, xp: 800, jade: 100, core: 1 }, { lv: 6, boss: 2, mob: 1.8, xp: 1500, jade: 160, core: 1 },
+  { lv: 11, boss: 3.4, mob: 3, xp: 2500, jade: 240, core: 2 }, { lv: 16, boss: 5.6, mob: 4.8, xp: 4000, jade: 350, core: 2 },
 ];
-/** HP ศัตรูตามจำนวนคน */
-export const partyScale = (n: number) => 1 + 0.8 * (Math.max(1, Math.min(4, n)) - 1);
+/** HP ศัตรูตามจำนวนคน ปาร์ตี้ใหญ่มีคนรักษาและเสริมพลังกัน จึงเพิ่มมากกว่าจำนวนหัวนิดหน่อย */
+export const partyScale = (n: number) => 1 + 0.95 * (Math.max(1, Math.min(4, n)) - 1);
+/** ดาเมจศัตรูตามจำนวนคน มาน้อยไม่มีใครช่วยชุบหรือรักษา จึงโดนเบาลง */
+export const hurtScale = (n: number) => [0.65, 0.8, 1, 1][Math.max(1, Math.min(4, n)) - 1];
 export const waveSize = (n: number) => 6 + 2 * (n - 1);
 
 export const SAYS = ['ช่วยด้วย!', 'หลบ!', 'รวมกัน', 'เก่งมาก!', 'รอแป๊บ', 'ลุยเลย!', 'ขอโทษที', 'ขอบคุณนะ'];

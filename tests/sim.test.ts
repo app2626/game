@@ -45,7 +45,7 @@ describe('โจมตี', () => {
     const s = lab(['fan', 'sword']); const [, b] = s.debug.ps; b.hp = 300;
     s.act(1, 's1', 0); expect(b.hp).toBe(300 + 240);
     s.act(1, 's3', 0); expect(b.hp).toBe(300 + 240 + 600);
-    s.act(2, 's2', 0); s.debug.hurt(b, 100); expect(b.hp).toBe(1140 - 70);
+    s.act(2, 's2', 0); s.debug.hurt(b, 100); expect(b.hp).toBe(1140 - 56); // สองคนโดน 80% แล้วม่านลดอีก 30%
   });
 });
 
@@ -67,7 +67,11 @@ describe('วงเตือนและการหลบ', () => {
   it('หลบทันเวลาแล้วไม่โดน แต่หลังหมดอมตะโดนปกติ', () => {
     const s = lab(); const p = s.debug.ps[0];
     s.act(1, 'dodge', 0); s.step(0.1); s.debug.hurt(p, 100); expect(p.hp).toBe(1200);
-    run(s, 0.6); s.debug.hurt(p, 100); expect(p.hp).toBe(1100);
+    run(s, 0.6); s.debug.hurt(p, 100); expect(p.hp).toBe(1200 - 65);
+  });
+  it('มาน้อยคนโดนเบาลง ครบสามคนขึ้นไปโดนเต็ม', () => {
+    const took = [1, 2, 3, 4].map((n) => { const s = lab(Array<ClassId>(n).fill('sword')), p = s.debug.ps[0]; s.debug.hurt(p, 100); return p.max - p.hp; });
+    expect(took).toEqual([65, 80, 100, 100]);
   });
   it('ทุกท่าของบอสเตือนอย่างน้อย 1.2 วินาที และระเบิดหลังเตือนครบ', () => {
     const s = make(); s.debug.setCleared(3); const p = s.debug.ps[0]; p.x = ARENA.x; p.z = ARENA.z + 4; p.hp = p.max = 1e9;

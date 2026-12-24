@@ -25,7 +25,7 @@ export class Run {
   scene = new T.Scene(); cam = new T.PerspectiveCamera(52, 1, 0.1, 420); hud: Hud; input: Input; ended = false;
   private fx: FxWorld; private ps = new Map<number, P>(); private es = new Map<number, E>(); private dying: Actor[] = []; private snap: Snap | null = null; private names = new Map<number, string>(); private on = new Map<number, boolean>(); private wears = new Map<number, number>(); private cd: Record<string, number> = {}; private t = 0;
   private x = 0; private z = 2; private r = Math.PI; private fix = -1; private sentAt = 0; private sent = [0, 0, 0]; private dash: { x: number; z: number; t: number } | null = null; private hold = false; private faceT = 0; private manual = -9; private auto = false; private combo = 0; private pred: Record<string, number> = {}; private helping = false;
-  private yaw = 0; private pitch = 0.36; private dist = 8.6; private free = -9; private cx = new T.Vector3(0, 1.4, 2); private slow = 1; private beacon: T.Mesh; private bossSeen = false; private emoting = -9; private spare: Actor | null; private park: Actor[] = []; private wake: { release(): Promise<void> } | null = null;
+  private yaw = 0; private pitch = 0.36; private dist = 8.6; private free = -9; private cx = new T.Vector3(0, 1.4, 2); private slow = 1; private beacon: T.Mesh; private bossSeen = false; private beatT = 0; private emoting = -9; private spare: Actor | null; private park: Actor[] = []; private wake: { release(): Promise<void> } | null = null;
   constructor(private s: Shared, private stage: Valley, private link: Link, private you: number, private cls: ClassId, name: string, leave: () => void) {
     this.scene.add(stage.group); this.scene.fog = stage.fog; this.fx = new FxWorld(s.quality); this.scene.add(this.fx.group);
     this.hud = new Hud(cls, name, s.portraits, { act: (k, d) => this.press(k, d), say: (i) => link.send({ t: 'say', i }), emote: (i) => link.send({ t: 'emote', i }), leave });
@@ -59,7 +59,7 @@ export class Run {
     const first = !this.snap; this.snap = s; this.stage.setGate(s.gate);
     for (const p of s.ps) { const q = this.player(p); q.x = p.x; q.z = p.z; q.r = p.r; q.mv = !!p.mv; q.st = p.st; q.h.down = p.st === 'down'; q.h.help = !!p.helping; q.h.group.visible = q.au.group.visible = p.st !== 'gone'; q.tag.hidden = p.st === 'gone';
       if (p.id === this.you) { this.auto = !!p.auto; for (const k of ['s1', 's2', 's3', 'dodge'] as const) { const e = this.t + p.cd[k]; if (Math.abs((this.cd[k] ?? 0) - e) > 0.25 && this.t - (this.pred[k] ?? -9) > 0.6) this.cd[k] = e; } if (p.fix !== this.fix) { const d = Math.hypot(p.x - this.x, p.z - this.z); this.fix = p.fix; if (first || d > 0.35) { this.x = p.x; this.z = p.z; this.dash = null; if (first || d > 6) { q.h.pos.set(p.x, 0, p.z); this.cx.set(p.x, 1.4, p.z); } } if (first) this.r = p.r; } if (p.st !== 'ok') this.helping = false; else if (!p.helping && this.t - (this.pred.help ?? -9) > 0.6) this.helping = false; } }
-    const live = new Set(s.es.map((e) => e.id)); for (const e of s.es) { const q = this.enemy(e); q.x = e.x; q.z = e.z; q.r = e.r; q.hp.style.width = `${(e.hp / e.max) * 100}%`; q.tag.classList.toggle('full', e.hp >= e.max); q.a.speed = e.mv ? (e.k === 'boss' ? BOSS.speed : MOBS[e.k].speed) : 0; if (e.k === 'boss') { q.a.phase = Math.max(0, s.phase - 1); if (!this.bossSeen) { this.bossSeen = true; music('boss'); } } }
+    const live = new Set(s.es.map((e) => e.id)); for (const e of s.es) { const q = this.enemy(e); q.x = e.x; q.z = e.z; q.r = e.r; q.hp.style.width = `${(e.hp / e.max) * 100}%`; q.tag.classList.toggle('full', e.hp >= e.max); q.a.speed = e.mv ? (e.k === 'boss' ? BOSS.speed : MOBS[e.k].speed) : 0; if (e.k === 'boss') { q.a.phase = Math.max(0, s.phase - 1); this.bossSeen = true; if (!this.ended) music('boss', s.phase); } }
     for (const e of ev) this.event(e); for (const [id, q] of this.es) if (!live.has(id)) { q.tag.remove(); this.es.delete(id); q.a.die(); this.dying.push(q.a); }
   }
   private near(x: number, z: number, k: Sfx, base = 1) { sfx(k, base * Math.max(0.12, 1 - Math.hypot(x - this.x, z - this.z) / 26)); }
@@ -92,7 +92,7 @@ export class Run {
   }
   private show(q: P, k: ActKey, r: number, tx: number, tz: number, n: number) {
     q.act = this.t; q.h.yaw = r; q.h.play(k === 'atk' ? `atk${n}` : k); q.h.hand(v); this.fx.gain = q.id === this.you ? 1 : 0.4; this.fx.skill(q.h.cls, k, n, q.h.pos.x, q.h.pos.z, r, tx, tz, v, colorOf(q.h.wear)); this.fx.gain = 1; const c = q.h.cls, mine = q.id === this.you ? 1 : 0.4;
-    this.near(q.x, q.z, k === 'dodge' ? 'dodge' : k === 's3' ? 'ult' : k === 's2' && c === 'sword' ? 'guard' : c === 'sword' ? 'slash' : c === 'bow' ? 'arrow' : 'gust', mine);
+    this.near(q.x, q.z, k === 'dodge' ? 'dodge' : k === 's3' ? ({ sword: 'swords', bow: 'star', fan: 'lotus' } as const)[c] : k === 's2' ? ({ sword: 'guard', bow: 'rain', fan: 'whirl' } as const)[c] : c === 'sword' ? 'slash' : c === 'bow' ? 'arrow' : 'gust', mine);
   }
   private aim(range: number) { let b: E | undefined, bs = 1e9; for (const e of this.es.values()) { const d = Math.hypot(e.x - this.x, e.z - this.z) - e.a.radius; if (d > range) continue; const s = d + Math.abs(wrap(Math.atan2(e.x - this.x, e.z - this.z) - this.r)) * 2; if (s < bs) { bs = s; b = e; } } return b; }
   press(k: string, down: boolean) {
@@ -137,6 +137,8 @@ export class Run {
     }
     this.dying = this.dying.filter((a) => { a.update(dt); if (a.gone) a.dispose(); return !a.gone; }); this.fx.update(dt); this.camera(dt, me); this.stage.update(dt, this.cam, this.cx);
     if (s) { this.hud.sync(s, this.you, this.names, this.on, (k) => Math.max(0, (this.cd[k] ?? 0) - this.t), this.canHelp(), this.helping); const i = s.gate === -999 ? 3 : WAVES.findIndex((q) => q.gate === s.gate), g = i < 0 ? null : i < 3 ? WAVES[i] : ARENA; this.beacon.visible = !!g && !s.es.length && !this.ended && !this.bossSeen; if (g) this.beacon.position.set(g.x, 2.6 + Math.sin(this.t * 2.4) * 0.25, g.z + (i < 3 ? 5 : 0)); this.beacon.rotation.y += dt * 1.6; }
+    // เลือดใกล้หมด ได้ยินเสียงหัวใจ
+    const mine = s?.ps.find((p) => p.id === this.you); if (mine && mine.st === 'ok' && !this.ended && mine.hp < mine.max * 0.3 && this.t > this.beatT) { this.beatT = this.t + 0.95; sfx('heart'); }
     this.tags();
   }
   private camera(dt: number, me?: P) {

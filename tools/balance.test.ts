@@ -7,7 +7,7 @@ import { cleanGrow } from '../shared/progress';
 const tier = Number(process.env.TIER ?? 1), lv = Number(process.env.LV ?? 1), grow = cleanGrow({ lv, st: 3, w: Number(process.env.W ?? 0) });
 it('balance', () => {
   const parties = (process.env.P ?? 'sword bow fan').split(' ').map((p) => p.split('+') as ClassId[]);
-  for (const cls of parties) for (const skill of [0, 0.6, 0.85]) {
+  for (const cls of parties) for (const skill of (process.env.S ?? '0 0.6 0.72 0.85').split(' ').map(Number)) {
     let win = 0, T = 0, B = 0, downs = 0; const N = 10;
     for (let n = 0; n < N; n++) {
       const s = new Sim({ players: cls.map((c, i) => ({ id: i + 1, cls: c, grow })), tier, seed: n * 77 + 5 });

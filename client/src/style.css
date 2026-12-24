@@ -160,3 +160,8 @@ kbd { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); 
 .shead { display: grid; gap: 10px; }
 @media (max-height: 430px) and (orientation: landscape) { .shop { gap: 8px; } .shop h2, .shop h3 { display: none; } .shead { display: flex; flex-direction: row-reverse; align-items: center; gap: 14px; } .shead .tabs { flex: 1; } .shop .ware img { aspect-ratio: auto; height: 86px; object-position: 50% 4%; } }
 @media (orientation: portrait) { .shop { max-height: 64%; } .shop .ware img { aspect-ratio: 1; object-position: 50% 0; } }
+
+/* แถบเสียงและตัววัดความลื่น */
+.vols { display: grid; gap: 8px; } .vols .chip { justify-self: start; } .vol { display: grid; grid-template-columns: 76px 1fr 24px; align-items: center; gap: 10px; min-height: 40px; } .vol b { text-align: right; color: var(--gold); }
+#ui .vol input { width: 100%; height: 40px; min-height: 0; padding: 0; margin: 0; background: none; box-shadow: none; accent-color: var(--gold); cursor: pointer; }
+.fps { position: absolute; left: 50%; bottom: max(4px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 2px 8px; border-radius: 4px; background: #080c1fa8; font-size: 12px; pointer-events: none; z-index: 5; }

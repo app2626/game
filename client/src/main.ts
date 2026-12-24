@@ -6,7 +6,7 @@ import { CLASSES, CLASS_IDS, type ClassId, type SkillKey } from '../../shared/da
 import { NAME_MAX, cleanName, type Member, type ServerMsg } from '../../shared/protocol';
 import { $ui, button, el, fmt, glyph, mmss } from './dom';
 import { ICON, icon } from './icons';
-import { isMuted, music, setMuted, sfx, unlock } from './audio';
+import { isMuted, music, setMuted, setVolume, sfx, unlock, volume } from './audio';
 import { gain, rewardOf, RANKS, canGrow, tierMax, type Reward, type Save } from '../../shared/progress';
 import { withOutfit } from '../../shared/shop';
 import { growChip, growDialog, growOf, loadSave, putSave, rewardBox, saveSection, tierDialog } from './growth';
@@ -84,7 +84,9 @@ function menu(err?: EndWhy) {
 function fit(p: HTMLElement) { const r = p.getBoundingClientRect(); p.parentElement?.style.setProperty('--pt', `${Math.max(0, innerHeight - r.top)}px`); court.pad = portrait() ? [0, Math.max(0, innerHeight - r.top)] : [Math.max(0, innerWidth - r.left), 0]; }
 function settings(changed: () => void) {
   const cur = store.get('q') ?? 'auto', box = el('div', 'ask'), pick = (v: string, t: string) => button(v === cur ? 'chip on' : 'chip', t, () => { store.set('q', v); location.reload(); }, { 'aria-pressed': String(v === cur) }), snd = button('chip', isMuted() ? 'ปิดอยู่' : 'เปิดอยู่', () => { unlock(); setMuted(!isMuted()); snd.textContent = isMuted() ? 'ปิดอยู่' : 'เปิดอยู่'; });
-  box.append(el('div', 'card', [el('h2', '', 'ตั้งค่า'), el('h3', '', 'ความละเอียดภาพ'), el('div', 'row', [pick('auto', 'อัตโนมัติ'), pick('0', 'ต่ำ'), pick('1', 'กลาง'), pick('2', 'สูง')]), el('h3', '', 'เสียง'), el('div', 'row', [snd]), el('h3', '', 'เซฟของฉัน'), saveSection(changed), button('gold', 'เสร็จ', () => box.remove())])); ui.append(box);
+  const slider = (k: 'm' | 's', t: string) => { const i = el('input', '', [], { type: 'range', min: '0', max: '10', step: '1', 'aria-label': `ความดัง${t}` }), n = el('b', '', String(volume(k))); i.value = String(volume(k)); i.addEventListener('input', () => { unlock(); setVolume(k, +i.value); n.textContent = i.value; if (k === 's') sfx('heal'); }); return el('label', 'vol', [el('span', '', t), i, n]); };
+  const fpsOn = () => store.get('fps') === '1', fpsB = button('chip', '', () => { store.set('fps', fpsOn() ? '0' : '1'); fpsT(); }), fpsT = () => { fpsB.textContent = fpsOn() ? 'แสดงอยู่' : 'ไม่แสดง'; fpsB.classList.toggle('on', fpsOn()); fpsB.setAttribute('aria-pressed', String(fpsOn())); }; fpsT();
+  box.append(el('div', 'card', [el('h2', '', 'ตั้งค่า'), el('h3', '', 'ความละเอียดภาพ'), el('div', 'row', [pick('auto', 'อัตโนมัติ'), pick('0', 'ต่ำ'), pick('1', 'กลาง'), pick('2', 'สูง')]), el('h3', '', 'เสียง'), el('div', 'vols', [snd, slider('m', 'ดนตรี'), slider('s', 'เอฟเฟกต์')]), el('h3', '', 'วัดความลื่นระหว่างลุย'), el('div', 'row', [fpsB]), el('h3', '', 'เซฟของฉัน'), saveSection(changed), button('gold', 'เสร็จ', () => box.remove())])); ui.append(box);
 }
 
 // ---------- ห้องรอ ----------
@@ -142,19 +144,23 @@ function results() {
 // ---------- วาดภาพ ----------
 function autoQ(): Quality { const s = store.get('q'); if (s === '0' || s === '1' || s === '2') return +s as Quality; const a = store.get('auto'); if (a === '0' || a === '1') return +a as Quality; const cores = navigator.hardwareConcurrency || 4, mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8; return touch ? (cores <= 4 || mem <= 3 ? 0 : 1) : cores <= 2 ? 0 : 2; }
 function resize() { const cap = [1, 1.5, 2][quality]; renderer.setPixelRatio(Math.min(devicePixelRatio, cap) * scale); renderer.setSize(innerWidth, innerHeight, false); run?.resize(innerWidth / innerHeight); const p = screen?.querySelector<HTMLElement>('.panel'); if (p) fit(p); }
-let last = 0, slow = 0, frames = 0;
+let odd = false, last = 0, slow = 0, frames = 0, seen = 0, since = 0, meter: HTMLElement | null = null;
+/** ตัวเลขเฟรมต่อวินาทีกับระดับภาพที่ใช้อยู่ ไว้แจ้งตอนเครื่องไหนกระตุก */
+function gauge(now: number) { if (!run || store.get('fps') !== '1') { meter?.remove(); meter = null; seen = 0; since = now; return; } if (!meter) { meter = el('div', 'fps', '…'); ui.append(meter); } seen++; if (now - since < 1000) return; meter.textContent = `${Math.round((seen * 1000) / (now - since))} ภาพ/วิ · ${['ต่ำ', 'กลาง', 'สูง'][quality]} ${Math.round(scale * 100)}%`; seen = 0; since = now; }
 function loop(now: number) {
-  requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (document.hidden || dt <= 0) return;
+  requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (document.hidden || dt <= 0) return; gauge(now);
   // เครื่องตามไม่ทันให้ลดความละเอียดลงทีละขั้น
   if (run) { frames++; slow += dt; if (slow > 2.5) { if (frames / slow < 27 && scale > 0.55 && (store.get('q') ?? 'auto') === 'auto') { scale -= 0.15; if (scale < 0.75 && quality) store.set('auto', String(quality - 1)); resize(); } frames = slow = 0; } }
   if (!run) jobs.shift()?.();
+  // เงาของภาพระดับกลางวาดเฟรมเว้นเฟรม ตาแทบไม่เห็นความต่าง แต่ลดงานการ์ดจอมือถือได้มาก
+  if (quality === 1) renderer.shadowMap.needsUpdate = odd = !odd;
   if (run) { run.frame(dt); renderer.render(run.scene, run.cam); } else { court.frame(dt, innerWidth, innerHeight); renderer.render(court.scene, court.cam); for (const t of tagEls) { const p = court.above(t.key, innerWidth, innerHeight); if (p) t.e.style.transform = `translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`; } }
 }
 async function boot() {
   const i = el('i'), bar = el('div', 'load', [i]); show(el('main', 'boot', [el('h1', '', 'เมฆาพันธะ'), bar, el('p', '', 'กำลังเปิดม่านเมฆ…')]));
   if (!renderer) {
     quality = autoQ(); try { renderer = new T.WebGLRenderer({ canvas, antialias: quality > 0, powerPreference: 'high-performance' }); } catch { return fatal('เครื่องนี้เปิดภาพ 3 มิติไม่ได้', 'ลองเปิดลิงก์ใน Chrome หรือ Safari รุ่นล่าสุด หรือปิดโหมดประหยัดพลังงาน', 'ลองอีกครั้ง', () => location.reload()); }
-    renderer.shadowMap.enabled = quality > 0; renderer.shadowMap.type = T.PCFShadowMap; canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); leaveRun(); fatal('ภาพหยุดทำงาน', 'เครื่องอาจมีหน่วยความจำไม่พอ โหลดใหม่แล้วกลับเข้าห้องเดิมได้', 'โหลดใหม่', () => location.reload()); });
+    renderer.shadowMap.enabled = quality > 0; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = quality !== 1; canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); leaveRun(); fatal('ภาพหยุดทำงาน', 'เครื่องอาจมีหน่วยความจำไม่พอ โหลดใหม่แล้วกลับเข้าห้องเดิมได้', 'โหลดใหม่', () => location.reload()); });
   }
   let n = 0; const step = () => { i.style.width = `${(++n / 5) * 100}%`; }, breathe = () => new Promise((r) => setTimeout(r, 20));
   try { await loadAll(step); } catch { return fatal('โหลดตัวละครไม่สำเร็จ', 'อินเทอร์เน็ตอาจสะดุด ลองใหม่อีกครั้ง', 'ลองอีกครั้ง', () => void boot()); }
