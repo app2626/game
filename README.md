@@ -23,9 +23,9 @@
 
 ทำครั้งเดียว ใช้บัญชีฟรีสองบัญชี และทำจากมือถือได้
 
-1. โค้ดอยู่ใน GitHub ที่ `app2626/facebook` แล้ว ไม่ต้องทำอะไรเพิ่ม
+1. โค้ดอยู่ใน GitHub ที่ `app2626/game` แล้ว ไม่ต้องทำอะไรเพิ่ม
 2. สมัคร [Cloudflare](https://dash.cloudflare.com/sign-up) แล้วเข้าเมนู **Workers & Pages** กด **Create application** แล้วเลือก **GitHub**
-3. เลือก repository `app2626/facebook` แล้วใส่ค่าตามนี้
+3. เลือก repository `app2626/game` แล้วใส่ค่าตามนี้
    - Project name: `mekha-game` (ต้องตรงกับชื่อใน `wrangler.jsonc`)
    - Build command: `npm run build`
    - Deploy command: `npx wrangler deploy`
