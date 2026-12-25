@@ -174,12 +174,13 @@ kbd { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); 
 .map.m2 { background: linear-gradient(#070d2a00, #070d2ae6 60%), radial-gradient(circle at 91% 13%, #fdfbf2 0 11px, #9fc6ff88 12px, #6fa0f000 70px), linear-gradient(#16265e, #4f86cf 60%, #0c1638); }
 .map.m3 { background: linear-gradient(#12082a00, #12082ae6 60%), radial-gradient(circle at 91% 13%, #fdfbf2 0 11px, #c9b4ff88 12px, #a873a800 70px), linear-gradient(100deg, #f0803a, #a63a4a 42%, #43307a 62%, #0e0d33); }
 .map.m4 { background: linear-gradient(#0a2a4000, #0a2a40e6 60%), radial-gradient(circle at 91% 13%, #fffbe6 0 11px, #ffe2a688 12px, #ffe2a600 70px), linear-gradient(#2a74c4, #9fd0f0 55%, #3c7f94); }
+.map.m5 { background: linear-gradient(#1a0a1400, #1a0a14e6 60%), radial-gradient(circle at 91% 13%, #ffd08a 0 9px, #ff7a2a88 10px, #ff5a1a00 70px), linear-gradient(#1a1030, #a8371c 58%, #2a0f16); }
 .map.on { box-shadow: 0 0 0 2px var(--gold) inset, 0 0 16px #ffd98a55; } .map.on b { color: var(--gold); }
 .tlist { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .tiers .foot > .ghost { flex: 0 1 auto; }
 .quest { text-wrap: balance; }
 .where { display: grid; justify-items: center; gap: 1px; line-height: 1.2; } .where small { font-size: 11.5px; opacity: .9; }
 @media (max-height: 430px) and (orientation: landscape) { .card.tiers { width: min(700px, 92vw); padding: 14px 16px; gap: 9px; } .tiers h2 { display: none; } .map { min-height: 86px; } .tier { min-height: 44px; padding: 5px 12px; } }
-@media (orientation: portrait) { .tlist { grid-template-columns: 1fr; } .maps { grid-template-columns: 1fr 1fr; } .map { min-height: 128px; } }
+@media (orientation: portrait) { .tlist { grid-template-columns: 1fr; } .maps { grid-template-columns: 1fr 1fr; } .map { min-height: 84px; } .map:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 72px; } .map:not(.on) small { display: none; } }
 /* ป้ายชื่อเมื่อมาหลายคน */
 .tags.many .who { max-width: 24vw; } .tags.many .who b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding-top: 6px; margin-top: -6px; } .tags.many .who small { display: none; }
 @media (orientation: portrait) { .tags.many .who { padding-inline: 6px; font-size: 12px; } .tags.many .who b { font-size: 13px; } }
@@ -228,7 +229,7 @@ a.gold { display: inline-flex; align-items: center; justify-content: center; tex
 @media (max-height: 430px) and (orientation: landscape) { .brag { padding: 12px 16px; gap: 8px; } }
 
 .rule { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; min-height: 48px; padding: 7px 14px; border-radius: 6px; text-align: left; line-height: 1.4; background: #2a1f55cc; box-shadow: 0 0 0 1px #c9b4ff66 inset; } .rule b { color: #e2d6ff; } .rule small { grid-column: 1 / -1; font-size: 12.5px; color: #d9dcf5; } .rule i { font-style: normal; font-size: 12.5px; padding: 0 10px; border-radius: 10px; background: #ffffff1f; } .rule.on { box-shadow: 0 0 0 2px var(--gold) inset; } .rule.on b { color: var(--gold); } .rule.on i { background: var(--gold); color: #2a2440; font-weight: 700; } .where .sp { color: #5a2f00; font-weight: 700; } .ghost.where .sp { color: var(--gold); }
-@media (max-height: 430px) and (orientation: landscape) { .rule { min-height: 44px; padding: 4px 12px; } .maps { gap: 7px; } .tiers .map { min-height: 54px; padding: 6px 12px; } .map:not(.on) small { display: none; } }
+@media (max-height: 430px) and (orientation: landscape) { .rule { min-height: 44px; padding: 4px 12px; } .maps { gap: 7px; grid-template-columns: 1fr 1fr 1fr; } .tiers .map { min-height: 54px; padding: 6px 10px; } .tiers .map b { font-size: 14.5px; padding-right: 14px; } .tiers .map.on { grid-column: span 2; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; align-content: center; } .map.on b { padding-right: 0; } .map.on small { grid-column: 1 / -1; } .map:not(.on) small { display: none; } }
 
 /* ร่างเซียน: หลอดปราณเป็นวงแหวนรอบปุ่ม ขอบจอเรือง และตัวนับคอมโบ */
 .sk.form { right: calc(var(--u) * 2.56); bottom: calc(var(--u) * 1.22); padding: calc(var(--u) * .17); color: #ffffff80; background: #111a3ce6; box-shadow: 0 3px 9px #0007; }

@@ -1,5 +1,5 @@
 import {
-  ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GRACE, MOBS, REGEN, REGEN_WAIT, REVIVE_HP,
+  ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GOLEM, GRACE, MOBS, POOL, REGEN, REGEN_WAIT, REVIVE_HP,
   REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, TIERS, hurtScale, partyScale, waveSize,
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
@@ -18,6 +18,8 @@ export type Shape =
 export type Ev =
   | { e: 'warn'; id: number; shape: Shape; dur: number; move: string }
   | { e: 'boom'; shape: Shape; move: string }
+  /** บ่อลาวาที่ค้างบนลาน */
+  | { e: 'pool'; x: number; z: number; r: number; dur: number }
   | { e: 'cast'; p: number; k: ActKey; r: number; x: number; z: number; n: number }
   | { e: 'hit'; id: number; v: number; crit: boolean; p: number }
   | { e: 'hurt'; p: number; v: number }
@@ -53,7 +55,7 @@ interface Player {
   shield: number; shieldUntil: number; shieldBy: Player | null;
   auto: boolean; lastMove: number; moving: number; budget: number; fix: number; helping: boolean; rev: number;
   selfUsed: boolean; downAt: number; combo: number; hurtAt: number; dealt: number; healed: number; /** เลือดที่ดูดมา รอคืนเป็นก้อน */ sip: number;
-  qi: number; qiAt: number; formUntil: number;
+  qi: number; qiAt: number; formUntil: number; /** ลาวาลวกครั้งถัดไปได้เมื่อไร */ burnAt: number;
 }
 interface Enemy {
   id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; dmg: number;
@@ -115,7 +117,7 @@ export class Sim {
         id: p.id, cls: p.cls, x, z, r: Math.PI, hp: c.hp, max: c.hp, atk: c.atk, st: 'ok',
         ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0, form: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0, shield: 0, shieldUntil: 0, shieldBy: null,
         auto: false, lastMove: -9, moving: -9, budget: SPEED, fix: 0, helping: false, rev: 0, selfUsed: false, downAt: 0,
-        combo: 0, hurtAt: -9, dealt: 0, healed: 0, sip: 0, qi: 0, qiAt: -9, formUntil: 0,
+        combo: 0, hurtAt: -9, dealt: 0, healed: 0, sip: 0, qi: 0, qiAt: -9, formUntil: 0, burnAt: 0,
       };
     });
   }
@@ -319,6 +321,26 @@ export class Sim {
   private shift(p: Player, rot: number, d: number) { [p.x, p.z] = this.bound(...clampWalk(p.x + Math.sin(rot) * d, p.z + Math.cos(rot) * d), p); }
   private isAuto = (p: Player) => p.auto && this.t - p.lastMove > 0.5;
 
+  private lava(x: number, z: number) { return this.pools.some((q) => Math.hypot(x - q.x, z - q.z) < q.r + 0.15); }
+  /** ยืนอยู่ในบ่อลาวา: ทิศที่ออกได้เร็วและยังใกล้ศัตรู ถ้าไม่ได้อยู่ในบ่อคืน null */
+  private wayOut(p: Player, e: Enemy, want: number): number | null {
+    if (!this.pools.length || !this.lava(p.x, p.z)) return null;
+    let best = 0, low = Infinity;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU; let k = 0.4, x = p.x, z = p.z;
+      for (; k < 9; k += 0.4) { x = p.x + Math.sin(a) * k; z = p.z + Math.cos(a) * k; if (!this.lava(x, z)) break; }
+      if (Math.hypot(x - ARENA.x, z - ARENA.z) > ARENA.r - 0.5) continue;
+      const cost = k + 0.35 * Math.max(0, Math.hypot(e.x - x, e.z - z) - this.rad(e) - want); if (cost < low) { low = cost; best = a; }
+    }
+    return best;
+  }
+  /** เดินอ้อมบ่อลาวาแทนที่จะเดินตัดผ่าน */
+  private around(p: Player, a: number) {
+    if (!this.pools.length) return a;
+    for (const o of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) if (!this.lava(p.x + Math.sin(a + o) * 0.8, p.z + Math.cos(a + o) * 0.8)) return a + o;
+    return a;
+  }
+
   private autopilot(p: Player, dt: number) {
     const c = CLASSES[p.cls];
     let e: Enemy | undefined, d = Infinity;
@@ -332,7 +354,9 @@ export class Sim {
       return;
     }
     const want = Math.max(1.2, c.range * 0.75), a = Math.atan2(e.x - p.x, e.z - p.z);
-    if (d > want) { p.r = a; this.shift(p, a, Math.min(d - want, SPEED * 0.92 * dt)); p.moving = this.t; }
+    const out = this.wayOut(p, e, want);
+    if (out !== null) { p.r = out; this.shift(p, out, SPEED * 0.92 * dt); p.moving = this.t; }
+    else if (d > want) { const to = this.around(p, a); p.r = to; this.shift(p, to, Math.min(d - want, SPEED * 0.92 * dt)); p.moving = this.t; }
     if (d > c.range) return;
     const on = (k: ActKey) => this.t >= p.ready[k];
     const hurt = this.alive().some((q) => q.hp < q.max * 0.7);
@@ -368,9 +392,9 @@ export class Sim {
   }
   private spawn(k: EnemyKind, x: number, z: number): Enemy {
     const scale = partyScale(this.size);
-    const hp = Math.round((k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON }[this.foe].hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale) * this.mod.foe);
+    const hp = Math.round((k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON, 4: GOLEM }[this.foe].hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale * (this.def.horde?.hp ?? 1)) * this.mod.foe);
     const e: Enemy = {
-      id: this.nextId++, k, x, z, r: 0, hp, max: hp, dmg: this.tier.mob, busyUntil: this.t + (k === 'boss' ? 2.6 : 0.8 + this.rnd()),
+      id: this.nextId++, k, x, z, r: 0, hp, max: hp, dmg: this.tier.mob * (k === 'boss' ? 1 : this.def.horde?.dmg ?? 1), busyUntil: this.t + (k === 'boss' ? 2.6 : 0.8 + this.rnd()),
       target: -1, retarget: 0, mv: false, lastMove: '', slowUntil: 0,
     };
     this.es.push(e);
@@ -418,7 +442,7 @@ export class Sim {
       const s = Math.min(v * (this.t < e.slowUntil ? BOSS_SLOW : 1) * dt, d - stop);
       e.x += Math.sin(rot) * s; e.z += Math.cos(rot) * s; e.mv = true;
     };
-    if (e.k === 'boss') return (this.foe === 3 ? this.dragonThink : this.foe === 2 ? this.foxThink : this.bossThink).call(this, e, d, rot, walk);
+    if (e.k === 'boss') return (this.foe === 4 ? this.golemThink : this.foe === 3 ? this.dragonThink : this.foe === 2 ? this.foxThink : this.bossThink).call(this, e, d, rot, walk);
     const def = MOBS[e.k], dmg = def.dmg * e.dmg, rest = (s: number) => { e.busyUntil += s + this.rnd() * 0.8; };
     if (e.k === 'leaf') {
       if (d < 2.4) { this.warn(e, { s: 'fan', x: e.x, z: e.z, r: 3, rot, half: 0.9 }, 0.8, dmg, 'claw'); rest(0.9); } else walk(def.speed, 1.8);
@@ -555,6 +579,55 @@ export class Sim {
     });
     if (left > 1) e.busyUntil += 0.5;
   }
+  /** ขุนพลศิลา: ทุบข้างหน้า อุกกาบาตที่ทิ้งบ่อลาวา รอยแยกวิ่งใส่ทุกคน และคลื่นลาวาไล่จากวงในออกไป */
+  private golemThink(e: Enemy, d: number, rot: number, walk: (v: number, stop: number) => void) {
+    const m = this.tier.mob, rest = this.phase === 3 ? 0.9 : 1.1, { x, z } = e, bored = this.t - e.busyUntil > 2;
+    if (!bored && d > 15) return walk(GOLEM.speed * 1.5, 8);
+    if (!bored && d > 7) { walk(GOLEM.speed, 6); if (this.rnd() < 0.94) return; }
+    const opts: [string, number][] = [['slam', d < 9 ? 3 : 0], ['meteor', 2.2]];
+    if (this.phase >= 2) opts.push(['rift', 2.2]);
+    if (this.phase >= 3) opts.push(['surge', 2.2]);
+    // เพิ่งใช้อุกกาบาตไปและทุบไม่ถึง: เดินเข้าหาก่อน
+    const pool = opts.filter(([k, w]) => w > 0 && k !== e.lastMove); if (!pool.length) { if (bored) e.lastMove = ''; return walk(GOLEM.speed * 1.5, 6); }
+    let roll = this.rnd() * pool.reduce((s, o) => s + o[1], 0);
+    const k = pool.find((o) => (roll -= o[1]) <= 0)?.[0] ?? pool[0][0];
+    e.lastMove = k;
+    if (k === 'slam') { const { ahead, r, warn, dmg } = GOLEM.slam; this.warn(e, { s: 'circle', x: r2(x + Math.sin(rot) * ahead), z: r2(z + Math.cos(rot) * ahead), r }, warn, dmg * m, 'slam'); }
+    else if (k === 'meteor') {
+      const { r, more, warn, dmg } = GOLEM.meteor, at = this.alive().map((p) => [p.x, p.z]);
+      for (let i = 0; i < more; i++) { const a = this.rnd() * TAU, q = Math.sqrt(this.rnd()) * (ARENA.r - 3); at.push([ARENA.x + Math.sin(a) * q, ARENA.z + Math.cos(a) * q]); }
+      const all = at.map(([x, z]): Shape => ({ s: 'circle', x: r2(x), z: r2(z), r }));
+      this.warn(e, all, warn, dmg * m, 'meteor', () => { for (const s of all) this.spill(s.x, s.z); });
+    } else if (k === 'rift') {
+      const { n, gap, warn, dmg, len, w } = GOLEM.rift, crack = () => this.warn(e, this.alive().map((p): Shape => ({ s: 'line', x, z, rot: r2(Math.atan2(p.x - x, p.z - z)), len, w })), warn, dmg * m, 'rift');
+      crack(); for (let i = 1; i < n; i++) this.later(i * gap, crack, e.id);
+      e.busyUntil = this.t + (n - 1) * gap + warn + 0.5;
+    } else {
+      const { r, warn, again, dmg } = GOLEM.surge, far = r2(Math.hypot(x - ARENA.x, z - ARENA.z) + ARENA.r + 0.5);
+      this.warn(e, { s: 'circle', x, z, r: r[0] }, warn, dmg * m, 'surge', () => {
+        this.warn(e, { s: 'ring', x, z, r0: r[0], r: r[1] }, again, dmg * m, 'surge', () => { this.warn(e, { s: 'ring', x, z, r0: r[1], r: far }, again, dmg * m, 'surge'); e.busyUntil += rest; }); e.busyUntil += 0.5;
+      });
+      e.busyUntil += 0.5;
+      return;
+    }
+    e.busyUntil += rest;
+  }
+  private pools: { x: number; z: number; r: number; until: number }[] = [];
+  private spill(x: number, z: number) {
+    this.pools.push({ x, z, r: POOL.r, until: this.t + POOL.time }); if (this.pools.length > POOL.max) this.pools.shift();
+    this.evs.push({ e: 'pool', x, z, r: POOL.r, dur: POOL.time });
+    // เพิ่งโดนอุกกาบาตไป ให้มีเวลาเดินออกก่อนลาวาลวก
+    for (const p of this.ps) p.burnAt = Math.max(p.burnAt, this.t + POOL.every);
+  }
+  private burn() {
+    if (!this.pools.length) return;
+    this.pools = this.pools.filter((q) => q.until > this.t);
+    for (const p of this.ps) {
+      if (p.st !== 'ok' || this.t < p.burnAt || this.t < p.safeUntil) continue;
+      const q = this.pools.find((q) => Math.hypot(p.x - q.x, p.z - q.z) < q.r - 0.15); if (!q) continue;
+      p.burnAt = this.t + POOL.every; this.evs.push({ e: 'boom', shape: { s: 'circle', x: r2(p.x), z: r2(p.z), r: 0.9 }, move: 'pool' }); this.hurt(p, POOL.dmg * this.tier.mob);
+    }
+  }
   private inArena(x: number, z: number): [number, number] {
     const dx = x - ARENA.x, dz = z - ARENA.z, d = Math.hypot(dx, dz), m = ARENA.r - 3;
     return d <= m ? [x, z] : [ARENA.x + (dx * m) / d, ARENA.z + (dz * m) / d];
@@ -568,8 +641,8 @@ export class Sim {
     }
     if (this.t >= this.nextSummon) {
       this.nextSummon = this.t + 28;
-      const room = 4 - this.es.filter((o) => o.k === 'lantern').length;
-      for (let i = 0; i < Math.min(2, room); i++) { const a = this.rnd() * TAU; this.spawn('lantern', ARENA.x + Math.sin(a) * 13, ARENA.z + Math.cos(a) * 13); }
+      const [kind, n, cap] = this.def.horde ? (['leaf', Math.min(4, this.size * 2 - 1), Math.min(6, this.size * 2)] as const) : (['lantern', 2, 4] as const), room = cap - this.es.filter((o) => o.k === kind).length;
+      for (let i = 0; i < Math.min(n, room); i++) { const a = this.rnd() * TAU; this.spawn(kind, ARENA.x + Math.sin(a) * 13, ARENA.z + Math.cos(a) * 13); }
     }
   }
 
@@ -590,7 +663,7 @@ export class Sim {
       if (p.st === 'ok' && this.isAuto(p)) this.autopilot(p, dt);
       if (this.result) return;
     }
-    this.progress(); this.sky(); this.sips();
+    this.progress(); this.sky(); this.sips(); this.burn();
     for (const e of [...this.es]) this.think(e, dt);
     this.separate();
     const boss = this.es.find((e) => e.k === 'boss');
@@ -606,9 +679,9 @@ export class Sim {
       const w = WAVES[this.wave];
       if (al.some((p) => p.z < w.z + 13)) {
         const kinds = this.def.waves[this.wave];
-        const n = waveSize(this.size);
+        const n = Math.round(waveSize(this.size) * (this.def.horde?.n ?? 1));
         for (let i = 0; i < n; i++) {
-          const a = (i / n) * TAU, [x, z] = clampWalk(w.x + Math.sin(a) * 5, w.z - 3 + Math.cos(a) * 4);
+          const a = (i / n) * TAU, [x, z] = clampWalk(w.x + Math.sin(a) * (n > 12 && i % 2 ? 2.6 : 5), w.z - 3 + Math.cos(a) * (n > 12 && i % 2 ? 2.2 : 4));
           this.spawn(kinds[i % kinds.length], x, z);
         }
         this.wave++; this.evs.push({ e: 'wave', n: this.wave });
@@ -677,5 +750,5 @@ export class Sim {
     };
   }
   /** สำหรับทดสอบเท่านั้น */
-  get debug() { return { ps: this.ps, es: this.es, spawn: this.spawn.bind(this), hurt: this.hurt.bind(this), setCleared: (n: number) => { this.cleared = this.wave = n; } }; }
+  get debug() { return { ps: this.ps, es: this.es, pools: this.pools, spawn: this.spawn.bind(this), hurt: this.hurt.bind(this), setCleared: (n: number) => { this.cleared = this.wave = n; } }; }
 }

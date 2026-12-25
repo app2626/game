@@ -44,7 +44,7 @@ afterEach(() => { vi.useRealTimers(); });
 describe('ห้องผ่านหน้าเกมบน claude.ai', () => {
   it('ย่อและขยายภาพสนามได้ค่าเดิม และไม่รับข้อมูลเพี้ยน', () => {
     const s = new Sim({ players: [{ id: 1, cls: 'fan' }, { id: 2, cls: 'bow' }], tier: 1, seed: 3 }); for (const k of ['leaf', 'lantern', 'wolf', 'boss'] as const) s.debug.spawn(k, 1, 2);
-    const a = s.snapshot(); expect(a.es.length).toBeGreaterThanOrEqual(4); expect(unpack(JSON.parse(JSON.stringify(pack(a))))).toEqual(a); for (const bad of [null, {}, [1], [1, 2, 3, 4, 5, 1, [[1]], []], [1, 2, 3, 4, 'x', 1, [], []], [1, 2, 3, 4, 5, 4, [], []]]) expect(unpack(bad)).toBeNull();
+    const a = s.snapshot(); expect(a.es.length).toBeGreaterThanOrEqual(4); expect(unpack(JSON.parse(JSON.stringify(pack(a))))).toEqual(a); for (const bad of [null, {}, [1], [1, 2, 3, 4, 5, 1, [[1]], []], [1, 2, 3, 4, 'x', 1, [], []], [1, 2, 3, 4, 5, 5, [], []]]) expect(unpack(bad)).toBeNull();
   });
   it('เห็นห้องของเพื่อน เข้า กดพร้อม และเริ่มได้', async () => {
     const a = enter(1, 'sword'), b = enter(2, 'bow'); await wait(1500);

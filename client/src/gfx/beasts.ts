@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { EnemyKind, Foe } from '../../../shared/data';
 import { Dragon } from './dragon';
+import { Golem, Imp } from './golem';
 import { GLSL_N3, fbm, mat4, merge, rng, softDot } from './env';
 import { setFlash, toon } from './toon';
 
@@ -57,7 +58,7 @@ function beastCaps(kind: Beast): Cap[] {
 const geoCache = new Map<string, T.BufferGeometry>();
 export const geo = (k: string, f: () => T.BufferGeometry) => { let g = geoCache.get(k); if (!g) geoCache.set(k, (g = f())); return g; };
 
-const flameMat = (color: string, hot: string) => new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { t: { value: 0 }, a: { value: 1 }, c: { value: new T.Color(color) }, h: { value: new T.Color(hot) } },
+export const flameMat = (color: string, hot: string) => new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { t: { value: 0 }, a: { value: 1 }, c: { value: new T.Color(color) }, h: { value: new T.Color(hot) } },
   vertexShader: 'attribute vec4 o; varying vec2 u; varying float k; uniform float t; void main(){ u = uv; k = o.w; vec4 v = viewMatrix * vec4(o.xyz, 1.); float s = abs(o.w) * (1. + .12 * sin(t * 9. + o.w * 77.)); v.xy += (position.xy + vec2(0., .32)) * vec2(s, s * 1.75); gl_Position = projectionMatrix * v; }',
   fragmentShader: `varying vec2 u; varying float k; uniform float t, a; uniform vec3 c, h; ${GLSL_N3} void main(){ vec2 p = u - vec2(.5, .3); p.x += (n3(vec3(u * vec2(3., 3.) - vec2(0., t * 2.3), k * 40.)) - .5) * .42 * u.y; float n = n3(vec3(u * vec2(5., 4.) - vec2(0., t * 3.2), k * 90.)); float w = .3 * (1. - u.y * .95); float d = length(vec2(p.x / max(.02, w), min(0., p.y) / .22)); float f = smoothstep(1., .25, d + (n - .35) * u.y * 1.7) * smoothstep(1., .55, u.y); gl_FragColor = vec4(mix(c, h, smoothstep(.45, 1., f)) , f * a * .85); }` });
 
@@ -70,22 +71,22 @@ class Quad implements Actor {
   group = new T.Group(); pos = new T.Vector3(); yaw = 0; speed = 0; dead = false; gone = false; height: number; radius: number; phase = 0;
   private b = {} as Record<Bn, T.Bone>; private mats: T.Material[] = []; private t = Math.random() * 9; private ph = 0; private move = ''; private mt = 0; private dur = 1; private flash = 0; private dieT = 0; private heat = { value: 0 }; private flames: { m: T.Mesh; at: [T.Object3D, T.Vector3, number][]; buf: T.InstancedBufferAttribute } | null = null;
   private x = { crouch: 0, rear: 0, head: 0, jaw: 0, paw: 0, twist: 0, lift: 0, push: 0, spread: 0, fade: 0 }; private wolf: boolean; private fox: boolean; private tails: T.InstancedMesh | null = null; private tailT = { value: 0 }; private wisps: T.Object3D[] = []; private spin = 0;
-  constructor(kind: Beast, private scale: number, detail: number, cold = false) {
+  constructor(kind: Beast, private scale: number, detail: number, cold = false, /** หมาป่าหินลาวา */ hot = false) {
     const fox = (this.fox = kind === 'fox'), wolf = kind !== 'tiger'; this.wolf = kind === 'wolf';
     this.height = wolf ? 1.75 * scale : 1.62 * scale; this.radius = this.wolf ? 0.9 : 2.4;
     const bones = BN.map((n) => { const o = new T.Bone(); o.name = n; this.b[n] = o; return o; }); for (const n of BN) { const p = PARENT[n], a = JOINT[n], q = p ? JOINT[p] : [0, 0, 0]; this.b[n].position.set(a[0] - q[0], a[1] - q[1], a[2] - q[2]); if (p) this.b[p].add(this.b[n]); }
     const root = new T.Group(); root.add(this.b.spine); root.scale.setScalar(scale); this.group.add(root); root.updateMatrixWorld(true);
     const g = geo(`q${kind}${detail}`, () => sculpt(beastCaps(kind), this.wolf ? (detail ? 0.055 : 0.075) : fox ? (detail ? 0.03 : 0.045) : detail ? 0.036 : 0.055, 0.07, fox ? 0.02 : wolf ? 0.07 : 0.085));
-    const n = `${GLSL_N3}`, C = wolf ? 'vec3(.25,.75,1.)' : 'vec3(1.,.27,.03)';
+    const n = `${GLSL_N3}`, C = wolf && !hot ? 'vec3(.25,.75,1.)' : 'vec3(1.,.27,.03)';
     const m = fox ? toon({ color: '#fff', rim: '#6fb4ff', rimGain: 0.55, rimPower: 3, uniforms: { uHeat: this.heat },
       paint: 'float leg = smoothstep(.6, .22, p.y), ear = smoothstep(1.56, 1.7, p.y), nose = smoothstep(1.45, 1.49, p.z); float und = smoothstep(1.15, .72, p.y); diffuseColor.rgb = mix(mix(vec3(.50,.56,.70), vec3(.20,.26,.48), und * .8), vec3(.03,.06,.24), max(max(leg * .95, ear), nose)) * (.72 + .5 * n3(vec3(p.x * 16., p.y * 16., p.z * 5.)));',
-      lit: 'float a = abs(n3(p * 3.4) - .5); float cr = smoothstep(.02, 0., a) * smoothstep(.5, .85, p.y) * smoothstep(1.02, .8, p.z); vec2 q = vec2(p.x, p.y - 1.375); float moon = smoothstep(.062, .05, length(q)) * smoothstep(.044, .056, length(q - vec2(0., .026))) * step(.95, p.z); glow = vec3(.22,.62,1.) * cr * (.5 + uHeat * 1.6) + vec3(.5,.35,1.) * moon * (1.6 + uHeat) + vec3(.2,.5,1.) * uHeat * .07;', name: 'fox' }) : toon({ color: '#fff', flat: true, rim: wolf ? '#9fd8ff' : '#ff6a2a', rimGain: wolf ? 0.5 : 0.6, rimPower: 2.6, uniforms: { uHeat: this.heat }, 
-      paint: wolf && cold ? 'float mo = smoothstep(.45, .7, n3(p * 4.) + (p.y - .9) * .5); diffuseColor.rgb = mix(vec3(.10,.17,.32), vec3(.62,.74,.92), mo) * (.75 + .45 * n3(p * 9.));' : wolf ? 'float mo = smoothstep(.55, .75, n3(p * 4.) + (p.y - .9) * .25); diffuseColor.rgb = mix(vec3(.13,.14,.19), vec3(.09,.15,.06), mo) * (.72 + .5 * n3(p * 9.));' : 'float st = smoothstep(.1, .3, abs(sin(p.z * 9. + sin(p.y * 5.) * 1.2 + abs(p.x) * 5.))); diffuseColor.rgb = mix(vec3(.006,.004,.006), vec3(.05,.034,.038), st) * (.65 + .7 * n3(p * 11.));',
+      lit: 'float a = abs(n3(p * 3.4) - .5); float cr = smoothstep(.02, 0., a) * smoothstep(.5, .85, p.y) * smoothstep(1.02, .8, p.z); vec2 q = vec2(p.x, p.y - 1.375); float moon = smoothstep(.062, .05, length(q)) * smoothstep(.044, .056, length(q - vec2(0., .026))) * step(.95, p.z); glow = vec3(.22,.62,1.) * cr * (.5 + uHeat * 1.6) + vec3(.5,.35,1.) * moon * (1.6 + uHeat) + vec3(.2,.5,1.) * uHeat * .07;', name: 'fox' }) : toon({ color: '#fff', flat: true, rim: wolf && !hot ? '#9fd8ff' : '#ff6a2a', rimGain: wolf ? 0.5 : 0.6, rimPower: 2.6, uniforms: { uHeat: this.heat }, 
+      paint: wolf && cold ? 'float mo = smoothstep(.45, .7, n3(p * 4.) + (p.y - .9) * .5); diffuseColor.rgb = mix(vec3(.10,.17,.32), vec3(.62,.74,.92), mo) * (.75 + .45 * n3(p * 9.));' : hot ? 'diffuseColor.rgb = mix(vec3(.05,.035,.05), vec3(.16,.10,.12), n3(p * 6.));' : wolf ? 'float mo = smoothstep(.55, .75, n3(p * 4.) + (p.y - .9) * .25); diffuseColor.rgb = mix(vec3(.13,.14,.19), vec3(.09,.15,.06), mo) * (.72 + .5 * n3(p * 9.));' : 'float st = smoothstep(.1, .3, abs(sin(p.z * 9. + sin(p.y * 5.) * 1.2 + abs(p.x) * 5.))); diffuseColor.rgb = mix(vec3(.006,.004,.006), vec3(.05,.034,.038), st) * (.65 + .7 * n3(p * 11.));',
       lit: `float a = abs(n3(p * ${wolf ? '4.5' : '5.2'}) - .5), b = abs(n3(p * ${wolf ? '9.' : '10.5'} + 7.) - .5); float cr = smoothstep(${wolf ? '.022' : '.036'}, 0., a) + smoothstep(.035, 0., b) * ${wolf ? '.25' : '.6'}; float under = smoothstep(1.15, .5, p.y); glow = ${C} * cr * (${wolf ? '.9' : '1.5'} + uHeat * 2.2) * (.55 + .45 * under) + vec3(1.,.75,.35) * pow(cr, 4.) * ${wolf ? '.0' : '.5'} + ${C} * uHeat * .1;`, name: wolf ? 'wolf' : 'tiger' });
     const ob = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { ob(s, r); s.fragmentShader = s.fragmentShader.replace('varying vec3 vRest;', `${n}\nvarying vec3 vRest;`); };
     const sk = new T.SkinnedMesh(g, m); sk.frustumCulled = false; root.add(sk); sk.updateMatrixWorld(true); sk.bind(new T.Skeleton(bones)); this.mats.push(m);
     // ---- เขี้ยว เล็บ ตา แผงหิน ----
-    const bone = toon({ color: fox ? '#dfe9ff' : wolf ? '#b9c2cc' : '#ffe9c9', rimGain: 0.3 }), eye = new T.MeshBasicMaterial({ color: wolf ? '#8fe6ff' : '#ffd24a' }), spike = toon({ color: cold && wolf ? '#a9c8ee' : wolf ? '#59606e' : '#241a1e', rim: wolf ? '#9fd8ff' : '#ff6a2a', rimGain: 1.1, flat: true }); this.mats.push(bone, spike);
+    const bone = toon({ color: fox ? '#dfe9ff' : wolf ? '#b9c2cc' : '#ffe9c9', rimGain: 0.3 }), eye = new T.MeshBasicMaterial({ color: wolf && !hot ? '#8fe6ff' : '#ffd24a' }), spike = toon({ color: hot ? '#3a2a30' : cold && wolf ? '#a9c8ee' : wolf ? '#59606e' : '#241a1e', rim: wolf && !hot ? '#9fd8ff' : '#ff6a2a', rimGain: 1.1, flat: true }); this.mats.push(bone, spike);
     const hang = (bn: Bn, mat: T.Material, l: { g: T.BufferGeometry; m: T.Matrix4 }[]) => { const o = new T.Mesh(merge(l), mat), j = JOINT[bn]; o.geometry.translate(-j[0], -j[1], -j[2]); this.b[bn].add(o); };
     const cone = (r: number, h: number) => new T.ConeGeometry(r, h, 5).translate(0, h / 2, 0), s2 = [-1, 1];
     hang('head', bone, s2.flatMap((s) => (wolf ? [{ g: cone(0.018, 0.09), m: mat4(s * 0.045, 1.14, 1.4, Math.PI) }] : [{ g: cone(0.03, 0.2), m: mat4(s * 0.075, 1.13, 1.36, Math.PI - 0.15) }, { g: cone(0.016, 0.07), m: mat4(s * 0.03, 1.1, 1.4, Math.PI) }])));
@@ -198,5 +199,5 @@ class Spirit implements Actor {
   dispose() { this.group.removeFromParent(); this.mats.forEach((m) => m.dispose()); }
 }
 /** f = บอสของช่วงนั้น ลูกน้องของจิ้งจอกเป็นร่างน้ำแข็ง */
-export function beast(k: EnemyKind, detail: number, f: Foe = 1): Actor { const cold = f === 2; return k === 'boss' && f === 3 ? new Dragon(detail) : k === 'boss' ? new Quad(cold ? 'fox' : 'tiger', cold ? 2.6 : 2.75, detail) : k === 'wolf' ? new Quad('wolf', 1.0, detail, cold) : new Spirit(k === 'lantern', cold); }
+export function beast(k: EnemyKind, detail: number, f: Foe = 1): Actor { const cold = f === 2; if (f === 4) { if (k === 'boss') return new Golem(detail); if (k === 'leaf') return new Imp(); if (k === 'wolf') return new Quad('wolf', 1.0, detail, false, true); } return k === 'boss' && f === 3 ? new Dragon(detail) : k === 'boss' ? new Quad(cold ? 'fox' : 'tiger', cold ? 2.6 : 2.75, detail) : k === 'wolf' ? new Quad('wolf', 1.0, detail, cold) : new Spirit(k === 'lantern', cold); }
 export const isTiger = (a: Actor): a is Actor & { mouth(o: T.Vector3): T.Vector3 } => 'mouth' in a;

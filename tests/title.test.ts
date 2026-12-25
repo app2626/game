@@ -9,7 +9,7 @@ import { Hits } from '../client/src/hits';
 const feat = (o: Partial<Feat> = {}): Feat => ({ win: true, stage: 1, tier: 1, cls: 'sword', friends: 1, ai: 1, time: 300, hurts: 20, revives: 0, mod: 0, ...o });
 const names = (got: number[]) => got.map((n) => TITLES[n - 1].name);
 describe('ฉายา', () => {
-  it('ลำดับห้ามเปลี่ยน เพราะเซฟเก็บเป็นตำแหน่ง', () => expect(TITLES.map((t) => t.name)).toEqual(['ผู้พิชิตพยัคฆ์', 'ผู้ล่าจิ้งจอก', 'ผู้สยบสองอสูร', 'ผู้ปราบมังกร', 'สหายร่วมรบ', 'แก๊งเมฆา', 'หนึ่งเดียวสยบฟ้า', 'มือชุบชีวิต', 'ดั่งสายลม', 'เงาไร้รอย', 'เจ้าศาสตรา', 'เหนือสวรรค์', 'เซียนไร้เทียมทาน', 'เจ้ายุทธภพ', 'ผู้ฝืนชะตา']));
+  it('ลำดับห้ามเปลี่ยน เพราะเซฟเก็บเป็นตำแหน่ง', () => expect(TITLES.map((t) => t.name)).toEqual(['ผู้พิชิตพยัคฆ์', 'ผู้ล่าจิ้งจอก', 'ผู้สยบสองอสูร', 'ผู้ปราบมังกร', 'สหายร่วมรบ', 'แก๊งเมฆา', 'หนึ่งเดียวสยบฟ้า', 'มือชุบชีวิต', 'ดั่งสายลม', 'เงาไร้รอย', 'เจ้าศาสตรา', 'เหนือสวรรค์', 'เซียนไร้เทียมทาน', 'เจ้ายุทธภพ', 'ผู้ฝืนชะตา', 'ผู้ดับเพลิงอเวจี']));
   it('แต่ละเงื่อนไขให้ฉายาตรงอัน', () => {
     const got = (o: Partial<Feat>) => names(award({ ...NEW_SAVE }, [feat(o)]).got);
     expect(got({})).toEqual(['ผู้พิชิตพยัคฆ์', 'สหายร่วมรบ']); expect(got({ stage: 4, friends: 0 })).toEqual(['ผู้ปราบมังกร']);
@@ -24,7 +24,7 @@ describe('ฉายา', () => {
   it('เซฟ: ค่าเพี้ยนถูกล้าง ใส่ได้เฉพาะที่มี', () => { expect(cleanSave({ tt: 5, tw: 3 })).toMatchObject({ tt: 5, tw: 3 }); expect(cleanSave({ tt: 5, tw: 2 }).tw).toBe(0); for (const x of [-1, NaN, Infinity, '9', null]) expect(cleanTitles(x)).toBe(0); expect(titleCount(cleanTitles(1e9))).toBeLessThanOrEqual(TITLES.length); expect(hasTitle(5, 3)).toBe(true); expect(hasTitle(5, 0)).toBe(false); });
   it('รหัสเซฟพาฉายาไปด้วย', () => { const s = cleanSave({ lv: 20, st: 3, w: 10, jade: 9999999, own: 1535, wear: 320, tt: 2 ** TITLES.length - 1, tw: 14 }); expect(decodeSave(encodeSave(s))).toEqual(s); });
   it('ข้อความรุ่นเก่าที่ไม่มีฉายายังเข้าห้องได้ และเลขมั่วกลายเป็นไม่ใส่', () => {
-    const hi = { t: 'hi', v: 9, key: 'a'.repeat(32), name: 'เพื่อน', cls: 'bow' }; expect(parseClientMsg(JSON.stringify(hi))).toMatchObject({ t: 'hi', title: 0 }); expect(parseClientMsg(JSON.stringify({ ...hi, title: 4 }))).toMatchObject({ title: 4 });
+    const hi = { t: 'hi', v: 10, key: 'a'.repeat(32), name: 'เพื่อน', cls: 'bow' }; expect(parseClientMsg(JSON.stringify(hi))).toMatchObject({ t: 'hi', title: 0 }); expect(parseClientMsg(JSON.stringify({ ...hi, title: 4 }))).toMatchObject({ title: 4 });
     for (const n of [-1, 99, 1.5, '4', null]) expect(parseClientMsg(JSON.stringify({ t: 'title', n }))).toEqual({ t: 'title', n: 0 });
   });
 });

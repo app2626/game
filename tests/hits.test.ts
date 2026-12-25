@@ -14,7 +14,7 @@ describe('ท่าที่โดนบ่อย', () => {
   });
   it('ทุกท่าที่ศัตรูใช้จริงมีชื่อและวิธีหลบ และทุกครั้งที่เจ็บมีท่ากำกับ', () => {
     const seen = new Set<string>();
-    for (const stage of [1, 2, 4]) for (let seed = 1; seed < 4; seed++) {
+    for (const stage of [1, 2, 4, 5]) for (let seed = 1; seed < 4; seed++) {
       const s = new Sim({ players: [{ id: 1, cls: 'sword' }, { id: 2, cls: 'fan' }], tier: 1, stage, seed }); s.setAuto(1, true); s.setAuto(2, true); let after = '';
       const run = (until: () => boolean) => { for (let i = 0; i < 4000 && !s.result && !until(); i++) { s.step(0.05); s.debug.ps.forEach((p) => { p.hp = p.max; }); let first = true; for (const e of s.drain()) { if (e.e === 'boom') { seen.add(e.move); after = e.move; first = false; } if (e.e === 'hurt') { expect(first).toBe(false); expect(MOVES[after]).toBeTruthy(); } } } };
       run(() => s.debug.es.some((e) => e.k === 'boss')); let k = 0; run(() => { const b = s.debug.es.find((e) => e.k === 'boss'); if (b) b.hp = b.max * (k++ < 500 ? 0.9 : k < 1300 ? 0.6 : 0.3); return k > 3000; });

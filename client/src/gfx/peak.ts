@@ -12,7 +12,7 @@ function ridge(x: number, z: number) {
   return sstep(0.7, 2.6, d) * (0.15 + n * 0.75) - sstep(lip, lip + 2.6, d) * (9 + n * 5) - sstep(lip, lip + 16, d) * 16;
 }
 /** ลายเมฆต่อขอบได้ทุกด้าน R = ก้อนใหญ่ G = ก้อนเล็ก */
-function cloudTex() {
+export function cloudTex() {
   const N = 256, r = rng(9), c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d')!; x.fillStyle = '#000'; x.fillRect(0, 0, N, N); x.globalCompositeOperation = 'lighter';
   for (const [n, lo, hi, ch, a] of [[70, 26, 62, '255,0,0', 0.3], [320, 7, 22, '0,255,0', 0.32]] as const) for (let i = 0; i < n; i++) { const px = r() * N, py = r() * N, s = lo + r() * (hi - lo); for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { const gx = px + ox, gy = py + oy; if (gx < -s || gy < -s || gx > N + s || gy > N + s) continue; const g = x.createRadialGradient(gx, gy, 0, gx, gy, s); g.addColorStop(0, `rgba(${ch},${a})`); g.addColorStop(1, `rgba(${ch},0)`); x.fillStyle = g; x.fillRect(gx - s, gy - s, s * 2, s * 2); } }
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t;

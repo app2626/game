@@ -109,18 +109,32 @@ export const DRAGON = {
   /** ทั้งลานโดน ยกเว้นในตาพายุ */
   storm: { warn: 2.6, again: 2, dmg: 170, eye: 4.6, n: 3 },
 };
+/** ขุนพลศิลา เน้นแย่งพื้นที่: อุกกาบาตทิ้งบ่อลาวาไว้บนลาน รอยแยกวิ่งใส่ทุกคน และคลื่นลาวาสามวงไล่ออกไป */
+export const GOLEM = {
+  name: 'ขุนพลศิลาอเวจี', hp: 25300, speed: 3.6,
+  /** ทุบค้อนลงข้างหน้า ด้านหลังปลอดภัย */
+  slam: { warn: 1.3, dmg: 150, r: 5.6, ahead: 4 },
+  /** ตกใส่ทุกคน กับจุดสุ่มอีก more จุด */
+  meteor: { warn: 1.6, dmg: 140, r: 3.1, more: 3 },
+  rift: { warn: 1.3, dmg: 140, len: 26, w: 3, n: 3, gap: 1 },
+  /** วงใน วงกลาง วงนอก ทีละวง ก้าวเข้าวงที่เพิ่งระเบิดแล้วปลอดภัย */
+  surge: { warn: 1.6, again: 1.3, dmg: 170, r: [6.5, 12.5] as const },
+};
+/** บ่อลาวาที่ค้างบนลาน: ยืนแช่แล้วโดนเป็นจังหวะ */
+export const POOL = { r: 2.6, time: 7, dmg: 40, every: 0.8, max: 8 };
 /** ด่านให้เลือก ทุกด่านใช้เส้นทางและลานบอสรูปเดียวกัน ต่างที่ฉาก ลำดับศัตรู และบอส */
-export type Foe = 1 | 2 | 3;
+export type Foe = 1 | 2 | 3 | 4;
 export const FOES: Record<Foe, { name: string; task: string }> = {
-  1: { name: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี' }, 2: { name: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง' }, 3: { name: DRAGON.name, task: 'ปราบมังกรเมฆาอัสนี' },
+  1: { name: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี' }, 2: { name: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง' }, 3: { name: DRAGON.name, task: 'ปราบมังกรเมฆาอัสนี' }, 4: { name: GOLEM.name, task: 'ปราบขุนพลศิลาอเวจี' },
 };
 /** foes = บอสที่ต้องสู้ตามลำดับ bonus = ตัวคูณ EXP และหยก ด่านที่ไม่มีระลอกเริ่มหน้าลานบอสเลย */
-export interface StageDef { name: string; boss: string; blurb: string; foes: Foe[]; bonus: number; waves: MobKind[][] }
+export interface StageDef { name: string; boss: string; blurb: string; foes: Foe[]; bonus: number; waves: MobKind[][]; /** ศัตรูมาเป็นฝูง: ตัวคูณจำนวน HP และดาเมจต่อตัว */ horde?: { n: number; hp: number; dmg: number } }
 export const STAGES: StageDef[] = [
   { name: 'หุบเขาใบไม้แดง', boss: BOSS.name, blurb: 'บอสพ่นไฟและกระโดดทับ ออกจากวงให้ทัน', foes: [1], bonus: 1, waves: [['leaf', 'leaf', 'lantern'], ['leaf', 'wolf', 'lantern'], ['wolf', 'leaf', 'wolf', 'lantern']] },
   { name: 'ทะเลสาบจันทร์เยือกแข็ง', boss: FOX.name, blurb: 'บอสหายตัวและปักหนามน้ำแข็ง ยืนในช่องว่าง แยกกันยืน', foes: [2], bonus: 1, waves: [['wolf', 'leaf', 'leaf'], ['lantern', 'leaf', 'wolf'], ['wolf', 'lantern', 'wolf', 'leaf']] },
   { name: 'ศึกสองอสูร', boss: 'พยัคฆ์ แล้วต่อด้วยจิ้งจอก', blurb: 'เจอบอสทันที ล้มตัวแรกแล้วพักสั้นๆ ก่อนตัวที่สองลงมา', foes: [1, 2], bonus: 1.5, waves: [] },
   { name: 'ยอดเขาเหนือเมฆ', boss: DRAGON.name, blurb: 'สายฟ้าไล่ตามและพายุทั้งลาน ขยับตลอดและวิ่งเข้าตาพายุ', foes: [3], bonus: 1, waves: [['lantern', 'leaf', 'leaf'], ['wolf', 'lantern', 'leaf'], ['wolf', 'lantern', 'wolf', 'leaf']] },
+  { name: 'หุบเหวลาวาราตรี', boss: GOLEM.name, blurb: 'ศัตรูมาเป็นฝูงใหญ่ บอสทิ้งบ่อลาวาไว้บนลาน อย่ายืนแช่', foes: [4], bonus: 1, waves: [['leaf', 'leaf', 'leaf', 'lantern'], ['leaf', 'leaf', 'wolf', 'leaf', 'lantern'], ['wolf', 'leaf', 'leaf', 'lantern', 'leaf']], horde: { n: 1.7, hp: 0.5, dmg: 0.6 } },
 ];
 /** ความยาก 4 ระดับ: เลเวลที่ปลดล็อก ตัวคูณศัตรู และรางวัลเมื่อชนะ */
 export const TIERS = [

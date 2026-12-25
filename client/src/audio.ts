@@ -25,7 +25,7 @@ function tune() {
   while (next < now + 0.35) { if (vol.m && !muted) next += band.play(mode, step, next, heat); else next += 0.1; step++; }
 }
 const lastAt: Record<string, number> = {};
-export type Sfx = 'tap' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'howl' | 'drake' | 'zap' | 'ult' | 'form' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'pluck' | 'chord' | 'harp' | 'still' | 'heart';
+export type Sfx = 'tap' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'howl' | 'drake' | 'quake' | 'zap' | 'ult' | 'form' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'pluck' | 'chord' | 'harp' | 'still' | 'heart';
 export function sfx(k: Sfx, v = 1) {
   if (!ac || ac.state !== 'running' || muted || !vol.s) return; const t = ac.currentTime; if (t - (lastAt[k] ?? -1) < 0.045) return; lastAt[k] = t; ring(kit, k, t, v);
 }
@@ -48,6 +48,7 @@ export function ring(K: Band, k: Sfx, t: number, v = 1) {
     case 'howl': for (const [f, d, g] of [[330, 0, 0.1], [496, 0.05, 0.06], [165, 0, 0.09]]) { K.tone(t + d, f * 0.8, f * 1.5, 0.45, g * v, 'triangle'); K.tone(t + d + 0.42, f * 1.5, f * 0.92, 1.1, g * v, 'triangle'); } K.hiss(t, 0.14 * v, 1.4, 1500, 700, 1.4); break;
     case 'drake': for (const [f, d, g] of [[118, 0, 0.17], [176, 0.05, 0.1], [59, 0, 0.16]]) { K.tone(t + d, f * 0.7, f * 1.9, 0.55, g * v, 'sawtooth'); K.tone(t + d + 0.5, f * 1.9, f * 0.8, 1.2, g * v, 'sawtooth'); } K.tone(t + 0.1, 700, 1250, 0.6, 0.035 * v, 'triangle'); K.hiss(t, 0.26 * v, 1.7, 500, 1500, 0.8); break;
     case 'zap': K.hiss(t, 0.42 * v, 0.09, 7200, 2600, 0.7, 'highpass'); K.hiss(t + 0.03, 0.4 * v, 0.85, 1300, 90, 0.6, 'lowpass'); K.tone(t, 160, 36, 0.5, 0.34 * v); break;
+    case 'quake': for (const [f, d, g] of [[52, 0, 0.24], [78, 0.06, 0.16], [41, 0.1, 0.2]]) K.tone(t + d, f * 1.25, f * 0.7, 1.5, g * v, 'sawtooth'); for (let i = 0; i < 6; i++) K.hiss(t + i * 0.16 + Math.random() * 0.05, 0.2 * v, 0.2, 300 + Math.random() * 500, 140, 0.8); K.hiss(t, 0.28 * v, 1.6, 240, 90, 0.6); K.tone(t, 70, 32, 0.7, 0.4 * v); break;
     case 'roar': for (const [f, d] of [[95, 0], [128, 0.04], [71, 0.02]]) K.tone(t + d, f * 1.5, f * 0.75, 1.25, 0.2 * v, 'sawtooth'); K.hiss(t, 0.3 * v, 1.3, 620, 240, 0.9); break;
     case 'ult': K.tone(t, 180, 720, 0.5, 0.12 * v, 'triangle'); K.hiss(t, 0.14 * v, 0.6, 400, 5200); run([5, 7, 9, 10, 12, 14], 0.045, 0.1, 0.28); break;
     // ไม้ตายและสกิลวงกว้าง แต่ละสายฟังออกว่าใครใช้
