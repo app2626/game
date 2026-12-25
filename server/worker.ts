@@ -18,7 +18,7 @@ function newCode() {
 export default {
   async fetch(req, env): Promise<Response> {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    if (!url.pathname.startsWith('/api/')) return new Response('ไม่พบไฟล์นี้', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } }); // มาถึงตรงนี้เฉพาะเมื่อไม่มีไฟล์ ห้ามส่งหน้าแรกแทน เพราะเครื่องจะจำผิดไปเป็นปี
     const origin = req.headers.get('origin');
     if (origin && new URL(origin).host !== url.host) return json({ why: 'origin' }, 403);
     try {

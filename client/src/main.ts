@@ -15,6 +15,7 @@ import { questButton, tally } from './quests';
 import { moveDialog, takeMove } from './move';
 import { note } from './records';
 import { Hits } from './hits';
+import { installButton, watchInstall } from './install';
 import { hasPerf, perfDialog, perfEnd, perfFrame, perfModel, perfRest, perfSnap, perfStart } from './perf';
 import type { Quest } from '../../shared/quest';
 import { coachAgain, coachDone } from './coach';
@@ -88,7 +89,7 @@ function menu(err?: EndWhy) {
   const gc = el('div', 'gc'), chip = () => gc.replaceChildren(growChip(cls, () => openGrow('me', chip)), shopButton(() => openShop(() => menu()))); chip();
   const inApp = /Line\/|FBAN|FBAV|FB_IAB|Instagram/i.test(navigator.userAgent);
   const panel = el('section', 'panel', [err && el('div', 'err', [el('b', '', WHY[err][0]), el('span', '', WHY[err][1]), err === 'version' && button('gold', 'โหลดหน้าใหม่', () => location.reload())], { role: 'alert' }), nm, classPicker(() => { const n = skillList(); info.replaceWith(n); info = n; stand(); court.play('me', 's1'); chip(); }), info, warn, ...acts, home, inApp && el('p', 'note', 'ถ้าภาพกระตุกหรือไม่มีเสียง ให้เปิดลิงก์นี้ใน Chrome หรือ Safari')]);
-  const e = el('main', 'menu', [el('header', '', [el('h1', '', 'เมฆาพันธะ'), el('p', '', 'รวมพลังปราบอสูรในตำนาน'), questButton()]), panel, gc, button('mini gear', [glyph(ICON.gear)], () => settings(() => { chip(); stand(); }), { 'aria-label': 'ตั้งค่า' })]);
+  const e = el('main', 'menu', [el('header', '', [el('h1', '', 'เมฆาพันธะ'), el('p', '', 'รวมพลังปราบอสูรในตำนาน'), questButton(), !PREVIEW && invited.length !== 6 && installButton(inApp)]), panel, gc, button('mini gear', [glyph(ICON.gear)], () => settings(() => { chip(); stand(); }), { 'aria-label': 'ตั้งค่า' })]);
   show(e); fit(panel); stand();
 }
 /** บอกกล้องว่าแผงบังตรงไหน ตัวละครจะได้อยู่กลางที่ว่าง */
@@ -199,7 +200,7 @@ async function boot() {
   try { await loadAll(step); } catch { return fatal('โหลดตัวละครไม่สำเร็จ', 'อินเทอร์เน็ตอาจสะดุด ลองใหม่อีกครั้ง', 'ลองอีกครั้ง', () => void boot()); }
   try { portraits = shootPortraits(renderer); step(); await breathe(); court = new Court(renderer, quality); step(); await breathe(); } catch (e) { console.error(e); return fatal('เปิดฉากไม่สำเร็จ', 'ลองโหลดใหม่ หรือเปิดใน Chrome หรือ Safari', 'โหลดใหม่', () => location.reload()); }
   resize(); addEventListener('resize', resize); let dx: number | null = null; canvas.addEventListener('pointerdown', (e) => { dx = e.clientX; }); addEventListener('pointermove', (e) => { if (dx !== null) { court.drag(e.clientX - dx); dx = e.clientX; } }); addEventListener('pointerup', () => { dx = null; }); for (const k of ['pointerdown', 'pointerup', 'click', 'touchend']) addEventListener(k, unlock); document.addEventListener('visibilitychange', () => { perfRest(); if (!document.hidden) void run?.awake(); }); addEventListener('keydown', unlock);
-  perfModel(); menu(); if (!PREVIEW) { const take = () => takeMove(() => { tellGrow(); link?.send({ t: 'wear', n: loadSave().wear }); if (!run && !room) menu(); }, toast); take(); addEventListener('hashchange', take); } last = performance.now();
+  if (!PREVIEW) watchInstall(); perfModel(); menu(); if (!PREVIEW) { const take = () => takeMove(() => { tellGrow(); link?.send({ t: 'wear', n: loadSave().wear }); if (!run && !room) menu(); }, toast); take(); addEventListener('hashchange', take); } last = performance.now();
   if (PREVIEW) void openChannel().then((c) => { channel = c; c?.onPeers(() => refresh(), () => { channel = null; refresh(); }); refresh(); }); requestAnimationFrame(loop);
   setTimeout(() => { if (!run && !room) prepare(wantStage()); }, 700);
 }

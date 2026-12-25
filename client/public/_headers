@@ -1,0 +1,8 @@
+# ชื่อไฟล์ใน assets มีรหัสตามเนื้อหา เนื้อหาเปลี่ยนชื่อก็เปลี่ยน จึงให้เครื่องจำได้ยาว
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+# ตัวละครชื่อเดิมเสมอ ให้จำหนึ่งวันแล้วแอบเช็กของใหม่ระหว่างใช้ของเดิม
+/heroes/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
