@@ -11,8 +11,8 @@ export interface Grow { lv: number; st: number; w: number; /** พลังข�
 export interface Save extends Grow { xp: number; core: number; jade: number; /** ของที่ซื้อแล้ว และสิ่งที่ใส่อยู่ ดู shop.ts */ own: number; wear: number; /** ฉายาที่มี (บิต) และที่ใส่อยู่ ดู title.ts */ tt: number; tw: number; /** อุปกรณ์ที่มี ดู gear.ts */ gb: number }
 export interface Reward { xp: number; jade: number; core: number }
 
-export const MAX_LV = 20, MAX_W = 10, GATES = [5, 10, 15], GATE_COST = [1, 3, 5];
-export const RANKS = ['ฝึกกาย', 'หลอมปราณ', 'สร้างแก่น', 'เซียนเมฆา'];
+export const MAX_LV = 40, MAX_W = 10, GATES = [5, 10, 15, 20, 30], GATE_COST = [1, 3, 5, 15, 30];
+export const RANKS = ['ฝึกกาย', 'หลอมปราณ', 'สร้างแก่น', 'เซียนเมฆา', 'จอมเซียน', 'เทพเมฆา'];
 export const NEW_SAVE: Readonly<Save> = { lv: 1, st: 0, w: 0, xp: 0, core: 0, jade: 0, own: 0, wear: 0, tt: 0, tw: 0, gb: 0 };
 const BIG = 9_999_999;
 

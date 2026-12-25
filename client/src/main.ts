@@ -2,7 +2,7 @@ import '@fontsource/charmonman/thai-700.css'; import '@fontsource/charmonman/lat
 import '@fontsource/bai-jamjuree/thai-500.css'; import '@fontsource/bai-jamjuree/latin-500.css'; import '@fontsource/bai-jamjuree/thai-700.css'; import '@fontsource/bai-jamjuree/latin-700.css';
 import './style.css';
 import * as T from 'three';
-import { CLASSES, CLASS_IDS, EMOTES, SAYS, STAGES, type ClassId, type SkillKey } from '../../shared/data';
+import { CLASSES, CLASS_IDS, EMOTES, SAYS, STAGES, TIERS, type ClassId, type SkillKey } from '../../shared/data';
 import { NAME_MAX, cleanName, type Member, type ServerMsg } from '../../shared/protocol';
 import { $ui, button, el, fmt, glyph, mmss } from './dom';
 import { ICON, icon } from './icons';
@@ -58,7 +58,7 @@ const tellTitle = () => link?.send({ t: 'title', n: loadSave().tw });
 const stand = () => court.set([{ key: 'me', cls, wear: loadSave().wear }]);
 /** กล่องอัปเกรด ใช้ได้ทั้งหน้าแรก ห้องรอ และหน้าสรุป */
 function openGrow(key: string, redraw: () => void) { sfx('tap'); growDialog(cls, (rank) => { tellGrow(); const got = earn(); if (got.length) { tellTitle(); toast(gotText(got).join(' · ')); } redraw(); if (!rank) return; sfx('ult'); court.burst(key); court.play(key, 's3'); toast(`ทะลวงขั้นสำเร็จ: ${RANKS[loadSave().st]}`); }); }
-const wantTier = () => Math.max(1, Math.min(4, Number(store.get('tier')) || 1)), wantStage = () => (STAGES[Number(store.get('stage')) - 1] ? Number(store.get('stage')) : 1);
+const wantTier = () => Math.max(1, Math.min(TIERS.length, Number(store.get('tier')) || 1)), wantStage = () => (STAGES[Number(store.get('stage')) - 1] ? Number(store.get('stage')) : 1);
 const keep = (stage: number, tier: number) => { store.set('stage', String(stage)); store.set('tier', String(tier)); prepare(stage); };
 /** สร้างฉากไว้ล่วงหน้าตอนอยู่หน้าเมนู ตอนเริ่มจะได้ไม่สะดุด */
 let prep = 0; function prepare(stage: number) { clearTimeout(prep); prep = window.setTimeout(() => { if (run) return; getValley(renderer, quality, stage); prep = window.setTimeout(() => { if (!run) warmBeasts(quality, stage, loadSave().wear); }, 600); }, 500); }

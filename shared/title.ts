@@ -25,6 +25,8 @@ export const TITLES: Title[] = [
   { name: 'เจ้ายุทธภพ', how: 'มีฉายาล้มบอสสี่ด่านแรกครบ', top: true, has: (s) => (s.tt & 15) === 15 },
   { name: 'ผู้ฝืนชะตา', how: 'ชนะโดยเปิดกติกาพิเศษ', won: (r) => r.mod > 0 },
   boss(5, 'ผู้ดับเพลิงอเวจี'),
+  { name: 'เทพเหนือเมฆา', how: 'ถึงเลเวล 40', top: true, has: (s) => s.lv >= 40 },
+  { name: 'ผู้พิชิตเก้าชั้นฟ้า', how: 'ชนะความยากระดับ 6', top: true, won: (r) => r.tier >= 6 },
 ];
 const ALL = 2 ** TITLES.length - 1;
 

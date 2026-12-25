@@ -255,3 +255,6 @@ a.gold { display: inline-flex; align-items: center; justify-content: center; tex
 /* การ์ดสัตว์ขี่บนจอแนวนอนเตี้ย */
 @media (max-height: 430px) and (orientation: landscape) { .shop .rides img { height: 66px; } }
 @media (max-width: 700px) and (orientation: landscape) { .shop .rides img { height: 50px; } .shop .rides b, .shop .dot b { font-size: 11px; letter-spacing: -.2px; } }
+/* ความยากหกระดับ: จอแนวนอนเตี้ยเรียงแถวละสาม แนวตั้งแถวละสอง */
+@media (max-height: 430px) and (orientation: landscape) { .tlist { grid-template-columns: repeat(3, 1fr); gap: 6px; } .tiers .tier { padding: 3px 10px; gap: 0 8px; line-height: 1.32; } .tiers .tier small { grid-column: 1 / -1; font-size: 11.5px; } .tiers .tier span { font-size: 12px; } }
+@media (orientation: portrait) { .tlist { grid-template-columns: 1fr 1fr; } .tiers .tier { grid-template-columns: 1fr; align-content: center; padding: 6px 10px; } .tiers .tier small { grid-column: 1; font-size: 11.5px; } }

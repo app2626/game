@@ -1,6 +1,6 @@
 /** หน้าจอการเติบโต: แถบเลเวล กล่องอัปเกรด เลือกระดับ รางวัล และรหัสเซฟ */
 import { STAGES, TIERS, type ClassId } from '../../shared/data';
-import { GATE_COST, MAX_LV, MAX_W, NEW_SAVE, RANKS, atGate, breakthrough, canGrow, cleanSave, decodeSave, encodeSave, growOf, need, rewardOf, statsOf, tierMax, upgradeWeapon, weaponCost, type Reward, type Save } from '../../shared/progress';
+import { GATES, GATE_COST, MAX_LV, MAX_W, NEW_SAVE, RANKS, atGate, breakthrough, canGrow, cleanSave, decodeSave, encodeSave, growOf, need, rewardOf, statsOf, tierMax, upgradeWeapon, weaponCost, type Reward, type Save } from '../../shared/progress';
 import { dropText } from './armory';
 import { $ui, button, el, fmt, glyph } from './dom';
 import { sfx } from './audio';
@@ -32,12 +32,12 @@ export function growDialog(cls: ClassId, changed: (rankUp: boolean) => void) {
     const s = loadSave(), a = statsOf(cls, growOf(s)), w = s.w < MAX_W ? statsOf(cls, { ...growOf(s), w: s.w + 1 }) : null, gate = atGate(s), cost = GATE_COST[s.st];
     const forge = button('gold', w ? [glyph(ICON.jade), fmt(weaponCost(s.w))] : 'เต็มแล้ว', () => apply(upgradeWeapon), { 'aria-label': w ? `อัปเกรดอาวุธ ใช้หยก ${weaponCost(s.w)}` : 'อาวุธเต็มแล้ว' }); forge.disabled = !upgradeWeapon(s);
     const rise = button('jade', [glyph(ICON.core), String(cost ?? '')], () => apply(breakthrough), { 'aria-label': `ทะลวงขั้น ใช้แก่นอัคคี ${cost}` }); rise.disabled = !breakthrough(s);
-    const nextGate = [5, 10, 15][s.st];
+    const nextGate = GATES[s.st];
     body.replaceChildren(
       el('div', 'gh', [el('h2', '', `Lv.${s.lv} ${RANKS[s.st]}`), purse(s)]), xpBar(s),
       el('dl', `stats${pulse ? ' pulse' : ''}`, [['พลังรวม', a.power], ['HP', a.hp], ['ATK', a.atk]].map(([k, v]) => el('div', '', [el('dt', '', String(k)), el('dd', '', fmt(Number(v)))]))),
       el('div', 'line', [el('div', '', [el('b', '', `อาวุธ +${s.w}`), el('small', '', w ? `+${s.w + 1} แล้ว ATK ${fmt(a.atk)} → ${fmt(w.atk)} ใช้ร่วมกันทุกสาย สำเร็จเสมอ` : 'ตีบวกครบ 10 ขั้นแล้ว')]), forge]),
-      cost === undefined ? el('p', 'note', 'ทะลวงครบทุกขั้นแล้ว') : el('div', 'line', [el('div', '', [el('b', '', `ทะลวงสู่ ${RANKS[s.st + 1]}`), el('small', '', gate ? (s.core >= cost ? 'HP และ ATK เพิ่ม 1.2 เท่า และขึ้นเลเวลต่อได้' : `ต้องใช้แก่นอัคคี ${cost} ชิ้น ชนะบอสได้รอบละ 1–2 ชิ้น`) : `ทำได้เมื่อถึงเลเวล ${nextGate}`)]), rise]),
+      cost === undefined ? el('p', 'note', 'ทะลวงครบทุกขั้นแล้ว') : el('div', 'line', [el('div', '', [el('b', '', `ทะลวงสู่ ${RANKS[s.st + 1]}`), el('small', '', gate ? (s.core >= cost ? 'HP และ ATK เพิ่ม 1.2 เท่า และขึ้นเลเวลต่อได้' : `ต้องใช้แก่นอัคคี ${cost} ชิ้น ชนะบอสได้รอบละ 1–3 ชิ้น`) : `ทำได้เมื่อถึงเลเวล ${nextGate}`)]), rise]),
       button('ghost', 'ปิด', () => b.remove()));
   };
   draw();
