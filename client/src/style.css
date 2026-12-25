@@ -222,3 +222,7 @@ a.gold { display: inline-flex; align-items: center; justify-content: center; tex
 .tcard { display: grid; align-content: center; gap: 1px; min-height: 56px; padding: 7px 11px; border-radius: 6px; text-align: left; color: var(--paper); background: #0c1230aa; box-shadow: 0 0 0 1px #cdd8ff33 inset; } .tcard b { color: #bfe6ff; } .tcard.top b { color: #ffd874; } .tcard small { font-size: 12px; line-height: 1.4; color: var(--mist); } .tcard.on { box-shadow: 0 0 0 2px var(--gold) inset; } .tcard.shut { opacity: .62; } .tcard.shut b { color: var(--mist); }
 @media (orientation: portrait) { .titles { top: 40px; } }
 @media (max-height: 430px) and (orientation: landscape) { .tdlg { padding: 13px 18px; gap: 8px; } }
+
+.extras { display: flex; flex-wrap: wrap; gap: 8px; }
+.brag { width: min(720px, 94vw, calc((92vh - 130px) * 1.9 + 40px)); min-width: 290px; } .brag img { display: block; width: 100%; height: auto; border-radius: 6px; -webkit-touch-callout: default; user-select: auto; -webkit-user-select: auto; }
+@media (max-height: 430px) and (orientation: landscape) { .brag { padding: 12px 16px; gap: 8px; } }
