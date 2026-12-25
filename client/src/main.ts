@@ -15,7 +15,8 @@ import { questButton, tally } from './quests';
 import { moveDialog, takeMove } from './move';
 import { note } from './records';
 import { Hits } from './hits';
-import { installButton, watchInstall } from './install';
+import { fromIcon, installButton, watchInstall } from './install';
+import { code6, codeIn, forget, lastRoom, inRoom } from './rejoin';
 import { hasPerf, perfDialog, perfEnd, perfFrame, perfModel, perfRest, perfSnap, perfStart } from './perf';
 import type { Quest } from '../../shared/quest';
 import { coachAgain, coachDone } from './coach';
@@ -33,7 +34,6 @@ const WHY: Record<EndWhy, [string, string]> = {
   full: ['ห้องนี้เต็มแล้ว', 'หนึ่งห้องเล่นได้ 4 คน ลองสร้างห้องใหม่แล้วชวนเพื่อนเข้าไป'], gone: ['ไม่พบห้องนี้', 'รหัสอาจผิด หรือห้องปิดไปแล้ว'], version: ['เกมมีเวอร์ชันใหม่', 'โหลดหน้าใหม่แล้วเข้าห้องเดิมได้เลย'], idle: ['ห้องปิดแล้ว', 'ไม่มีใครขยับนาน 15 นาที'],
   replaced: ['เปิดเกมไว้ที่อื่น', 'คุณเข้าห้องนี้จากอีกหน้าต่างหนึ่งแล้ว'], spam: ['การเชื่อมต่อถูกตัด', 'ส่งคำสั่งถี่เกินไป ลองเข้าห้องอีกครั้ง'], bye: ['ออกจากห้องแล้ว', ''], net: ['เชื่อมต่อไม่ได้', 'ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง'], quota: ['วันนี้ลานฝึกเต็มแล้ว', 'เปิดอีกครั้ง 07:00 น. ระหว่างนี้เล่นโหมดฝึกได้'], busy: ['สร้างห้องถี่เกินไป', 'รอสักครู่แล้วลองใหม่'], left: ['ห้องปิดแล้ว', 'หัวหน้าห้องออกไปหรือเน็ตหลุดนานเกินไป สร้างห้องใหม่แล้วชวนกันอีกรอบได้เลย'],
 };
-const code6 = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 let cls = (CLASS_IDS.includes(store.get('cls') as ClassId) ? store.get('cls') : 'sword') as ClassId, name = cleanName(store.get('name')) ?? '', renderer: T.WebGLRenderer, portraits: Record<ClassId, string>, court: Court, quality: Quality = 1, scale = 1;
 let link: Link | null = null, run: Run | null = null, room: Extract<ServerMsg, { t: 'room' }> | null = null, screen: HTMLElement | null = null, local = false, result: Extract<ServerMsg, { t: 'end' }> | null = null, tagEls: { key: string; e: HTMLElement }[] = [], runNames = new Map<number, Member>(), wait = 0, prize: { r: Reward; before: Save; after: Save; quests: Quest[]; rec: string } | null = null, smooth = '', channel: Channel | null | undefined, refresh = () => {}, shopping = false; const jobs: (() => void)[] = [], thumbs = new Map<string, string>();
 
@@ -71,13 +71,17 @@ function classPicker(on: (c: ClassId) => void) { const row = el('div', 'classes'
 function skillList() { const C = CLASSES[cls]; return el('div', 'skills', [el('p', 'blurb', C.blurb), el('ul', '', (['s1', 's2', 's3'] as SkillKey[]).map((k) => el('li', '', [glyph(icon(cls, k)), el('div', '', [el('b', '', C.skills[k].name), el('span', '', C.skills[k].hint)])])))]); }
 function menu(err?: EndWhy) {
   music('calm'); result = null; const invited = PREVIEW ? '' : code6(params.get('r') ?? ''); let info = skillList();
-  const nm = el('input', '', [], { type: 'text', placeholder: 'ตั้งชื่อเล่น 2–16 ตัวอักษร', maxlength: String(NAME_MAX * 3), autocomplete: 'nickname', 'aria-label': 'ชื่อเล่น', enterkeyhint: 'done' }); nm.value = name; const warn = el('p', 'warn', '', { role: 'alert' }), code = el('input', 'code', [], { type: 'text', placeholder: 'รหัสห้อง', maxlength: '8', autocomplete: 'off', autocapitalize: 'characters', 'aria-label': 'รหัสห้อง' });
+  const nm = el('input', '', [], { type: 'text', placeholder: 'ตั้งชื่อเล่น 2–16 ตัวอักษร', maxlength: String(NAME_MAX * 3), autocomplete: 'nickname', 'aria-label': 'ชื่อเล่น', enterkeyhint: 'done' }); nm.value = name; const warn = el('p', 'warn', '', { role: 'alert' }), code = el('input', 'code', [], { type: 'text', placeholder: 'รหัสห้อง', maxlength: '400', autocomplete: 'off', autocapitalize: 'characters', 'aria-label': 'รหัสห้อง' });
   const ok = () => { const v = cleanName(nm.value); if (!v) { warn.textContent = 'ใส่ชื่อเล่น 2–16 ตัวอักษรก่อนนะ'; nm.focus(); return false; } name = v; store.set('name', v); unlock(); sfx('tap'); return true; };
   const make = async (b: HTMLButtonElement) => { if (!ok()) return; goWide(); b.disabled = true; b.textContent = 'กำลังเปิดห้อง…'; try { if (PREVIEW) hostRoom(); else join(await createRoom()); } catch (e) { menu(typeof e === 'string' ? (e as EndWhy) : 'net'); } };
-  const joinB = () => { const c = code6(code.value); if (c.length !== 6) { warn.textContent = 'รหัสห้องมี 6 ตัว'; code.focus(); return; } if (ok()) { goWide(); join(c); } };
+  const joinB = () => { const c = codeIn(code.value); if (c.length !== 6) { warn.textContent = 'รหัสห้องมี 6 ตัว หรือวางลิงก์ชวนทั้งลิงก์ก็ได้'; code.focus(); return; } if (ok()) { goWide(); join(c); } };
+  /** เปิดจากไอคอนแล้วช่องยังว่าง ปุ่มนี้หยิบลิงก์ที่คัดลอกมาให้เลย */
+  const canPaste = !PREVIEW && fromIcon() && !!navigator.clipboard?.readText, joinBtn = button('ghost', '', () => { if (!canPaste || code.value) return joinB(); navigator.clipboard.readText().then((t) => { const c = codeIn(t); if (c.length !== 6) { warn.textContent = 'ยังไม่มีลิงก์ชวน คัดลอกลิงก์จากแชตก่อนแล้วกดอีกครั้ง'; return; } code.value = c; label(); joinB(); }).catch(() => { warn.textContent = 'กดค้างที่ช่องรหัสห้อง แล้วเลือกวาง'; code.focus(); }); }), label = () => { joinBtn.textContent = canPaste && !code.value ? 'วางลิงก์ชวน' : 'เข้าห้อง'; }; label();
+  code.addEventListener('input', () => { if (code.value.length > 6) { const c = codeIn(code.value); if (c) code.value = c; } warn.textContent = ''; label(); });
+  const last = PREVIEW || invited.length === 6 ? '' : lastRoom(), back = last && button('gold', `กลับเข้าห้อง ${last}`, () => { if (ok()) { goWide(); join(last); } });
   code.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinB(); }); nm.addEventListener('keydown', (e) => { if (e.key === 'Enter') nm.blur(); }); nm.addEventListener('input', () => { const v = cleanName(nm.value); if (v) { name = v; store.set('name', v); } });
   const practice = button(PREVIEW ? 'gold' : 'ghost', PREVIEW ? 'เริ่มลุย' : 'ฝึกคนเดียว', () => { if (!ok()) return; questDialog(wantStage(), wantTier(), 'เริ่มลุย', (s, n) => { goWide(); solo(s, n); }); });
-  const create = button(invited.length === 6 ? 'ghost' : 'gold', 'สร้างห้อง', () => void make(create)), inv = button('gold', `เข้าห้อง ${invited}`, () => { if (ok()) { goWide(); join(invited); } });
+  const create = button(invited.length === 6 || last ? 'ghost' : 'gold', 'สร้างห้อง', () => void make(create)), inv = button('gold', `เข้าห้อง ${invited}`, () => { if (ok()) { goWide(); join(invited); } });
   const online = el('div', 'online'); let shown = '';
   refresh = () => {
     if (!online.isConnected && shown) return; const rooms = channel ? openRooms(channel) : [], k = JSON.stringify([channel === undefined ? 0 : !!channel, rooms]); if (k === shown) return; shown = k;
@@ -85,7 +89,7 @@ function menu(err?: EndWhy) {
   };
   if (PREVIEW) refresh();
   const home = PREVIEW && button('chip', 'เล่นกับเพื่อนที่เว็บหลัก', () => { sfx('tap'); moveDialog(true); });
-  const acts = PREVIEW ? [online] : [invited.length === 6 && inv, el('div', 'row', [create, practice]), invited.length !== 6 && el('div', 'row join', [code, button('ghost', 'เข้าห้อง', joinB)])];
+  const acts = PREVIEW ? [online] : [invited.length === 6 && inv, back, el('div', 'row', [create, practice]), invited.length !== 6 && el('div', 'row join', [code, joinBtn])];
   const gc = el('div', 'gc'), chip = () => gc.replaceChildren(growChip(cls, () => openGrow('me', chip)), shopButton(() => openShop(() => menu()))); chip();
   const inApp = /Line\/|FBAN|FBAV|FB_IAB|Instagram/i.test(navigator.userAgent);
   const panel = el('section', 'panel', [err && el('div', 'err', [el('b', '', WHY[err][0]), el('span', '', WHY[err][1]), err === 'version' && button('gold', 'โหลดหน้าใหม่', () => location.reload())], { role: 'alert' }), nm, classPicker(() => { const n = skillList(); info.replaceWith(n); info = n; stand(); court.play('me', 's1'); chip(); }), info, warn, ...acts, home, inApp && el('p', 'note', 'ถ้าภาพกระตุกหรือไม่มีเสียง ให้เปิดลิงก์นี้ใน Chrome หรือ Safari')]);
@@ -103,13 +107,13 @@ function settings(changed: () => void) {
 }
 
 // ---------- ห้องรอ ----------
-const handlers = { msg: onMsg, state: (s: 'on' | 'retry' | 'away') => { run?.hud.retry(s === 'retry'); run?.pause(s === 'away'); perfRest(); document.body.classList.toggle('waiting', s === 'away'); document.body.classList.toggle('offline', s === 'retry'); if (s === 'retry' && !run && !room) connecting('กำลังเชื่อมต่อใหม่…'); }, end: (w: EndWhy) => { leaveRun(); link = null; room = null; document.body.classList.remove('offline', 'waiting'); if (w === 'gone' || w === 'full') { setUrl(null); params.delete('r'); } menu(w === 'bye' ? undefined : w); } };
+const handlers = { msg: onMsg, state: (s: 'on' | 'retry' | 'away') => { run?.hud.retry(s === 'retry'); run?.pause(s === 'away'); perfRest(); document.body.classList.toggle('waiting', s === 'away'); document.body.classList.toggle('offline', s === 'retry'); if (s === 'retry' && !run && !room) connecting('กำลังเชื่อมต่อใหม่…'); }, end: (w: EndWhy) => { leaveRun(); link = null; room = null; document.body.classList.remove('offline', 'waiting'); if (w === 'gone' || w === 'full' || w === 'left' || w === 'bye') forget(); if (w === 'gone' || w === 'full') { setUrl(null); params.delete('r'); } menu(w === 'bye' ? undefined : w); } };
 document.addEventListener('visibilitychange', () => { if (!(link instanceof HostLink)) return; link.pause(document.hidden); if (!document.hidden && run && !run.ended && room && room.members.filter((m) => !m.bot && m.on).length > 1) run.hud.toast('เกมหยุดรอคุณอยู่ ไปกันต่อ!'); });
 function connecting(t: string) { show(el('main', 'wait', [el('div', 'spin'), el('p', '', t), button('ghost', 'ยกเลิก', quit)])); }
 function join(code: string) { local = false; room = null; params.set('r', code); setUrl(code); connecting('กำลังเข้าห้อง…'); if (PREVIEW) { if (channel) link = new GuestLink(channel, code, { key: playerKey('peer'), ...self() }, handlers); else menu('net'); } else link = new WsLink(code, { key: playerKey(), ...self() }, handlers); }
 function hostRoom() { if (!channel) return menu('net'); local = false; room = null; connecting('กำลังเปิดห้อง…'); link = new HostLink(channel, newCode(), { key: playerKey('peer'), ...self() }, handlers); link.send({ t: 'tier', n: wantTier() }); link.send({ t: 'stage', n: wantStage() }); link.send({ t: 'bots', n: Number(store.get('bots')) || 0 }); }
 function solo(stage: number, tier: number) { store.set('stage', String(stage)); store.set('tier', String(tier)); local = true; room = null; link = new LocalLink({ key: playerKey(), ...self() }, 2, handlers); link.send({ t: 'tier', n: tier }); link.send({ t: 'stage', n: stage }); connecting(`กำลังเข้าสู่${STAGES[stage - 1].name}…`); setTimeout(() => link?.send({ t: 'start' }), 60); }
-function quit() { const l = link; link = null; l?.close(); leaveRun(); room = null; document.body.classList.remove('offline', 'waiting'); params.delete('r'); setUrl(null); menu(); }
+function quit() { if (!local) forget(); const l = link; link = null; l?.close(); leaveRun(); room = null; document.body.classList.remove('offline', 'waiting'); params.delete('r'); setUrl(null); menu(); }
 function invite() {
   sfx('tap'); const step = (n: string, t: string) => el('li', '', [el('b', '', n), el('span', '', t)]), box = el('div', 'ask', [el('div', 'card', [el('h2', '', 'ชวนเพื่อนเข้าห้อง'), el('p', '', 'ห้องในหน้านี้เข้าได้เฉพาะคนที่คุณเชิญผ่าน Claude ถ้าเพื่อนไม่มีบัญชี ให้ไปสร้างห้องที่เว็บหลักแทน'), button('jade', 'ไปเว็บหลักพร้อมเลเวลเดิม', () => { box.remove(); moveDialog(true); }), el('h3', '', 'ถ้าจะเล่นที่นี่'), el('ol', 'steps', [step('1', 'เจ้าของเกมกดปุ่มแชร์ (Share) ของ Claude แล้วใส่อีเมลเพื่อน ทำครั้งเดียวต่อคน'), step('2', 'เพื่อนเปิดลิงก์ด้วยบัญชี Claude ของตัวเอง'), step('3', `เพื่อนตั้งชื่อ แล้วแตะ "ห้องของ ${name}" ในหน้าแรก`)]), el('p', 'note', 'เปิดหน้านี้ค้างไว้ระหว่างเล่น ถ้าหัวหน้าห้องปิดหน้า ห้องจะปิดด้วย'), button('gold', 'เข้าใจแล้ว', () => box.remove())])]); ui.append(box);
 }
@@ -143,6 +147,7 @@ function lobby() {
 
 // ---------- ข้อความจากห้อง ----------
 function onMsg(m: ServerMsg) {
+  if (!PREVIEW && !local && link?.code) inRoom(link.code);
   if (m.t === 'room') {
     if (m.phase === 'lobby' && !local && room?.stage !== m.stage) prepare(m.stage); room = m; const me = m.members.find((x) => x.id === m.you)!;
     if (m.phase === 'run' && me.run) { if (!run) startRun(m); else run.members(m.members); m.members.forEach((x) => runNames.set(x.id, x)); }

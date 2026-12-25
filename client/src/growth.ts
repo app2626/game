@@ -60,12 +60,13 @@ export function rewardBox(r: Reward, before: Save, after: Save, extra: string[] 
 export function saveSection(changed: () => void) {
   const root = el('div', 'saves');
   const draw = (msg = '', bad = false) => {
-    const code = encodeSave(loadSave()), out = el('input', 'link', [], { readonly: '', 'aria-label': 'รหัสเซฟของคุณ' }), inp = el('input', '', [], { type: 'text', placeholder: 'วางรหัสเซฟที่จดไว้', autocomplete: 'off', autocapitalize: 'characters', maxlength: '80', 'aria-label': 'รหัสเซฟที่จะกู้' }); out.value = code;
+    const code = encodeSave(loadSave()), out = el('input', 'link', [], { readonly: '', 'aria-label': 'รหัสเซฟของคุณ' }), inp = el('input', '', [], { type: 'text', placeholder: 'วางรหัสเซฟที่จดไว้', autocomplete: 'off', autocapitalize: 'characters', maxlength: '400', 'aria-label': 'รหัสเซฟที่จะกู้' }); out.value = code;
     const put = (s: Save, t: string) => { putSave(s); changed(); draw(t); };
     const sure = (q: string, yes: string, on: () => void) => { root.replaceChildren(el('p', '', q), el('div', 'row', [button('ghost', 'ยกเลิก', () => draw()), button('gold', yes, on)])); };
     root.replaceChildren(el('p', 'note', store.keeps ? 'เลเวลและของเก็บไว้ในเครื่องนี้ ถ้าจะย้ายเครื่อง ให้จดรหัสนี้ไว้ รหัสเปลี่ยนทุกครั้งที่ก้าวหน้า' : 'เครื่องนี้ไม่ยอมให้เกมจำเซฟ ปิดหน้าแล้วจะหาย จดรหัสนี้ไว้ก่อนออกทุกครั้ง'),
       el('div', 'row', [out, button('chip', 'คัดลอก', () => { out.select(); navigator.clipboard?.writeText(code).then(() => draw('คัดลอกแล้ว')).catch(() => draw('คัดลอกเองไม่ได้ กดค้างที่รหัสแล้วเลือกคัดลอก', true)); })]),
-      el('div', 'row', [inp, button('chip', 'กู้เซฟ', () => { const s = decodeSave(inp.value); if (!s) return draw('รหัสไม่ถูกต้อง ตรวจตัวอักษรอีกครั้ง', true); sure(`ใช้เซฟเลเวล ${s.lv} แทนเลเวล ${loadSave().lv} ในเครื่องนี้?`, 'ใช้เซฟนี้', () => put(s, 'กู้เซฟแล้ว')); })]),
+      el('div', 'row', [inp, button('chip', 'กู้เซฟ', () => { const s = decodeSave(inp.value.replace(/^.*#save=/s, '')); // วางลิงก์ย้ายเครื่องทั้งลิงก์ก็ได้
+         if (!s) return draw('รหัสไม่ถูกต้อง ตรวจตัวอักษรอีกครั้ง', true); sure(`ใช้เซฟเลเวล ${s.lv} แทนเลเวล ${loadSave().lv} ในเครื่องนี้?`, 'ใช้เซฟนี้', () => put(s, 'กู้เซฟแล้ว')); })]),
       el('p', bad ? 'warn' : 'news', msg, { role: 'status' }), button('chip', 'ลบเซฟแล้วเริ่มใหม่', () => sure('ลบเลเวล หยก อาวุธ และชุดทั้งหมดในเครื่องนี้? กู้คืนได้ด้วยรหัสเซฟที่จดไว้เท่านั้น', 'ลบเซฟ', () => put({ ...NEW_SAVE }, 'เริ่มใหม่แล้ว'))));
   };
   draw(); return root;

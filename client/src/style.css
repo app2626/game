@@ -213,3 +213,4 @@ a.gold { display: inline-flex; align-items: center; justify-content: center; tex
 .keep { flex-wrap: nowrap; } .keep .link { flex: 1 1 auto; min-width: 0; } .keep .chip { flex: 0 0 auto; }
 @media (orientation: portrait) { .inst { margin: 6px 12px 0; } }
 @media (max-height: 430px) and (orientation: landscape) { .report .how { font-size: 13.5px; } .report .how li { margin-bottom: 2px; } .report .news:empty { display: none; } }
+@media (max-height: 345px) and (orientation: landscape) { .menu .blurb { display: none; } .menu .panel { gap: 5px; } }
