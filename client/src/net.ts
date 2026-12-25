@@ -7,9 +7,9 @@ import { ARENA } from '../../shared/world';
 export type EndWhy = CloseWhy | 'net' | 'quota' | 'busy' | 'left';
 export interface Handlers { msg(m: ServerMsg): void; /** away = หัวหน้าห้องสลับไปแอปอื่น เกมหยุดรอ */ state(s: 'on' | 'retry' | 'away'): void; end(why: EndWhy): void }
 export interface Link { send(m: ClientMsg): void; close(): void; code: string | null }
-export interface Me { key: string; name: string; cls: ClassId; g: Grow; wear: number }
+export interface Me { key: string; name: string; cls: ClassId; g: Grow; wear: number; title: number }
 /** จำค่าล่าสุดไว้ใช้ตอนต่อใหม่ */
-export function note(me: Me, m: ClientMsg) { if (m.t === 'cls') me.cls = m.cls; if (m.t === 'grow') me.g = m.g; if (m.t === 'wear') me.wear = m.n; }
+export function note(me: Me, m: ClientMsg) { if (m.t === 'cls') me.cls = m.cls; if (m.t === 'grow') me.g = m.g; if (m.t === 'wear') me.wear = m.n; if (m.t === 'title') me.title = m.n; }
 
 export async function createRoom(): Promise<string> {
   let r: Response;

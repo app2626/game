@@ -4,6 +4,7 @@ import { CLASS_IDS, FOES, STAGES, TIERS, type ClassId, type EnemyKind, type Foe 
 import { VERSION, cleanName, type ClientMsg, type ServerMsg } from '../../shared/protocol';
 import { MAX_PLAYERS, RoomCore } from '../../shared/room';
 import { cleanWear } from '../../shared/shop';
+import { cleanTitle } from '../../shared/title';
 import type { Ev, Snap } from '../../shared/sim';
 import { note, type Handlers, type Link, type Me } from './net';
 
@@ -139,7 +140,7 @@ export class GuestLink implements Link {
   private take(b: Bag) {
     if (b.t === 'room') {
       const you = bag(b.ids)?.[this.c]; if (typeof you !== 'number' || !Array.isArray(b.members) || typeof b.host !== 'number' || (b.phase !== 'run' && b.phase !== 'lobby')) return;
-      const members = b.members.map(bag).flatMap((x) => { const name = cleanName(x?.name); return x && name && typeof x.id === 'number' && CLASS_IDS.includes(x.cls as ClassId) ? [{ id: x.id, name, cls: x.cls as ClassId, lv: typeof x.lv === 'number' ? x.lv : 1, wear: cleanWear(x.wear), ready: x.ready === true, on: x.on === true, run: x.run === true, ...(x.bot === true && { bot: true }) }] : []; });
+      const members = b.members.map(bag).flatMap((x) => { const name = cleanName(x?.name); return x && name && typeof x.id === 'number' && CLASS_IDS.includes(x.cls as ClassId) ? [{ id: x.id, name, cls: x.cls as ClassId, lv: typeof x.lv === 'number' ? x.lv : 1, wear: cleanWear(x.wear), title: cleanTitle(x.title), ready: x.ready === true, on: x.on === true, run: x.run === true, ...(x.bot === true && { bot: true }) }] : []; });
       if (!members.some((x) => x.id === you)) return; if (!this.ever) { this.ever = true; this.lost = 0; this.h.state(this.away ? 'away' : 'on'); }
       return this.h.msg({ t: 'room', you, host: b.host, phase: b.phase, tier: TIERS[Number(b.tier) - 1] ? Number(b.tier) : 1, stage: STAGES[Number(b.stage) - 1] ? Number(b.stage) : 1, members });
     }

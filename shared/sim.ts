@@ -27,7 +27,8 @@ export type Ev =
   | { e: 'bind'; id: number; dur: number }
   | { e: 'dodge'; p: number }
   | { e: 'kill'; id: number; k: EnemyKind }
-  | { e: 'down' | 'up' | 'gone' | 'back'; p: number }
+  | { e: 'down' | 'gone' | 'back'; p: number }
+  | { e: 'up'; p: number; /** คนที่ช่วยชุบจนลุก */ by?: number[] }
   | { e: 'wave'; n: number }
   | { e: 'clear'; n: number }
   | { e: 'boss' }
@@ -595,24 +596,24 @@ export class Sim {
   }
   private canSelf = (p: Player) => this.size === 1 && p.st === 'down' && !p.selfUsed;
   private revives(dt: number) {
-    const claimed = new Set<number>();
+    const claimed = new Map<number, number[]>();
     for (const h of this.alive()) {
       if (!h.helping) continue;
       const d = this.ps.filter((p) => p.st === 'down').map((p) => ({ p, d: Math.hypot(p.x - h.x, p.z - h.z) })).sort((a, b) => a.d - b.d)[0];
-      if (d && d.d <= REVIVE_RANGE) claimed.add(d.p.id); else h.helping = false;
+      if (d && d.d <= REVIVE_RANGE) claimed.set(d.p.id, [...(claimed.get(d.p.id) ?? []), h.id]); else h.helping = false;
     }
     for (const p of this.ps) {
       if (p.st !== 'down') continue;
       if (this.canSelf(p)) p.rev += dt; else p.rev = claimed.has(p.id) ? p.rev + dt : 0;
       if (p.rev < REVIVE_TIME - 1e-6) continue;
       if (this.size === 1) p.selfUsed = true;
-      this.standUp(p);
+      this.standUp(p, claimed.get(p.id));
     }
     if (!this.ps.some((p) => p.st === 'down')) for (const h of this.ps) h.helping = false;
   }
-  private standUp(p: Player) {
+  private standUp(p: Player, by?: number[]) {
     p.shield = 0; p.st = 'ok'; p.hp = Math.round(p.max * REVIVE_HP); p.rev = 0; p.safeUntil = this.t + 1.5; p.fix++;
-    this.evs.push({ e: 'up', p: p.id });
+    this.evs.push({ e: 'up', p: p.id, ...(by && { by }) });
   }
   private finish(win: boolean) {
     if (this.result) return;

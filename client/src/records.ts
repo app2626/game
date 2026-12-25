@@ -3,7 +3,7 @@ import { beat, cleanBook, recOf, teamText, type Rec } from '../../shared/record'
 import { mmss } from './dom';
 import { store } from './store';
 
-function book() { try { return cleanBook(JSON.parse(store.get('rec') ?? 'null')); } catch { return {}; } }
+export function book() { try { return cleanBook(JSON.parse(store.get('rec') ?? 'null')); } catch { return {}; } }
 /** จดเวลาหลังชนะ คืนข้อความไว้บอกในหน้าสรุป */
 export function note(stage: number, tier: number, r: Rec): string {
   const x = beat(book(), stage, tier, r); if (!x.best) return `สถิติเร็วสุดของด่านนี้ ${mmss(x.old!.t)} นาที`;

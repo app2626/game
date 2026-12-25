@@ -10,7 +10,7 @@ export const IDLE_AFTER = 15 * 60_000;
 export const MAX_PLAYERS = 4;
 
 interface M {
-  id: number; key: string; conn: string | null; name: string; cls: ClassId; g: Grow; wear: number; ready: boolean; seq: number;
+  id: number; key: string; conn: string | null; name: string; cls: ClassId; g: Grow; wear: number; title: number; ready: boolean; seq: number;
   offAt: number; run: boolean; auto: boolean; left: boolean; chatAt: number;
 }
 interface Bot { id: number; cls: ClassId; pal: Pal }
@@ -61,6 +61,7 @@ export class RoomCore {
       case 'cls': if (!this.sim || !m.run) { m.cls = msg.cls; m.ready = false; this.tell(); } break;
       case 'grow': m.g = msg.g; this.tell(); break; // ระหว่างลุยมีผลรอบถัดไป เพราะค่าพลังถูกล็อกตอนเริ่ม
       case 'wear': if (msg.n !== m.wear) { m.wear = msg.n; this.tell(); } break;
+      case 'title': if (msg.n !== m.title) { m.title = msg.n; this.tell(); } break;
       case 'tier': if (!this.sim && m.id === this.host && msg.n !== this.want) { this.want = msg.n; this.tell(); } break;
       case 'stage': if (!this.sim && m.id === this.host && msg.n !== this.stage) { this.stage = msg.n; this.tell(); } break;
       case 'bots': if (!this.sim && m.id === this.host && msg.n !== this.wantBots) { this.wantBots = msg.n; this.tell(); } break;
@@ -87,7 +88,7 @@ export class RoomCore {
     this.tell();
   }
 
-  private join(conn: string, h: { v: number; key: string; name: string; cls: ClassId; g: Grow; wear: number }) {
+  private join(conn: string, h: { v: number; key: string; name: string; cls: ClassId; g: Grow; wear: number; title: number }) {
     if (h.v !== VERSION) return this.kick(conn, 'version');
     const now = this.o.now();
     if (this.pausedAt) { // ไม่มีใครอยู่เลยช่วงหนึ่ง เวลาหยุดเดิน
@@ -98,14 +99,14 @@ export class RoomCore {
     let m = this.ms.find((x) => x.key === h.key);
     if (m) {
       if (m.conn) { const old = m.conn; m.conn = null; this.kick(old, 'replaced'); }
-      m.conn = conn; m.name = h.name; m.g = h.g; m.wear = h.wear;
+      m.conn = conn; m.name = h.name; m.g = h.g; m.wear = h.wear; m.title = h.title;
       if (this.sim && m.run) { if (m.left) { m.left = false; this.sim.back(m.id); } this.sim.setAuto(m.id, m.auto); } else m.cls = h.cls;
     } else {
       if (this.ms.length >= MAX_PLAYERS) return this.kick(conn, 'full');
       // เลขของคนที่เพิ่งออกกลางด่านยังถูกใช้อยู่ในด่าน ห้ามใช้ซ้ำจนจบรอบ
       const used = new Set([...this.ms.map((x) => x.id), ...(this.sim?.snapshot().ps.map((p) => p.id) ?? [])]);
       let id = 1; while (used.has(id)) id++;
-      m = { id, key: h.key, conn, name: h.name, cls: h.cls, g: h.g, wear: h.wear, ready: false, seq: ++this.seq, offAt: 0, run: false, auto: false, left: false, chatAt: 0 };
+      m = { id, key: h.key, conn, name: h.name, cls: h.cls, g: h.g, wear: h.wear, title: h.title, ready: false, seq: ++this.seq, offAt: 0, run: false, auto: false, left: false, chatAt: 0 };
       this.ms.push(m);
     }
     this.conns.get(conn)!.m = m;
@@ -187,8 +188,8 @@ export class RoomCore {
   private all(msg: ServerMsg) { for (const m of this.ms) if (m.conn) this.o.send(m.conn, msg); }
   private tell() {
     this.seat(); const lv = this.ms.find((m) => m.id === this.host)?.g.lv ?? 1;
-    const members: Member[] = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, lv: m.g.lv, wear: m.wear, ready: m.ready, on: !!m.conn, run: m.run }));
-    for (const b of this.bots) members.push({ id: b.id, name: BOT_NAME[b.cls], cls: b.cls, lv, wear: 0, ready: true, on: true, run: !!this.sim, bot: true });
+    const members: Member[] = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, lv: m.g.lv, wear: m.wear, title: m.title, ready: m.ready, on: !!m.conn, run: m.run }));
+    for (const b of this.bots) members.push({ id: b.id, name: BOT_NAME[b.cls], cls: b.cls, lv, wear: 0, title: 0, ready: true, on: true, run: !!this.sim, bot: true });
     for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, stage: this.stage, members });
   }
   /** สำหรับทดสอบเท่านั้น */

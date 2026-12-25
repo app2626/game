@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { titleTag } from './titles';
 import { ATK_CD, BOSS, CLASSES, CLASS_IDS, FOES, FOX, STAGES, DASH_DIST, DODGE_CD, DODGE_DIST, DRAGON, EMOTES, MOBS, REVIVE_RANGE, SAYS, SPEED, type ActKey, type ClassId, type EnemyKind, type Foe } from '../../shared/data';
 import type { Member, ServerMsg } from '../../shared/protocol';
 import { inside, type Ev, type Snap, type SnapEnemy } from '../../shared/sim';
@@ -26,7 +27,7 @@ export interface Shared { renderer: T.WebGLRenderer; quality: Quality; portraits
 /** ฉากลุยหนึ่งรอบ: วาดภาพ รับปุ่ม และเดาการเดินของตัวเองล่วงหน้า */
 export class Run {
   scene = new T.Scene(); cam = new T.PerspectiveCamera(52, 1, 0.1, 420); hud: Hud; input: Input; ended = false;
-  private fx: FxWorld; private ps = new Map<number, P>(); private es = new Map<number, E>(); private dying: Actor[] = []; private snap: Snap | null = null; private names = new Map<number, string>(); private on = new Map<number, boolean>(); private wears = new Map<number, number>(); private cd: Record<string, number> = {}; private t = 0;
+  private fx: FxWorld; private ps = new Map<number, P>(); private es = new Map<number, E>(); private dying: Actor[] = []; private snap: Snap | null = null; private names = new Map<number, string>(); private on = new Map<number, boolean>(); private wears = new Map<number, number>(); private titles = new Map<number, number>(); private cd: Record<string, number> = {}; private t = 0;
   private x = 0; private z = 2; private r = Math.PI; private fix = -1; private sentAt = 0; private sent = [0, 0, 0]; private dash: { x: number; z: number; t: number } | null = null; private hold = false; private faceT = 0; private manual = -9; private auto = false; private combo = 0; private pred: Record<string, number> = {}; private helping = false;
   private yaw = 0; private pitch = 0.36; private dist = 8.6; private free = -9; private cx = new T.Vector3(0, 1.4, 2); private slow = 1; private beacon: T.Mesh; private bossSeen = false; private beatT = 0; private emoting = -9; /** บอสที่ปั้นรอไว้ */ private spare = new Map<Foe, Actor>(); private park: Actor[] = []; private wake: { release(): Promise<void> } | null = null;
   constructor(private s: Shared, private stage: Valley, private link: Link, private you: number, private cls: ClassId, name: string, no: number, leave: () => void) {
@@ -44,11 +45,11 @@ export class Run {
   private dead = false; private paused = false; private coach: Coach; private risk = -9; private kind: Foe; private get ice() { return this.kind === 2; } /** ท่าที่มีหลายพื้นที่พร้อมกัน ให้เสียงดังครั้งเดียว */ private rang = '';
   /** หัวหน้าห้องไม่อยู่ เกมพักไว้ */
   pause(on: boolean) { if (this.paused === on) return; this.paused = on; this.input.on = !on && !this.ended; this.hold = false; this.hud.retry(on, 'หัวหน้าห้องสลับแอปอยู่ เกมหยุดรอ…'); if (!on && !this.ended) this.hud.toast('หัวหน้าห้องกลับมาแล้ว ลุยต่อ!'); }
-  members(ms: Member[]) { for (const m of ms) { this.names.set(m.id, m.name); this.on.set(m.id, m.on); this.wears.set(m.id, m.wear); } }
+  members(ms: Member[]) { for (const m of ms) { this.names.set(m.id, m.name); this.on.set(m.id, m.on); this.wears.set(m.id, m.wear); this.titles.set(m.id, m.title); } }
   resize(a: number) { this.cam.aspect = a; this.cam.fov = a < 1.4 ? 60 : 52; this.cam.updateProjectionMatrix(); }
   private player(p: Snap['ps'][number]) {
     let q = this.ps.get(p.id); if (q) return q; const asset = ready.get(p.cls)!, me = p.id === this.you, rich = this.s.quality === 2 || (me && this.s.quality === 1), h = new Hero(p.cls, asset, rich ? 1 : 0, this.wears.get(p.id)), au = aura(), bub = el('div', 'bub'); bub.hidden = true;
-    h.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = rich; }); au.color(h.glow, me ? 0.85 : 0.35); this.scene.add(h.group, au.group); h.pos.set(p.x, 0, p.z); h.yaw = p.r; const tag = el('div', `tag${me ? ' me' : ''}`, [bub, el('span', '', this.names.get(p.id) ?? '')]); this.hud.tags.append(tag);
+    h.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = rich; }); au.color(h.glow, me ? 0.85 : 0.35); this.scene.add(h.group, au.group); h.pos.set(p.x, 0, p.z); h.yaw = p.r; const tag = el('div', `tag${me ? ' me' : ''}`, [bub, el('span', '', this.names.get(p.id) ?? ''), titleTag(this.titles.get(p.id) ?? 0)]); this.hud.tags.append(tag);
     q = { id: p.id, h, au, tag, bub, bubT: 0, x: p.x, z: p.z, r: p.r, mv: false, st: p.st, act: -9 }; this.ps.set(p.id, q); return q;
   }
   private enemy(e: SnapEnemy) {

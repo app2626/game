@@ -214,3 +214,11 @@ a.gold { display: inline-flex; align-items: center; justify-content: center; tex
 @media (orientation: portrait) { .inst { margin: 6px 12px 0; } }
 @media (max-height: 430px) and (orientation: landscape) { .report .how { font-size: 13.5px; } .report .how li { margin-bottom: 2px; } .report .news:empty { display: none; } }
 @media (max-height: 345px) and (orientation: landscape) { .menu .blurb { display: none; } .menu .panel { gap: 5px; } }
+
+.tt { font-style: normal; font-weight: 600; font-size: 12px; line-height: 1.35; color: #bfe6ff; } .tt.top { color: #ffd874; } .tag .tt { order: -1; font-size: 11px; margin-bottom: -3px; } .tag .bub { order: -2; } .who.me .tt { color: #bfe6ff; } .who .tt.top { color: #ffd874 !important; }
+.tags.many .who .tt { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.titles { display: flex; width: max-content; }
+.tdlg { width: min(620px, 94vw); overflow: hidden; grid-template-rows: auto auto minmax(0, 1fr) auto; } .ribbon { position: absolute; left: var(--L); top: calc(var(--T) + 108px); } .tts { overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; }
+.tcard { display: grid; align-content: center; gap: 1px; min-height: 56px; padding: 7px 11px; border-radius: 6px; text-align: left; color: var(--paper); background: #0c1230aa; box-shadow: 0 0 0 1px #cdd8ff33 inset; } .tcard b { color: #bfe6ff; } .tcard.top b { color: #ffd874; } .tcard small { font-size: 12px; line-height: 1.4; color: var(--mist); } .tcard.on { box-shadow: 0 0 0 2px var(--gold) inset; } .tcard.shut { opacity: .62; } .tcard.shut b { color: var(--mist); }
+@media (orientation: portrait) { .titles { top: 40px; } }
+@media (max-height: 430px) and (orientation: landscape) { .tdlg { padding: 13px 18px; gap: 8px; } }

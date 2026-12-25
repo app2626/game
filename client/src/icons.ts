@@ -20,6 +20,7 @@ export const ICON: Record<string, string> = {
   'qin.s3': s('<circle cx="24" cy="24" r="18"/><path d="M19 16v16M29 16v16" stroke-width="4"/><path d="M4 8c4 1 7 3 9 6M44 8c-4 1-7 3-9 6M4 40c4-1 7-3 9-6M44 40c-4-1-7-3-9-6" opacity=".6"/>'),
   dodge: s('<circle cx="31" cy="9" r="4"/><path d="m29 17-9 5 8 7-3 12M20 22l-7 1M28 29l8 3 3 7M29 17l7 6 6-1M6 12h9M4 19h7M8 35h8" />'),
   chat: s('<path d="M7 9h34v24H23l-9 8v-8H7z"/><path d="M15 18h18M15 25h11" opacity=".7"/>'), sound: s('<path d="M7 19v10h8l10 9V10l-10 9zM32 18c3 4 3 8 0 12M37 12c7 8 7 16 0 24"/>'), mute: s('<path d="M7 19v10h8l10 9V10l-10 9zM32 19l10 10M42 19 32 29"/>'),
+  title: s('<path d="M8 9h32v15H8z"/><path d="M15 16.5h18" opacity=".7"/><path d="M14 24v17l5-4 5 4V24"/>'),
   jade: s('<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="6"/><path d="M12 18c4-5 8-7 13-7" opacity=".7"/>'), core: s('', f('M25 3c3 9 14 13 14 26 0 9-7 16-15 16S9 38 9 29c0-6 3-10 6-13 0 4 2 6 4 7 0-8 2-15 6-20z')),
   shop: s('<path d="M17 7 6 14l5 11 5-3v19h16V22l5 3 5-11L31 7c-3 5-11 5-14 0z"/><path d="M17 7l7 12 7-12M16 30h16" opacity=".7"/>'),
   exit: s('<path d="M20 8H9v32h11M18 24h22M32 15l9 9-9 9"/>'), gear: s('<circle cx="24" cy="24" r="7"/><path d="M24 6v6M24 36v6M6 24h6M36 24h6M11 11l5 5M32 32l5 5M37 11l-5 5M16 32l-5 5"/>'), full: s('<path d="M8 17V8h9M40 17V8h-9M8 31v9h9M40 31v9h-9"/>'), crown: s('', f('M7 36 5 14l11 9 8-14 8 14 11-9-2 22z')), help: s('<path d="M24 41C10 31 6 24 6 17 6 8 18 5 24 14c6-9 18-6 18 3 0 7-4 14-18 24z"/><path d="M24 19v12M18 25h12"/>'),

@@ -10,7 +10,10 @@ export const MOVES: Record<string, [name: string, tip: string]> = {
 };
 
 export class Hits {
-  private by = new Map<string, { n: number; v: number }>(); private move = ''; private downs = 0; private rolled = 0; private last = '';
+  private by = new Map<string, { n: number; v: number }>(); private move = ''; private downs = 0; private rolled = 0; private last = ''; private ups = 0;
+  /** false เมื่อเน็ตหลุดหรือเข้ามากลางรอบ ตัวเลขที่นับได้จึงขาดไป */ whole = true;
+  get hurts() { if (!this.whole) return Infinity; let n = 0; for (const x of this.by.values()) n += x.n; return n; }
+  get revives() { return this.ups; }
   /** ในหนึ่งท่า sim ส่ง boom ก่อน แล้วตามด้วย hurt ของคนที่โดนท่านั้น */
   on(evs: readonly Ev[], you: number) {
     for (const e of evs) {
@@ -18,6 +21,7 @@ export class Hits {
       else if (e.e === 'hurt' && e.p === you) { const x = this.by.get(this.move) ?? { n: 0, v: 0 }; x.n++; x.v += e.v; this.by.set(this.move, x); this.last = this.move; }
       else if (e.e === 'dodge' && e.p === you) this.rolled++;
       else if (e.e === 'down' && e.p === you) this.downs++;
+      else if (e.e === 'up' && e.by?.includes(you)) this.ups++;
     }
   }
   private get rank() { return [...this.by].filter(([m]) => MOVES[m]).sort((a, b) => b[1].n - a[1].n || b[1].v - a[1].v); }

@@ -33,7 +33,7 @@ let hub: Hub, code: string, grow: Grow;
 const key = (n: number) => String(n).repeat(32).slice(0, 32), wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 function enter(n: number, cls: ClassId, bot = false, k = n): Player {
   const page = hub.page();
-  const p: Player = { page, got: [], states: [], end: null, pal: null, link: null as unknown as Link }, me = { key: key(k), name: `เพื่อน${n}`, cls, g: grow, wear: 100 + n };
+  const p: Player = { page, got: [], states: [], end: null, pal: null, link: null as unknown as Link }, me = { key: key(k), name: `เพื่อน${n}`, cls, g: grow, wear: 100 + n, title: n };
   const h = { msg: (m: ServerMsg) => { p.got.push(m); p.pal?.on(m); }, state: (s: string) => { p.states.push(s); }, end: (w: EndWhy) => { p.end = w; } };
   p.link = n === 1 ? new HostLink(page, code, me, h, () => Date.now()) : new GuestLink(page, code, me, h, () => Date.now()); if (bot) p.pal = new Pal((m) => p.link.send(m)); return p;
 }

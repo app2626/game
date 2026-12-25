@@ -2,14 +2,15 @@ import { CLASS_IDS, EMOTES, SAYS, STAGES, TIERS, type ActKey, type ClassId } fro
 import { cleanGrow, type Grow } from './progress';
 import { cleanWear } from './shop';
 import type { Ev, Snap } from './sim';
+import { cleanTitle } from './title';
 
 export const VERSION = 8;
 export const MAX_MSG = 512;
 export const NAME_MIN = 2, NAME_MAX = 16;
 
 export type ClientMsg =
-  | { t: 'hi'; v: number; key: string; name: string; cls: ClassId; g: Grow; wear: number }
-  | { t: 'grow'; g: Grow } | { t: 'wear'; n: number } | { t: 'tier'; n: number } | { t: 'stage'; n: number } | { t: 'bots'; n: number }
+  | { t: 'hi'; v: number; key: string; name: string; cls: ClassId; g: Grow; wear: number; /** ฉายา ดู title.ts หน้าเกมรุ่นเก่าไม่ส่งมา ถือเป็น 0 */ title: number }
+  | { t: 'grow'; g: Grow } | { t: 'wear'; n: number } | { t: 'title'; n: number } | { t: 'tier'; n: number } | { t: 'stage'; n: number } | { t: 'bots'; n: number }
   | { t: 'cls'; cls: ClassId }
   | { t: 'ready'; on: boolean }
   | { t: 'start' } | { t: 'bye' } | { t: 'ping' }
@@ -19,7 +20,7 @@ export type ClientMsg =
   | { t: 'help'; on: boolean }
   | { t: 'say'; i: number } | { t: 'emote'; i: number };
 
-export interface Member { id: number; name: string; cls: ClassId; lv: number; /** ชุดและสี ดู shop.ts */ wear: number; ready: boolean; on: boolean; run: boolean; bot?: boolean }
+export interface Member { id: number; name: string; cls: ClassId; lv: number; /** ชุดและสี ดู shop.ts */ wear: number; title: number; ready: boolean; on: boolean; run: boolean; bot?: boolean }
 export type CloseWhy = 'full' | 'version' | 'gone' | 'idle' | 'replaced' | 'spam' | 'bye';
 export type ServerMsg =
   | { t: 'room'; you: number; host: number; phase: 'lobby' | 'run'; tier: number; /** ด่านที่เลือก หรือที่กำลังลุย ดู STAGES */ stage: number; members: Member[] }
@@ -54,11 +55,12 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
   switch (m.t) {
     case 'hi': {
       const name = cleanName(m.name);
-      return name && isCls(m.cls) && num(m.v) && typeof m.key === 'string' && /^[0-9a-f]{32}$/.test(m.key) ? { t: 'hi', v: m.v, key: m.key, name, cls: m.cls, g: cleanGrow(m.g), wear: cleanWear(m.wear) } : null;
+      return name && isCls(m.cls) && num(m.v) && typeof m.key === 'string' && /^[0-9a-f]{32}$/.test(m.key) ? { t: 'hi', v: m.v, key: m.key, name, cls: m.cls, g: cleanGrow(m.g), wear: cleanWear(m.wear), title: cleanTitle(m.title) } : null;
     }
     case 'cls': return isCls(m.cls) ? { t: 'cls', cls: m.cls } : null;
     case 'grow': return { t: 'grow', g: cleanGrow(m.g) };
     case 'wear': return { t: 'wear', n: cleanWear(m.n) };
+    case 'title': return { t: 'title', n: cleanTitle(m.n) };
     case 'tier': return idx(m.n, TIERS.length + 1) && m.n > 0 ? { t: 'tier', n: m.n } : null;
     case 'stage': return idx(m.n, STAGES.length + 1) && m.n > 0 ? { t: 'stage', n: m.n } : null;
     case 'bots': return idx(m.n, 4) ? { t: 'bots', n: m.n } : null;
