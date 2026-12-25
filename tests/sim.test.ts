@@ -169,7 +169,7 @@ describe('วงเตือนและการหลบ', () => {
       const s = duo(4), a = s.snapshot(); expect(a.gate).toBe(-999); expect(a.foe).toBe(1);
       for (const p of a.ps) { const d = Math.hypot(p.x - ARENA.x, p.z - ARENA.z); expect(d).toBeGreaterThan(ARENA.r - 3); expect(d).toBeLessThan(ARENA.r + 6); expect(Math.hypot(...clampWalk(p.x, p.z).map((v, i) => v - [p.x, p.z][i]) as [number, number])).toBeLessThan(0.02); }
       expect(go(s, 3).some((e) => e.e === 'wave' || e.e === 'boss')).toBe(false);
-      s.debug.ps[0].x = ARENA.x; s.debug.ps[0].z = ARENA.z + 10; expect(of(go(s, 0.2), 'boss')).toHaveLength(1); expect(boss(s)!.max).toBe(Math.round(26000 * 3.85));
+      s.debug.ps[0].x = ARENA.x; s.debug.ps[0].z = ARENA.z + 10; expect(of(go(s, 0.2), 'boss')).toHaveLength(1); expect(boss(s)!.max).toBe(Math.round(BOSS.hp * 3.85));
     });
     it('ล้มพยัคฆ์แล้วยังไม่จบ ทุกคนฟื้นเต็มหลอด พัก แล้วจิ้งจอกมา ล้มตัวที่สองจึงชนะ', () => {
       const s = duo(), [p, q] = s.debug.ps; p.x = ARENA.x; p.z = ARENA.z + 10; go(s, 0.2); boss(s)!.hp *= 0.3; go(s, 8); expect(s.snapshot().phase).toBe(3); expect(s.debug.es.some((e) => e.k === 'lantern')).toBe(true);

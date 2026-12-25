@@ -229,3 +229,17 @@ a.gold { display: inline-flex; align-items: center; justify-content: center; tex
 
 .rule { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; min-height: 48px; padding: 7px 14px; border-radius: 6px; text-align: left; line-height: 1.4; background: #2a1f55cc; box-shadow: 0 0 0 1px #c9b4ff66 inset; } .rule b { color: #e2d6ff; } .rule small { grid-column: 1 / -1; font-size: 12.5px; color: #d9dcf5; } .rule i { font-style: normal; font-size: 12.5px; padding: 0 10px; border-radius: 10px; background: #ffffff1f; } .rule.on { box-shadow: 0 0 0 2px var(--gold) inset; } .rule.on b { color: var(--gold); } .rule.on i { background: var(--gold); color: #2a2440; font-weight: 700; } .where .sp { color: #5a2f00; font-weight: 700; } .ghost.where .sp { color: var(--gold); }
 @media (max-height: 430px) and (orientation: landscape) { .rule { min-height: 44px; padding: 4px 12px; } .maps { gap: 7px; } .tiers .map { min-height: 54px; padding: 6px 12px; } .map:not(.on) small { display: none; } }
+
+/* ร่างเซียน: หลอดปราณเป็นวงแหวนรอบปุ่ม ขอบจอเรือง และตัวนับคอมโบ */
+.sk.form { right: calc(var(--u) * 2.56); bottom: calc(var(--u) * 1.22); padding: calc(var(--u) * .17); color: #ffffff80; background: #111a3ce6; box-shadow: 0 3px 9px #0007; }
+.sk.form .cd { inset: -4px; background: conic-gradient(var(--fc) var(--q, 0deg), #ffffff30 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); }
+.sk.form.full { color: #fff; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--fc) 75%, #fff), color-mix(in srgb, var(--fc) 70%, #10183a) 75%); animation: ready 1.1s ease-in-out infinite; }
+.sk.form.on { color: #fff; background: color-mix(in srgb, var(--fc) 45%, #10183a); }
+@keyframes ready { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--fc) 45%, #0000), 0 0 26px 6px var(--fc); transform: scale(1.09); } }
+.glow { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s; box-shadow: 0 0 90px 12px var(--fc) inset; } .glow.on { opacity: .6; }
+.combo { position: absolute; right: calc(var(--R) + var(--u) * 3.75); bottom: calc(var(--B) + var(--u) * 1.75); display: grid; justify-items: end; gap: 1px; pointer-events: none; line-height: 1; padding: 5px 9px 7px 34px; background: linear-gradient(270deg, #0c123000, #0c1230a0 14%, #0c123000); } .combo[hidden] { display: none; }
+.combo > div { display: flex; align-items: baseline; gap: 5px; } .combo strong { font: italic 700 clamp(30px, 10vh, 46px)/1 var(--body); color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 #7a4a08, 0 0 12px #ffb84a; transform-origin: 100% 60%; } .combo small { font-size: 14px; font-weight: 700; color: #ffe3a0; }
+.combo > span { min-height: 17px; font-size: 14px; line-height: 17px; font-weight: 700; color: var(--gold); } .combo > b { display: block; width: 76px; height: 3px; border-radius: 2px; background: #ffffff40; } .combo i { display: block; height: 100%; border-radius: 2px; background: var(--gold); transform-origin: 100% 0; }
+.combo.hit strong { animation: tick .16s ease-out; } @keyframes tick { 0% { transform: scale(1.35); } }
+@media (orientation: portrait) { .combo { right: calc(var(--R) + 4px); bottom: calc(var(--B) + var(--u) * 4.5); } }
+@media (prefers-reduced-motion: reduce) { .sk.form.full, .combo.hit strong { animation: none; } .sk.form.full { box-shadow: 0 0 20px 4px var(--fc); } }

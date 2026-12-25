@@ -25,7 +25,7 @@ function tune() {
   while (next < now + 0.35) { if (vol.m && !muted) next += band.play(mode, step, next, heat); else next += 0.1; step++; }
 }
 const lastAt: Record<string, number> = {};
-export type Sfx = 'tap' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'howl' | 'drake' | 'zap' | 'ult' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'pluck' | 'chord' | 'harp' | 'still' | 'heart';
+export type Sfx = 'tap' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'howl' | 'drake' | 'zap' | 'ult' | 'form' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'pluck' | 'chord' | 'harp' | 'still' | 'heart';
 export function sfx(k: Sfx, v = 1) {
   if (!ac || ac.state !== 'running' || muted || !vol.s) return; const t = ac.currentTime; if (t - (lastAt[k] ?? -1) < 0.045) return; lastAt[k] = t; ring(kit, k, t, v);
 }
@@ -51,6 +51,7 @@ export function ring(K: Band, k: Sfx, t: number, v = 1) {
     case 'roar': for (const [f, d] of [[95, 0], [128, 0.04], [71, 0.02]]) K.tone(t + d, f * 1.5, f * 0.75, 1.25, 0.2 * v, 'sawtooth'); K.hiss(t, 0.3 * v, 1.3, 620, 240, 0.9); break;
     case 'ult': K.tone(t, 180, 720, 0.5, 0.12 * v, 'triangle'); K.hiss(t, 0.14 * v, 0.6, 400, 5200); run([5, 7, 9, 10, 12, 14], 0.045, 0.1, 0.28); break;
     // ไม้ตายและสกิลวงกว้าง แต่ละสายฟังออกว่าใครใช้
+    case 'form': K.gong(t, 0.16 * v); K.drum(t, 58, 0.45 * v); K.tone(t, 130, 780, 0.7, 0.12 * v, 'triangle'); K.hiss(t, 0.2 * v, 0.9, 300, 6000, 1.2); run([0, 5, 7, 12, 14, 17, 19], 0.05, 0.13, 0.22); K.flute(semi(12), t + 0.55, 0.9, 0.07 * v, true); break;
     case 'swords': K.tone(t, 300, 1200, 0.4, 0.07 * v, 'triangle'); for (let i = 0; i < 9; i++) { const a = t + 0.3 + i * 0.07; K.hiss(a, 0.12 * v, 0.1, 6200, 2200, 1.6); K.tone(a, 2100 + (i % 3) * 420, 1900 + (i % 3) * 400, 0.24, 0.022 * v); } K.tone(t + 0.95, 120, 36, 0.6, 0.34 * v); break;
     case 'star': K.tone(t, 1900, 300, 0.7, 0.07 * v); K.hiss(t, 0.16 * v, 0.72, 7000, 700, 1.2); K.tone(t + 0.7, 105, 30, 0.8, 0.44 * v); K.hiss(t + 0.7, 0.24 * v, 0.7, 2400, 160, 0.6, 'lowpass'); run([15, 12, 10], 0.06, 0.07, 0.74); break;
     case 'lotus': run([5, 7, 8, 10, 12, 13, 15], 0.07, 0.11); K.flute(semi(10), t + 0.1, 0.9, 0.06 * v, true); K.flute(semi(12), t + 0.1, 0.9, 0.035 * v); break;

@@ -1,7 +1,7 @@
 /** ตัวเลขทั้งหมดของเกม ปรับสมดุลที่ไฟล์นี้ที่เดียว */
 export type ClassId = 'sword' | 'bow' | 'fan' | 'qin';
 export type SkillKey = 's1' | 's2' | 's3';
-export type ActKey = 'atk' | SkillKey | 'dodge';
+export type ActKey = 'atk' | SkillKey | 'dodge' | 'form';
 export type MobKind = 'leaf' | 'lantern' | 'wolf';
 export type EnemyKind = MobKind | 'boss';
 
@@ -49,6 +49,10 @@ export const CLASSES: Record<ClassId, ClassDef> = {
 /** สายพิณ: เวลามัด ความเร็วบอสที่เหลือ เกราะ และเวลาหยุดของไม้ตาย */
 export const BIND = 2.5, BOSS_SLOW = 0.5, SHIELD = 0.18, SHIELD_TIME = 6, STILL = 3;
 
+/** ร่างเซียน: ตีโดนศัตรู โดนตี หรือชุบเพื่อน จะได้ปราณ เต็ม 100 แล้วกดแปลงร่างได้
+ *  gap คือเวลาขั้นต่ำระหว่างการได้ปราณจากการตี สายที่ตีโดนหลายตัวพร้อมกันจะได้ไม่เร็วเกินสายอื่น */
+export const FORM = { hit: 1.5, gap: 0.3, hurt: 2, save: 25, time: 8, atk: 1.5, r: 5, burst: 2 };
+
 export const SPEED = 6;
 export const ATK_CD = 0.6;
 export const DODGE_CD = 3;
@@ -74,7 +78,7 @@ export const MOBS: Record<MobKind, MobDef> = {
   wolf: { name: 'หมาป่าหิน', hp: 1100, dmg: 45, speed: 4.2, radius: 0.9 },
 };
 export const BOSS = {
-  name: 'พยัคฆ์เถ้าอัคคี', hp: 26000, speed: 4.2, radius: 2.4,
+  name: 'พยัคฆ์เถ้าอัคคี', hp: 28600, speed: 4.2, radius: 2.4,
   phases: [0.7, 0.35] as const,
   swipe: { warn: 1.2, dmg: 130, r: 8, half: Math.PI / 3 },
   leap: { warn: 1.4, dmg: 170, r: 6 },
@@ -84,7 +88,7 @@ export const BOSS = {
 };
 /** จิ้งจอกเก้าหาง เน้นอ่านช่องว่างและแยกกันยืน ต่างจากพยัคฆ์ที่เน้นออกจากวง */
 export const FOX = {
-  name: 'จิ้งจอกจันทราเก้าหาง', hp: 26000, speed: 4.8,
+  name: 'จิ้งจอกจันทราเก้าหาง', hp: 28600, speed: 4.8,
   tail: { warn: 1.3, dmg: 130, r: 7, half: 1.9 },
   spikes: { warn: 1.4, dmg: 150, len: 22, w: 2, n: 5, gap: 0.5 },
   blink: { warn: 1.25, dmg: 150, r: 5 },
@@ -94,7 +98,7 @@ export const FOX = {
 };
 /** มังกรเมฆา เน้นขยับไม่หยุด: สายฟ้าไล่ตาม พุ่งผ่าลาน ลมเป็นช่องสลับ และตาพายุที่ย้ายที่ */
 export const DRAGON = {
-  name: 'มังกรเมฆาอัสนี', hp: 23000, speed: 4.6,
+  name: 'มังกรเมฆาอัสนี', hp: 25300, speed: 4.6,
   /** กวาดหน้าและหลังพร้อมกัน ข้างลำตัวปลอดภัย */
   lash: { warn: 1.3, dmg: 130, r: 9, half: 0.85 },
   /** ผ่าลงที่เท้าทุกคนซ้ำๆ */

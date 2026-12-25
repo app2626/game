@@ -1,5 +1,5 @@
 import {
-  ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FOX, GRACE, MOBS, REGEN, REGEN_WAIT, REVIVE_HP,
+  ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GRACE, MOBS, REGEN, REGEN_WAIT, REVIVE_HP,
   REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, TIERS, hurtScale, partyScale, waveSize,
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
@@ -41,7 +41,8 @@ export type Ev =
 export interface SnapPlayer {
   id: number; cls: ClassId; x: number; z: number; r: number; hp: number; max: number;
   st: 'ok' | 'down' | 'gone'; mv: 0 | 1; fix: number; rev: number; helping: 0 | 1; auto: 0 | 1;
-  guard: 0 | 1; pow: 0 | 1; /** เกราะที่เหลือ */ sh: number; cd: Record<Exclude<ActKey, 'atk'>, number>;
+  guard: 0 | 1; pow: 0 | 1; /** เกราะที่เหลือ */ sh: number; cd: Record<Exclude<ActKey, 'atk' | 'form'>, number>;
+  /** ปราณ 0–100 ระหว่างอยู่ในร่างเซียนคือเวลาที่เหลือ */ qi: number; form: 0 | 1;
 }
 export interface SnapEnemy { id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; mv: 0 | 1 }
 export interface Snap { t: number; left: number; wave: number; gate: number; phase: number; /** บอสตัวที่กำลังสู้หรือกำลังจะเจอ */ foe: Foe; ps: SnapPlayer[]; es: SnapEnemy[] }
@@ -52,6 +53,7 @@ interface Player {
   shield: number; shieldUntil: number; shieldBy: Player | null;
   auto: boolean; lastMove: number; moving: number; budget: number; fix: number; helping: boolean; rev: number;
   selfUsed: boolean; downAt: number; combo: number; hurtAt: number; dealt: number; healed: number; /** เลือดที่ดูดมา รอคืนเป็นก้อน */ sip: number;
+  qi: number; qiAt: number; formUntil: number;
 }
 interface Enemy {
   id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; dmg: number;
@@ -111,9 +113,9 @@ export class Sim {
       const c = statsOf(p.cls, p.grow ?? NEW_SAVE), [x, z] = direct ? bossDoor(i) : spawnPoint(i);
       return {
         id: p.id, cls: p.cls, x, z, r: Math.PI, hp: c.hp, max: c.hp, atk: c.atk, st: 'ok',
-        ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0, shield: 0, shieldUntil: 0, shieldBy: null,
+        ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0, form: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0, shield: 0, shieldUntil: 0, shieldBy: null,
         auto: false, lastMove: -9, moving: -9, budget: SPEED, fix: 0, helping: false, rev: 0, selfUsed: false, downAt: 0,
-        combo: 0, hurtAt: -9, dealt: 0, healed: 0, sip: 0,
+        combo: 0, hurtAt: -9, dealt: 0, healed: 0, sip: 0, qi: 0, qiAt: -9, formUntil: 0,
       };
     });
   }
@@ -150,7 +152,7 @@ export class Sim {
   act(id: number, k: ActKey, r: number) {
     const p = this.get(id);
     if (!p || p.st !== 'ok' || this.result) return;
-    if (this.t < p.ready[k] - 0.1) return;
+    if (this.t < p.ready[k] - 0.1 || (k === 'form' && !this.full(p))) return;
     if (Number.isFinite(r)) p.r = wrap(r);
     p.helping = false;
     this.perform(p, k);
@@ -194,8 +196,9 @@ export class Sim {
   private damage(p: Player, e: Enemy, mul: number) {
     if (e.hp <= 0) return;
     const crit = this.rnd() < CRIT;
-    const v = Math.round(p.atk * this.mod.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL : 1));
+    const v = Math.round(p.atk * this.mod.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (this.t < p.formUntil ? FORM.atk : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL : 1));
     e.hp -= v; p.dealt += v; p.sip += v * this.mod.leech;
+    if (this.t - p.qiAt >= FORM.gap) { p.qiAt = this.t; this.gather(p, FORM.hit); }
     this.evs.push({ e: 'hit', id: e.id, v, crit, p: p.id });
     if (e.hp <= 0) {
       this.evs.push({ e: 'kill', id: e.id, k: e.k });
@@ -228,7 +231,18 @@ export class Sim {
     this.evs.push({ e: 'heal', p: p.id, v });
   }
 
+  // ---------- ร่างเซียน ----------
+  private full = (p: Player) => p.qi >= 100 && this.t >= p.formUntil;
+  /** ระหว่างแปลงร่างไม่สะสมเพิ่ม */
+  private gather(p: Player, n: number) { if (p.st === 'ok' && this.t >= p.formUntil) p.qi = Math.min(100, p.qi + n); }
+  private ascend(p: Player) {
+    p.qi = 0; p.formUntil = this.t + FORM.time;
+    this.evs.push({ e: 'cast', p: p.id, k: 'form', r: r2(p.r), x: r2(p.x), z: r2(p.z), n: 0 });
+    this.strike(p, FORM.burst, (o) => inside({ s: 'circle', x: p.x, z: p.z, r: FORM.r }, o.x, o.z, this.rad(o)));
+  }
+
   private perform(p: Player, k: ActKey) {
+    if (k === 'form') return this.ascend(p);
     const c = CLASSES[p.cls];
     p.ready[k] = Math.max(this.t, p.ready[k]) + (k === 'atk' ? ATK_CD : k === 'dodge' ? DODGE_CD : c.skills[k].cd * this.mod.cd);
     const reach = k === 'atk' ? c.range : k === 's1' && p.cls === 'sword' ? DASH_DIST + 2 : Math.max(c.range, 12);
@@ -322,6 +336,7 @@ export class Sim {
     if (d > c.range) return;
     const on = (k: ActKey) => this.t >= p.ready[k];
     const hurt = this.alive().some((q) => q.hp < q.max * 0.7);
+    if (this.full(p) && (e.k === 'boss' || this.es.length > 2)) return this.ascend(p);
     if (on('s3') && (p.cls !== 'fan' || hurt || e.k === 'boss')) return this.perform(p, 's3');
     if (on('s1') && (p.cls !== 'fan' || hurt)) return this.perform(p, 's1');
     if (on('s2') && (p.cls !== 'sword' || hurt)) return this.perform(p, 's2');
@@ -336,9 +351,9 @@ export class Sim {
     const soak = this.t < p.shieldUntil ? Math.min(p.shield, v) : 0, left = v - soak;
     if (soak) { p.shield -= soak; if (p.shieldBy) p.shieldBy.healed += soak; this.evs.push({ e: 'block', p: p.id, v: soak }); }
     p.hurtAt = this.t; if (!left) return;
-    p.hp = Math.max(0, p.hp - left);
+    p.hp = Math.max(0, p.hp - left); this.gather(p, FORM.hurt);
     this.evs.push({ e: 'hurt', p: p.id, v: left });
-    if (p.hp === 0) { p.st = 'down'; p.rev = 0; p.helping = false; p.downAt = this.t; this.evs.push({ e: 'down', p: p.id }); }
+    if (p.hp === 0) { p.formUntil = 0; p.st = 'down'; p.rev = 0; p.helping = false; p.downAt = this.t; this.evs.push({ e: 'down', p: p.id }); }
   }
   /** ส่งหลายพื้นที่ได้ในท่าเดียว คนที่ยืนซ้อนหลายพื้นที่โดนครั้งเดียว */
   private warn(e: Enemy, shape: Shape | Shape[], dur: number, dmg: number, move: string, after?: () => void) {
@@ -632,6 +647,7 @@ export class Sim {
       if (p.rev < REVIVE_TIME - 1e-6) continue;
       if (this.size === 1) p.selfUsed = true;
       this.standUp(p, claimed.get(p.id));
+      for (const id of claimed.get(p.id) ?? []) this.gather(this.get(id)!, FORM.save);
     }
     if (!this.ps.some((p) => p.st === 'down')) for (const h of this.ps) h.helping = false;
   }
@@ -655,6 +671,7 @@ export class Sim {
         id: p.id, cls: p.cls, x: r2(p.x), z: r2(p.z), r: r2(p.r), hp: Math.ceil(p.hp), max: p.max, st: p.st, mv: this.t - p.moving < 0.18 ? 1 : 0, fix: p.fix,
         rev: r2(p.rev / REVIVE_TIME), helping: p.helping ? 1 : 0, auto: p.auto ? 1 : 0, guard: this.t < p.guardUntil ? 1 : 0, pow: this.t < p.powUntil ? 1 : 0, sh: this.t < p.shieldUntil ? p.shield : 0,
         cd: { s1: cd(p, 's1'), s2: cd(p, 's2'), s3: cd(p, 's3'), dodge: cd(p, 'dodge') },
+        ...(this.t < p.formUntil ? { qi: Math.ceil(((p.formUntil - this.t) / FORM.time) * 100), form: 1 as const } : { qi: Math.floor(p.qi), form: 0 as const }),
       })),
       es: this.es.map((e) => ({ id: e.id, k: e.k, x: r2(e.x), z: r2(e.z), r: r2(e.r), hp: e.hp, max: e.max, mv: e.mv ? 1 : 0 })),
     };

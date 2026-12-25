@@ -30,7 +30,7 @@ describe('กติกาพิเศษ', () => {
   it('ห้อง: เฉพาะหัวหน้าตั้งได้ และล็อกระหว่างลุย', () => {
     let now = 0; const out: Record<string, ServerMsg[]> = { a: [], b: [] }, r = new RoomCore({ send: (c, m) => out[c].push(m), close: () => {}, now: () => now, seed: () => 1 });
     const mod = () => (out.a.filter((m) => m.t === 'room').at(-1) as Extract<ServerMsg, { t: 'room' }>).mod, say = (c: string, m: object) => r.message(c, JSON.stringify(m));
-    for (const [c, k] of [['a', '1'], ['b', '2']]) { r.open(c); say(c, { t: 'hi', v: 8, key: k.repeat(32), name: 'คน' + k, cls: 'bow', g, wear: 0, title: 0 }); }
+    for (const [c, k] of [['a', '1'], ['b', '2']]) { r.open(c); say(c, { t: 'hi', v: 9, key: k.repeat(32), name: 'คน' + k, cls: 'bow', g, wear: 0, title: 0 }); }
     expect(mod()).toBe(0); say('b', { t: 'mod', n: 2 }); expect(mod()).toBe(0); say('a', { t: 'mod', n: 2 }); expect(mod()).toBe(2);
     say('b', { t: 'ready', on: true }); say('a', { t: 'start' }); say('a', { t: 'mod', n: 1 }); expect(mod()).toBe(2); now += 100; r.tick(); expect(r.debug.sim).not.toBeNull();
   });

@@ -24,7 +24,7 @@ describe('ฉายา', () => {
   it('เซฟ: ค่าเพี้ยนถูกล้าง ใส่ได้เฉพาะที่มี', () => { expect(cleanSave({ tt: 5, tw: 3 })).toMatchObject({ tt: 5, tw: 3 }); expect(cleanSave({ tt: 5, tw: 2 }).tw).toBe(0); for (const x of [-1, NaN, Infinity, '9', null]) expect(cleanTitles(x)).toBe(0); expect(titleCount(cleanTitles(1e9))).toBeLessThanOrEqual(TITLES.length); expect(hasTitle(5, 3)).toBe(true); expect(hasTitle(5, 0)).toBe(false); });
   it('รหัสเซฟพาฉายาไปด้วย', () => { const s = cleanSave({ lv: 20, st: 3, w: 10, jade: 9999999, own: 1535, wear: 320, tt: 2 ** TITLES.length - 1, tw: 14 }); expect(decodeSave(encodeSave(s))).toEqual(s); });
   it('ข้อความรุ่นเก่าที่ไม่มีฉายายังเข้าห้องได้ และเลขมั่วกลายเป็นไม่ใส่', () => {
-    const hi = { t: 'hi', v: 8, key: 'a'.repeat(32), name: 'เพื่อน', cls: 'bow' }; expect(parseClientMsg(JSON.stringify(hi))).toMatchObject({ t: 'hi', title: 0 }); expect(parseClientMsg(JSON.stringify({ ...hi, title: 4 }))).toMatchObject({ title: 4 });
+    const hi = { t: 'hi', v: 9, key: 'a'.repeat(32), name: 'เพื่อน', cls: 'bow' }; expect(parseClientMsg(JSON.stringify(hi))).toMatchObject({ t: 'hi', title: 0 }); expect(parseClientMsg(JSON.stringify({ ...hi, title: 4 }))).toMatchObject({ title: 4 });
     for (const n of [-1, 99, 1.5, '4', null]) expect(parseClientMsg(JSON.stringify({ t: 'title', n }))).toEqual({ t: 'title', n: 0 });
   });
 });

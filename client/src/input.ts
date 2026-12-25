@@ -13,7 +13,7 @@ export class Input {
     L<PointerEvent>(pad, 'pointermove', (e) => { if (this.joy?.id === e.pointerId) this.move(e); else if (this.look?.id === e.pointerId) { const s = 0.0062; this.lookX -= (e.clientX - this.look.x) * s; this.lookY += (e.clientY - this.look.y) * s; this.look.x = e.clientX; this.look.y = e.clientY; this.dragging = true; } });
     const up = (e: PointerEvent) => { if (this.joy?.id === e.pointerId) this.release(); if (this.look?.id === e.pointerId) { this.look = null; this.dragging = false; } if (e.pointerType === 'mouse' && e.button <= 0) this.act('atk', false); };
     L<PointerEvent>(pad, 'pointerup', up); L<PointerEvent>(pad, 'pointercancel', up); L<Event>(pad, 'contextmenu', (e) => e.preventDefault()); L<WheelEvent>(pad, 'wheel', (e) => { this.zoom += Math.sign(e.deltaY) * 0.8; }, { passive: true });
-    const map: Record<string, string> = { Digit1: 's1', Digit2: 's2', Digit3: 's3', Space: 'dodge', KeyE: 'help', KeyJ: 'atk', KeyQ: 'auto' };
+    const map: Record<string, string> = { Digit1: 's1', Digit2: 's2', Digit3: 's3', Digit4: 'form', KeyR: 'form', Space: 'dodge', KeyE: 'help', KeyJ: 'atk', KeyQ: 'auto' };
     L<KeyboardEvent>(window, 'keydown', (e) => { if (!this.on || (e.target as HTMLElement).tagName === 'INPUT') return; if (/^(Key[WASD]|Arrow)/.test(e.code)) { this.keys.add(e.code); e.preventDefault(); } const k = map[e.code]; if (k) { e.preventDefault(); if (!e.repeat) this.act(k, true); } });
     L<KeyboardEvent>(window, 'keyup', (e) => { this.keys.delete(e.code); if (map[e.code] === 'atk') this.act('atk', false); }); L<Event>(window, 'blur', () => { this.keys.clear(); this.release(); this.act('atk', false); });
   }

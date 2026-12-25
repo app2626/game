@@ -5,7 +5,7 @@ import { cleanWear } from './shop';
 import type { Ev, Snap } from './sim';
 import { cleanTitle } from './title';
 
-export const VERSION = 8;
+export const VERSION = 9;
 export const MAX_MSG = 512;
 export const NAME_MIN = 2, NAME_MAX = 16;
 
@@ -45,7 +45,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const bool = (v: unknown): v is boolean => typeof v === 'boolean';
 const idx = (v: unknown, n: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < n;
 const isCls = (v: unknown): v is ClassId => CLASS_IDS.includes(v as ClassId);
-const ACTS: unknown[] = ['atk', 's1', 's2', 's3', 'dodge'];
+const ACTS: unknown[] = ['atk', 's1', 's2', 's3', 'dodge', 'form'];
 
 /** ตรวจข้อความจากผู้เล่นทุกช่อง คืนเฉพาะช่องที่รู้จัก */
 export function parseClientMsg(raw: unknown): ClientMsg | null {

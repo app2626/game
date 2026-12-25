@@ -66,7 +66,7 @@ export class Hero {
   down = false; help = false; busy = 0; look: Look; height: number; weapon: T.Group; /** สีแสงประจำตัว ตามสีเอฟเฟกต์ที่ใส่ */ glow: string;
   private b: Record<string, T.Object3D> = {}; private p: Pose; private tgt = new Float32Array(32) as Pose; private ph = 0; private t = Math.random() * 9;
   private clip: Clip | null = null; private ct = 0; private cname = ''; private spin = 0;
-  private mats: T.Material[] = []; private flashV = 0; private blinkT = 2; private morphs: T.Mesh[] = [];
+  private mats: T.Material[] = []; private flashV = 0; private lit = 0; private blinkT = 2; private morphs: T.Mesh[] = [];
   private skirt: Chains; private skirtG: Grid; private coatG: Grid; private strands: { s: Strand; anchor: T.Object3D }[] = []; private chains: { c: Chains; a: T.Object3D; caps: Capsule[] }[] = [];
   private springs: Spring[] = []; private legs: Capsule[]; private torso: Capsule; private headCap: Capsule; private sleeves: { up: T.Object3D; lo: T.Object3D; hand: T.Object3D; g: Grid; tail: T.Vector3; prev: T.Vector3 }[] = [];
   private L1: number; private L2: number; private hipY: number; private ankle: number; private last = V(); private fresh = true; private arm: Record<string, T.Vector3> = {};
@@ -248,7 +248,7 @@ export class Hero {
   }
   /** เล่นท่าทาง: atk0-2, s1-3, dodge, hurt, emote0-3 */
   play(name: string) {
-    const c = this.cls; let k = name;
+    const c = this.cls; let k = name === 'form' ? 'emote2' : name;
     if (c === 'bow') k = name.startsWith('atk') || name === 's1' ? 'bow.atk' : name === 's2' || name === 's3' ? 'bow.up' : name;
     else if (c === 'fan') k = name.startsWith('atk') ? `fan.atk${+name[3] % 2}` : name === 's1' ? 'fan.atk1' : name === 's2' || name === 's3' ? 'fan.lift' : name;
     else if (c === 'qin') k = name.startsWith('atk') ? `qin.atk${+name[3] % 2}` : CLIPS[`qin.${name}`] ? `qin.${name}` : name;
@@ -256,6 +256,9 @@ export class Hero {
     const cl = CLIPS[k]; if (!cl || (name === 'hurt' && this.clip)) return;
     this.clip = cl; this.ct = 0; this.cname = k; this.busy = cl[cl.length - 1].t + 0.05;
   }
+  /** จุดกลางหลัง ไว้วางปีกของร่างเซียน */
+  back(o: T.Vector3) { o.setFromMatrixPosition(this.b.J_Bip_C_UpperChest.matrixWorld); const a = this.yaw + this.spin; o.x -= Math.sin(a) * 0.12; o.z -= Math.cos(a) * 0.12; return a; }
+  /** ตัวเรืองแสงค้างไว้ 0–1 */ halo = 0;
   stop() { this.clip = null; this.busy = 0; }
   flash(v = 0.55, c = '#ffffff') { this.flashV = v; for (const m of this.mats) setFlash(m, v, c); }
   tip(o: T.Vector3) { return this.weapon.localToWorld(o.set(0, 0, this.cls === 'sword' ? 1.05 : 0.5)); }
@@ -302,7 +305,7 @@ export class Hero {
     // ---- กะพริบตา แฟลช ----
     this.blinkT -= dt; if (this.blinkT < 0) this.blinkT = 2 + Math.random() * 3.5; const bl = this.down ? 1 : Math.max(0, 1 - Math.abs(this.blinkT - 0.09) / 0.09);
     for (const m of this.morphs) m.morphTargetInfluences![0] = bl;
-    if (this.flashV > 0) { this.flashV = Math.max(0, this.flashV - dt * 3.5); for (const m of this.mats) setFlash(m, this.flashV); }
+    if (this.flashV > 0 || this.halo !== this.lit) { this.flashV = Math.max(0, this.flashV - dt * 3.5); const h = this.halo * 0.16; this.lit = this.halo; for (const m of this.mats) setFlash(m, Math.max(this.flashV, h), h >= this.flashV && h ? this.glow : undefined); }
     this.cloth(dt);
   }
   private cloth(dt: number) {
