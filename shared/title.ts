@@ -4,7 +4,7 @@ import type { Round } from './quest';
 import type { Rec, Book } from './record';
 
 /** ผลของรอบที่เพิ่งจบ พร้อมรายละเอียดที่ฉายาใช้ */
-export interface Feat extends Round { tier: number; ai: number; /** ครั้งที่เจ็บตัว Infinity = เห็นไม่ครบทั้งรอบ */ hurts: number; /** ครั้งที่ชุบเพื่อนลุก */ revives: number }
+export interface Feat extends Round { tier: number; ai: number; /** ครั้งที่เจ็บตัว Infinity = เห็นไม่ครบทั้งรอบ */ hurts: number; /** ครั้งที่ชุบเพื่อนลุก */ revives: number; /** กติกาพิเศษที่เปิด 0 = ปกติ */ mod: number }
 interface Has { lv: number; w: number; tt: number }
 export interface Title { name: string; how: string; /** ฉายาชั้นสูง ใช้สีทอง */ top?: boolean; won?: (r: Feat) => boolean; has?: (s: Has) => boolean }
 
@@ -23,6 +23,7 @@ export const TITLES: Title[] = [
   { name: 'เหนือสวรรค์', how: 'ชนะความยากระดับ 4', top: true, won: (r) => r.tier >= 4 },
   { name: 'เซียนไร้เทียมทาน', how: 'ถึงเลเวล 20', top: true, has: (s) => s.lv >= 20 },
   { name: 'เจ้ายุทธภพ', how: 'มีฉายาล้มบอสครบทั้ง 4 ด่าน', top: true, has: (s) => (s.tt & 15) === 15 },
+  { name: 'ผู้ฝืนชะตา', how: 'ชนะโดยเปิดกติกาพิเศษ', won: (r) => r.mod > 0 },
 ];
 const ALL = 2 ** TITLES.length - 1;
 
@@ -40,4 +41,4 @@ export function award<S extends Has & { tw: number }>(s: S, rounds: Feat[] = [])
   return { save: got.length ? { ...s, tt, tw: s.tt ? s.tw : got[got.length - 1] } : s, got };
 }
 /** สถิติเวลาที่จดไว้ก่อนมีฉายา ใช้ให้ฉายาย้อนหลัง เรื่องที่สถิติไม่ได้จดถือว่าไม่ผ่าน */
-export const pastFeats = (b: Book): Feat[] => Object.entries(b).map(([k, r]: [string, Rec]) => { const [stage, tier] = k.split('-').map(Number); return { win: true, stage, tier, cls: 'sword', friends: Math.max(0, r.who.length - 1), ai: r.ai, time: r.t, hurts: Infinity, revives: 0 }; });
+export const pastFeats = (b: Book): Feat[] => Object.entries(b).map(([k, r]: [string, Rec]) => { const [stage, tier] = k.split('-').map(Number); return { win: true, stage, tier, cls: 'sword', friends: Math.max(0, r.who.length - 1), ai: r.ai, time: r.t, hurts: Infinity, revives: 0, mod: 0 }; });

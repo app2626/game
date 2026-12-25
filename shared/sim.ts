@@ -3,6 +3,7 @@ import {
   REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, TIERS, hurtScale, partyScale, waveSize,
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
+import { PLAIN, SKY, modOf, type Mod } from './mods';
 import { NEW_SAVE, statsOf, type Grow } from './progress';
 import { ARENA, WAVES, bossDoor, clampWalk, pathX, spawnPoint } from './world';
 
@@ -50,7 +51,7 @@ interface Player {
   st: 'ok' | 'down' | 'gone'; ready: Record<ActKey, number>; safeUntil: number; guardUntil: number; powUntil: number;
   shield: number; shieldUntil: number; shieldBy: Player | null;
   auto: boolean; lastMove: number; moving: number; budget: number; fix: number; helping: boolean; rev: number;
-  selfUsed: boolean; downAt: number; combo: number; hurtAt: number; dealt: number; healed: number;
+  selfUsed: boolean; downAt: number; combo: number; hurtAt: number; dealt: number; healed: number; /** เลือดที่ดูดมา รอคืนเป็นก้อน */ sip: number;
 }
 interface Enemy {
   id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; dmg: number;
@@ -95,8 +96,12 @@ export class Sim {
   private foeAt = 0;
   /** 1 = หุบเขา 2 = ทะเลสาบ 3 = ศึกสองอสูร */
   readonly stage: number;
+  private mod: Readonly<Mod>;
+  private skyAt = Infinity;
+  private sipAt = 0;
 
-  constructor(o: { players: { id: number; cls: ClassId; grow?: Grow }[]; tier: number; stage?: number; seed: number }) {
+  constructor(o: { players: { id: number; cls: ClassId; grow?: Grow }[]; tier: number; stage?: number; /** กติกาพิเศษ ดู mods.ts */ mod?: number; seed: number }) {
+    this.mod = modOf(o.mod ?? 0) ?? PLAIN;
     this.seed = o.seed >>> 0;
     this.size = o.players.length;
     this.tier = TIERS[o.tier - 1] ?? TIERS[0];
@@ -108,7 +113,7 @@ export class Sim {
         id: p.id, cls: p.cls, x, z, r: Math.PI, hp: c.hp, max: c.hp, atk: c.atk, st: 'ok',
         ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0, shield: 0, shieldUntil: 0, shieldBy: null,
         auto: false, lastMove: -9, moving: -9, budget: SPEED, fix: 0, helping: false, rev: 0, selfUsed: false, downAt: 0,
-        combo: 0, hurtAt: -9, dealt: 0, healed: 0,
+        combo: 0, hurtAt: -9, dealt: 0, healed: 0, sip: 0,
       };
     });
   }
@@ -189,8 +194,8 @@ export class Sim {
   private damage(p: Player, e: Enemy, mul: number) {
     if (e.hp <= 0) return;
     const crit = this.rnd() < CRIT;
-    const v = Math.round(p.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL : 1));
-    e.hp -= v; p.dealt += v;
+    const v = Math.round(p.atk * this.mod.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL : 1));
+    e.hp -= v; p.dealt += v; p.sip += v * this.mod.leech;
     this.evs.push({ e: 'hit', id: e.id, v, crit, p: p.id });
     if (e.hp <= 0) {
       this.evs.push({ e: 'kill', id: e.id, k: e.k });
@@ -225,7 +230,7 @@ export class Sim {
 
   private perform(p: Player, k: ActKey) {
     const c = CLASSES[p.cls];
-    p.ready[k] = Math.max(this.t, p.ready[k]) + (k === 'atk' ? ATK_CD : k === 'dodge' ? DODGE_CD : c.skills[k].cd);
+    p.ready[k] = Math.max(this.t, p.ready[k]) + (k === 'atk' ? ATK_CD : k === 'dodge' ? DODGE_CD : c.skills[k].cd * this.mod.cd);
     const reach = k === 'atk' ? c.range : k === 's1' && p.cls === 'sword' ? DASH_DIST + 2 : Math.max(c.range, 12);
     const e = k === 'dodge' ? undefined : this.aim(p, reach);
     if (e) p.r = Math.atan2(e.x - p.x, e.z - p.z);
@@ -266,12 +271,12 @@ export class Sim {
       case 'bow.s1': if (e) for (let i = 0; i < 3; i++) this.later(0.2 + i * 0.12, () => this.damage(p, e, 0.9)); break;
       case 'bow.s2': for (let i = 0; i < 6; i++) this.later(0.5 + i * 0.25, () => this.strike(p, 0.6, area(4.5))); break;
       case 'bow.s3': this.later(0.9, () => this.strike(p, 9, area(5))); break;
-      case 'fan.s1': for (const a of this.alive()) if (Math.hypot(a.x - x, a.z - z) <= 10) this.heal(a, p, 0.2); break;
+      case 'fan.s1': for (const a of this.alive()) if (Math.hypot(a.x - x, a.z - z) <= 10) this.heal(a, p, 0.2 * this.mod.heal); break;
       case 'fan.s2':
         for (const o of this.es) if (o.k !== 'boss' && Math.hypot(o.x - tx, o.z - tz) <= 7) { o.x += (tx - o.x) * 0.75; o.z += (tz - o.z) * 0.75; }
         this.later(0.6, () => this.strike(p, 2, area(5)));
         break;
-      case 'fan.s3': for (const a of this.alive()) { this.heal(a, p, 0.5); a.powUntil = this.t + 8; } break;
+      case 'fan.s3': for (const a of this.alive()) { this.heal(a, p, 0.5 * this.mod.heal); a.powUntil = this.t + 8; } break;
       case 'qin.s1': this.later(0.35, () => { this.strike(p, 1.8, area(4.2)); for (const o of this.es.filter(area(4.2))) this.bind(o, BIND, false); }); break;
       case 'qin.s2': for (const a of this.alive()) { a.shield = Math.round(a.max * SHIELD); a.shieldUntil = this.t + SHIELD_TIME; a.shieldBy = p; } break;
       case 'qin.s3': this.later(0.8, () => { this.strike(p, 5, area(8)); for (const o of this.es.filter(area(8))) this.bind(o, STILL, true); }); break;
@@ -327,7 +332,7 @@ export class Sim {
   private hurt(p: Player, dmg: number) {
     if (p.st !== 'ok') return;
     if (this.t < p.safeUntil) { this.evs.push({ e: 'dodge', p: p.id }); return; }
-    const v = Math.round(dmg * hurtScale(this.size) * (this.t < p.guardUntil ? 0.7 : 1));
+    const v = Math.round(dmg * this.mod.hurt * hurtScale(this.size) * (this.t < p.guardUntil ? 0.7 : 1));
     const soak = this.t < p.shieldUntil ? Math.min(p.shield, v) : 0, left = v - soak;
     if (soak) { p.shield -= soak; if (p.shieldBy) p.shieldBy.healed += soak; this.evs.push({ e: 'block', p: p.id, v: soak }); }
     p.hurtAt = this.t; if (!left) return;
@@ -348,13 +353,32 @@ export class Sim {
   }
   private spawn(k: EnemyKind, x: number, z: number): Enemy {
     const scale = partyScale(this.size);
-    const hp = Math.round(k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON }[this.foe].hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale);
+    const hp = Math.round((k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON }[this.foe].hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale) * this.mod.foe);
     const e: Enemy = {
       id: this.nextId++, k, x, z, r: 0, hp, max: hp, dmg: this.tier.mob, busyUntil: this.t + (k === 'boss' ? 2.6 : 0.8 + this.rnd()),
       target: -1, retarget: 0, mv: false, lastMove: '', slowUntil: 0,
     };
     this.es.push(e);
     return e;
+  }
+  /** ฟ้าผ่าของกติกาพิเศษ ลงที่เท้าทุกคนเฉพาะตอนมีศัตรู ผ่าแล้วค้างต่อแม้ศัตรูตัวใดตัวหนึ่งตาย แต่หยุดเมื่อไม่เหลือศัตรู */
+  private sky() {
+    if (!this.mod.sky || !this.es.length) { this.skyAt = Infinity; return; }
+    if (this.skyAt === Infinity) this.skyAt = this.t + this.mod.sky;
+    if (this.t < this.skyAt) return;
+    this.skyAt = this.t + this.mod.sky;
+    const all = this.alive().map((p): Shape => ({ s: 'circle', x: r2(p.x), z: r2(p.z), r: SKY.r }));
+    for (const s of all) this.evs.push({ e: 'warn', id: 0, shape: s, dur: SKY.warn, move: 'bolts' });
+    this.later(SKY.warn + GRACE, () => {
+      if (!this.es.length) return;
+      for (const s of all) this.evs.push({ e: 'boom', shape: s, move: 'bolts' });
+      for (const p of this.ps) if (all.some((s) => inside(s, p.x, p.z, 0.1))) this.hurt(p, SKY.dmg * this.tier.mob);
+    });
+  }
+  /** คืนเลือดที่ดูดได้วินาทีละครั้ง ตัวเลขจะได้ไม่รก */
+  private sips() {
+    if (!this.mod.leech || this.t < this.sipAt) return;
+    this.sipAt = this.t + 1; for (const p of this.ps) { if (p.sip >= 1) this.heal(p, p, Math.min(0.99, p.sip / p.max)); p.sip = 0; }
   }
   private pickTarget(e: Enemy): Player | undefined {
     const al = this.alive();
@@ -547,11 +571,11 @@ export class Sim {
     }
     for (const p of this.ps) {
       p.budget = Math.min(Math.max(p.budget, SPEED), p.budget + SPEED * 1.15 * dt);
-      if (p.st === 'ok' && this.t - p.hurtAt > REGEN_WAIT) p.hp = Math.min(p.max, p.hp + p.max * REGEN * dt);
+      if (p.st === 'ok' && !this.mod.leech && this.t - p.hurtAt > REGEN_WAIT) p.hp = Math.min(p.max, p.hp + p.max * REGEN * dt);
       if (p.st === 'ok' && this.isAuto(p)) this.autopilot(p, dt);
       if (this.result) return;
     }
-    this.progress();
+    this.progress(); this.sky(); this.sips();
     for (const e of [...this.es]) this.think(e, dt);
     this.separate();
     const boss = this.es.find((e) => e.k === 'boss');

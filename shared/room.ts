@@ -23,6 +23,7 @@ export class RoomCore {
   private host = 0;
   private want = 1;
   private stage = 1;
+  private mod = 0;
   /** จำนวนเพื่อน AI ที่หัวห้องขอ และตัวที่อยู่จริง คนจริงได้ที่ก่อนเสมอ */
   private wantBots = 0;
   private bots: Bot[] = [];
@@ -64,6 +65,7 @@ export class RoomCore {
       case 'title': if (msg.n !== m.title) { m.title = msg.n; this.tell(); } break;
       case 'tier': if (!this.sim && m.id === this.host && msg.n !== this.want) { this.want = msg.n; this.tell(); } break;
       case 'stage': if (!this.sim && m.id === this.host && msg.n !== this.stage) { this.stage = msg.n; this.tell(); } break;
+      case 'mod': if (!this.sim && m.id === this.host && msg.n !== this.mod) { this.mod = msg.n; this.tell(); } break;
       case 'bots': if (!this.sim && m.id === this.host && msg.n !== this.wantBots) { this.wantBots = msg.n; this.tell(); } break;
       case 'ready': if (!this.sim) { m.ready = msg.on; this.tell(); } break;
       case 'start': this.start(m); break;
@@ -122,7 +124,7 @@ export class RoomCore {
     if (team.some((x) => x.id !== this.host && !x.ready)) return;
     for (const x of this.ms) { x.run = !!x.conn; x.left = false; x.auto = false; x.ready = false; }
     this.runTier = this.tier; this.seat(); const g = m.g;
-    this.sim = new Sim({ players: [...team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, grow: g }))], tier: this.runTier, stage: this.stage, seed: this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31) });
+    this.sim = new Sim({ players: [...team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, grow: g }))], tier: this.runTier, stage: this.stage, mod: this.mod, seed: this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31) });
     this.last = this.o.now(); this.acc = 0;
     this.tell(); this.all({ t: 'start' }); for (const b of this.bots) b.pal.on({ t: 'start' });
   }
@@ -190,7 +192,7 @@ export class RoomCore {
     this.seat(); const lv = this.ms.find((m) => m.id === this.host)?.g.lv ?? 1;
     const members: Member[] = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, lv: m.g.lv, wear: m.wear, title: m.title, ready: m.ready, on: !!m.conn, run: m.run }));
     for (const b of this.bots) members.push({ id: b.id, name: BOT_NAME[b.cls], cls: b.cls, lv, wear: 0, title: 0, ready: true, on: true, run: !!this.sim, bot: true });
-    for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, stage: this.stage, members });
+    for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, stage: this.stage, mod: this.mod, members });
   }
   /** สำหรับทดสอบเท่านั้น */
   get debug() { return { sim: this.sim, ms: this.ms }; }

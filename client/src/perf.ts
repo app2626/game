@@ -13,12 +13,12 @@ export const perfRest = () => { snapAt = 0; };
 
 /** เฟรมต่อวินาทีเฉลี่ย และช่วงช้าที่สุด 5% */
 export function rate(g: ArrayLike<number>, count: number, total: number) { let k = count * 0.05, i = g.length - 1; for (; i > 1; i--) { k -= g[i]; if (k < 0) break; } return { avg: Math.round((count * 1000) / total), low: Math.min(Math.round(1000 / i), Math.round((count * 1000) / total)) }; }
-export interface About { quality: number; scale: number; stage: number; people: number; local: boolean; time: number; gpu: string; /** ผลรอบและท่าที่โดน */ fight: string[] }
+export interface About { quality: number; scale: number; stage: number; /** ชื่อกติกาพิเศษ */ mod: string; people: number; local: boolean; time: number; gpu: string; /** ผลรอบและท่าที่โดน */ fight: string[] }
 /** จบรอบแล้วเก็บผลไว้ รอบที่สั้นกว่า 5 วิไม่เก็บ คืนข้อความสั้นไว้โชว์ */
 export function perfEnd(a: About): string {
   if (sum < 5000) return ''; const { avg, low } = rate(gaps, n, sum), ua = navigator.userAgent, os = /(iPhone|iPad|Android|Windows NT|Mac OS X|Linux)[^;)]*/.exec(ua)?.[0] ?? '?', br = /(Line|FBAV|CriOS|EdgA?|SamsungBrowser|Firefox|Chrome|Version)\/[\d.]+/.exec(ua)?.[0] ?? '?';
   store.set('perf', [`ผลวัดเครื่อง เมฆาพันธะ`, `ภาพ: เฉลี่ย ${avg} ช่วงช้า ${low} ภาพ/วิ · ระดับ${['ต่ำ', 'กลาง', 'สูง'][a.quality]} ${Math.round(a.scale * 100)}%`, a.local ? 'เน็ต: ฝึกในเครื่อง ไม่ได้ใช้เน็ต' : `เน็ต: สะดุดเกิน 0.3 วิ ${late} ครั้ง นานสุด ${(worst / 1000).toFixed(1)} วิ`,
-    `รอบ: ด่าน ${a.stage} · ${a.people} คน · ${mmss(a.time)} นาที`, ...a.fight, `เครื่อง: ${[model, os, br].filter(Boolean).join(' · ')}`, `ชิปภาพ: ${a.gpu} · ${navigator.hardwareConcurrency || '?'} คอร์ · จอ ${innerWidth}×${innerHeight} @${+devicePixelRatio.toFixed(2)}`].join('\n'));
+    `รอบ: ด่าน ${a.stage}${a.mod && ` (${a.mod})`} · ${a.people} คน · ${mmss(a.time)} นาที`, ...a.fight, `เครื่อง: ${[model, os, br].filter(Boolean).join(' · ')}`, `ชิปภาพ: ${a.gpu} · ${navigator.hardwareConcurrency || '?'} คอร์ · จอ ${innerWidth}×${innerHeight} @${+devicePixelRatio.toFixed(2)}`].join('\n'));
   perfStart(); return `ภาพเฉลี่ย ${avg} ภาพ/วิ`;
 }
 /** Chrome บนมือถือบอกรุ่นเครื่องได้ถ้าถาม ส่วน iPhone บอกแค่ว่าเป็น iPhone */

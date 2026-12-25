@@ -9,7 +9,7 @@ import { asset } from './game';
 import { Hero } from './gfx/hero';
 import { SITE } from './move';
 
-export interface Brag { stage: number; tier: number; time: number; /** ทำลายสถิติเดิมในรอบนี้ */ best: boolean; team: Member[] }
+export interface Brag { stage: number; /** ชื่อกติกาพิเศษ */ mod: string; tier: number; time: number; /** ทำลายสถิติเดิมในรอบนี้ */ best: boolean; team: Member[] }
 /** CX = กลางกลุ่มตัวละคร ซ้ายมือเว้นไว้ให้ข้อความ */
 const W = 1200, H = 630, CX = 785, FAR = 11.4, BODY = "'Bai Jamjuree', 'Noto Sans Thai', sans-serif", BRUSH = "Charmonman, 'Bai Jamjuree', cursive";
 /** สีของแต่ละด่าน: ฟ้าบน ฟ้าล่าง ดวงกลม ภูเขาไกล ภูเขาใกล้ เมฆ */
@@ -37,7 +37,7 @@ export function drawBrag(r: T.WebGLRenderer, b: Brag): HTMLCanvasElement {
   const spots = hs.map((h) => (new T.Vector3(h.pos.x, 0, h.pos.z).project(cam).x + 1) * W / 2); for (const h of hs) h.dispose(); tex.dispose(); r.setPixelRatio(pr); r.setSize(size.x, size.y, false);
   const veil = g.createLinearGradient(0, 440, 0, H); veil.addColorStop(0, '#0b103000'); veil.addColorStop(0.35, '#0b1030d0'); veil.addColorStop(1, '#0b1030f5'); g.fillStyle = veil; g.fillRect(0, 440, W, H - 440);
   const side = g.createLinearGradient(0, 0, 470, 0); side.addColorStop(0, '#0b1030b8'); side.addColorStop(1, '#0b103000'); g.fillStyle = side; g.fillRect(0, 0, 470, H);
-  g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillStyle = '#ffe39a'; g.font = `700 76px ${BRUSH}`; g.fillText('ปราบสำเร็จ', 40, 112); line(g, STAGES[b.stage - 1].name, 44, 178, 380, 30, '#ffffff'); line(g, `ความยากระดับ ${b.tier}`, 44, 216, 380, 23, '#dfe6ff', 500);
+  g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillStyle = '#ffe39a'; g.font = `700 76px ${BRUSH}`; g.fillText('ปราบสำเร็จ', 40, 112); line(g, STAGES[b.stage - 1].name, 44, 178, 380, 30, '#ffffff'); line(g, `ความยากระดับ ${b.tier}${b.mod && ` · ${b.mod}`}`, 44, 216, 380, 23, '#dfe6ff', 500);
   line(g, 'เวลาที่ใช้ (นาที)', 44, 296, 380, 21, '#dfe6ff', 500); line(g, mmss(b.time), 42, 368, 380, 76, '#ffffff'); if (b.best) line(g, 'ทำลายสถิติเดิม!', 44, 408, 380, 26, '#ffe39a');
   g.textAlign = 'center'; const wide = Math.min(280, n > 1 ? spots[1] - spots[0] - 12 : 400); b.team.forEach((m, i) => { const t = titleOf(m.title); line(g, m.name, spots[i], 532, wide, 28, '#ffffff'); if (t) line(g, t.name, spots[i], 563, wide, 21, t.top ? '#ffd874' : '#bfe6ff', 500); });
   g.fillStyle = '#ffffff26'; g.fillRect(40, 580, W - 80, 1); g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = `700 26px ${BRUSH}`; g.fillText('เมฆาพันธะ', 40, 613); g.textAlign = 'right'; line(g, `มาลุยด้วยกัน ${new URL(SITE).host}`, W - 40, 612, 700, 20, '#dfe6ff', 500);

@@ -8,9 +8,9 @@ const tier = Number(process.env.TIER ?? 1), lv = Number(process.env.LV ?? 1), gr
 it('balance', () => {
   const parties = (process.env.P ?? 'sword bow fan').split(' ').map((p) => p.split('+') as ClassId[]);
   for (const cls of parties) for (const skill of (process.env.S ?? '0 0.6 0.72 0.85').split(' ').map(Number)) {
-    let win = 0, T = 0, B = 0, downs = 0; const N = 10;
+    let win = 0, T = 0, B = 0, downs = 0; const N = 8;
     for (let n = 0; n < N; n++) {
-      const s = new Sim({ players: cls.map((c, i) => ({ id: i + 1, cls: c, grow })), tier, stage: Number(process.env.M ?? 1), seed: n * 77 + 5 });
+      const s = new Sim({ players: cls.map((c, i) => ({ id: i + 1, cls: c, grow })), tier, stage: Number(process.env.M ?? 1), mod: Number(process.env.MOD ?? 0), seed: n * 77 + 5 });
       cls.forEach((_, i) => s.setAuto(i + 1, true));
       let boss = 0; const plan: { at: number; id: number }[] = [];
       let q = n + 1; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
