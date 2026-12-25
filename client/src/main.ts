@@ -14,6 +14,7 @@ import { shopButton, shopPanel } from './shop';
 import { questButton, tally } from './quests';
 import { moveDialog, takeMove } from './move';
 import { note } from './records';
+import { Hits } from './hits';
 import { hasPerf, perfDialog, perfEnd, perfFrame, perfModel, perfRest, perfSnap, perfStart } from './perf';
 import type { Quest } from '../../shared/quest';
 import { coachAgain, coachDone } from './coach';
@@ -147,29 +148,29 @@ function onMsg(m: ServerMsg) {
     else if (run && !run.ended) { leaveRun(); toast('รอบที่แล้วจบไปแล้ว'); lobby(); }
     else if (!run && !result && !shopping) lobby();
   } else if (m.t === 'end') { if (run && !result) { result = m; const before = loadSave(), r = rewardOf(m.win, m.tier, room?.stage), after = gain(before, r), me = runNames.get(room?.you ?? -1); putSave(after); prize = { r, before, after, quests: tally({ win: m.win, stage: room?.stage ?? 1, cls: me?.cls ?? cls, friends: [...runNames.values()].filter((x) => !x.bot && x.id !== room?.you).length, time: m.time }), rec: m.win ? note(room?.stage ?? 1, m.tier, { t: m.time, who: [...runNames.values()].filter((x) => !x.bot).map((x) => x.name), ai: [...runNames.values()].filter((x) => x.bot).length }) : '' }; tellGrow(); measure(m.time); clearTimeout(wait); wait = window.setTimeout(results, m.win ? 4200 : 2600); } }
-  else if (run) { if (m.t === 's') perfSnap(performance.now()); run.msg(m); } else if ((m.t === 'emote' || m.t === 'say') && room) { court.play('m' + m.id, m.t === 'emote' ? `emote${m.i}` : 'emote0'); sfx('tap'); const t = (m.t === 'emote' ? EMOTES : SAYS)[m.i]; if (t) { talks.set(m.id, { t, end: performance.now() + 3000 }); bubble(m.id); } }
+  else if (run) { if (m.t === 's') { perfSnap(performance.now()); hits.on(m.ev, room?.you ?? -1); } run.msg(m); } else if ((m.t === 'emote' || m.t === 'say') && room) { court.play('m' + m.id, m.t === 'emote' ? `emote${m.i}` : 'emote0'); sfx('tap'); const t = (m.t === 'emote' ? EMOTES : SAYS)[m.i]; if (t) { talks.set(m.id, { t, end: performance.now() + 3000 }); bubble(m.id); } }
 }
 function startRun(m: Extract<ServerMsg, { t: 'room' }>) {
-  perfStart(); runAt = performance.now(); clearTimeout(wait); result = null; runNames = new Map(m.members.map((x) => [x.id, x])); const me = m.members.find((x) => x.id === m.you)!; show(null);
+  perfStart(); hits = new Hits(); runAt = performance.now(); clearTimeout(wait); result = null; runNames = new Map(m.members.map((x) => [x.id, x])); const me = m.members.find((x) => x.id === m.you)!; show(null);
   run = new Run({ renderer, quality, portraits }, getValley(renderer, quality, m.stage), link!, m.you, me.cls, me.name, m.stage, quit); run.members(m.members); run.resize(innerWidth / innerHeight); ui.append(run.hud.root); void run.awake();
   run.hud.say(STAGES[m.stage - 1].name + (m.tier > 1 ? ` ระดับ ${m.tier}` : ''), touch ? 'นิ้วซ้ายเดิน นิ้วขวาลากหมุนกล้อง' : 'WASD เดิน ลากเมาส์หมุนกล้อง คลิกโจมตี', 3600);
   if (touch && portrait()) { const h = el('div', 'rotate', [el('div', 'phone'), el('h2', '', 'หมุนเครื่องเป็นแนวนอน'), el('p', '', 'จะเห็นสนามรบกว้างกว่ามาก'), button('ghost', 'เล่นแนวตั้งต่อ', () => h.remove())]); run.hud.root.append(h); }
 }
 /** เก็บผลวัดของรอบนี้ จบเองหรือออกกลางคันก็เก็บ */
-function measure(time: number) { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); smooth = perfEnd({ quality, scale, stage: room?.stage ?? 1, people: runNames.size, local, time, gpu: String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 80) }); }
+function measure(time: number) { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); smooth = perfEnd({ quality, scale, stage: room?.stage ?? 1, people: runNames.size, local, time, gpu: String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 80), fight: [`ผล: ${result ? (result.win ? 'ชนะ' : 'แพ้') : 'ออกกลางคัน'} · ระดับ ${result?.tier ?? room?.tier ?? 1} · ${CLASSES[runNames.get(room?.you ?? -1)?.cls ?? cls].name} Lv.${(result && prize ? prize.before : loadSave()).lv}`, hits.report()] }); }
 function leaveRun() { if (run && !result) measure((performance.now() - runAt) / 1000); clearTimeout(wait); run?.dispose(); run = null; }
 function results() {
   const r = result!; leaveRun(); music('calm'); const top = Math.max(1, ...r.stats.map((s) => s.dealt)), best = r.stats.reduce((a, b) => (b.dealt > a.dealt ? b : a)), heal = r.stats.reduce((a, b) => (b.healed > a.healed ? b : a));
   const rows = [...r.stats].sort((a, b) => b.dealt - a.dealt).map((s) => { const m = runNames.get(s.id), i = el('i'); i.style.width = `${(s.dealt / top) * 100}%`; return el('li', s.id === room?.you ? 'me' : '', [el('img', '', [], { src: portraits[m?.cls ?? 'sword'], alt: '' }), el('div', '', [el('b', '', m?.name ?? 'เพื่อน'), el('div', 'dm', [i])]), el('span', '', [el('small', '', 'ดาเมจ'), fmt(s.dealt)]), el('span', 'hl', [el('small', '', 'รักษา'), fmt(s.healed)]), el('em', '', s.id === best.id ? 'ตัวทำดาเมจ' : s.id === heal.id && heal.healed > 0 ? 'ผู้พิทักษ์' : '')]); });
   const next = () => { result = null; if (local) { connecting(`กำลังเข้าสู่${STAGES[(room?.stage ?? 1) - 1].name}…`); link?.send({ t: 'start' }); } else if (room) lobby(); };
-  const card = el('section', 'panel res', [el('h1', r.win ? 'win' : 'lose', r.win ? 'ปราบสำเร็จ' : 'พ่ายแพ้'), el('p', '', r.win ? `ใช้เวลา ${mmss(r.time)} นาที${smooth && ` · ${smooth}`}` : 'ลองหลบวงแดงให้พ้นก่อนค่อยสวน และรีบชุบเพื่อนที่ล้ม'), prize && rewardBox(prize.r, prize.before, prize.after, [...(prize.rec ? [prize.rec] : []), ...prize.quests.map((q) => `ภารกิจสำเร็จ: ${q.text} +${q.jade} หยก`)]), el('ul', '', rows), hasPerf() && button('chip mini-link', 'ดูผลวัดความลื่นของเครื่องนี้', perfDialog), el('div', 'row foot', [canGrow(loadSave()) && button('jade', 'อัปเกรด', () => openGrow('me', () => {})), button('ghost', local ? 'กลับหน้าแรก' : 'ออกจากห้อง', quit), button('gold', local ? 'ลุยอีกรอบ' : 'กลับห้อง', next)])]);
+  const card = el('section', 'panel res', [el('h1', r.win ? 'win' : 'lose', r.win ? 'ปราบสำเร็จ' : 'พ่ายแพ้'), el('p', '', r.win ? `ใช้เวลา ${mmss(r.time)} นาที${smooth && ` · ${smooth}`}` : hits.tip(true) || 'ลองหลบวงแดงให้พ้นก่อนค่อยสวน และรีบชุบเพื่อนที่ล้ม'), r.win && hits.tip(false) && el('p', '', hits.tip(false)), prize && rewardBox(prize.r, prize.before, prize.after, [...(prize.rec ? [prize.rec] : []), ...prize.quests.map((q) => `ภารกิจสำเร็จ: ${q.text} +${q.jade} หยก`)]), el('ul', '', rows), hasPerf() && button('chip mini-link', 'ดูผลวัดความลื่นของเครื่องนี้', perfDialog), el('div', 'row foot', [canGrow(loadSave()) && button('jade', 'อัปเกรด', () => openGrow('me', () => {})), button('ghost', local ? 'กลับหน้าแรก' : 'ออกจากห้อง', quit), button('gold', local ? 'ลุยอีกรอบ' : 'กลับห้อง', next)])]);
   show(el('main', 'result', [card])); fit(card); stand(); if (r.win) setTimeout(() => court.play('me', 'emote2'), 400);
 }
 
 // ---------- วาดภาพ ----------
 function autoQ(): Quality { const s = store.get('q'); if (s === '0' || s === '1' || s === '2') return +s as Quality; const a = store.get('auto'); if (a === '0' || a === '1') return +a as Quality; const cores = navigator.hardwareConcurrency || 4, mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8; return touch ? (cores <= 4 || mem <= 3 ? 0 : 1) : cores <= 2 ? 0 : 2; }
 function resize() { const cap = [1, 1.5, 2][quality]; renderer.setPixelRatio(Math.min(devicePixelRatio, cap) * scale); renderer.setSize(innerWidth, innerHeight, false); run?.resize(innerWidth / innerHeight); const p = screen?.querySelector<HTMLElement>('.panel'); if (p) fit(p); }
-let runAt = 0, odd = false, last = 0, slow = 0, frames = 0, seen = 0, since = 0, meter: HTMLElement | null = null;
+let hits = new Hits(), runAt = 0, odd = false, last = 0, slow = 0, frames = 0, seen = 0, since = 0, meter: HTMLElement | null = null;
 /** ตัวเลขเฟรมต่อวินาทีกับระดับภาพที่ใช้อยู่ ไว้แจ้งตอนเครื่องไหนกระตุก */
 function gauge(now: number) { if (!run || store.get('fps') !== '1') { meter?.remove(); meter = null; seen = 0; since = now; return; } if (!meter) { meter = el('div', 'fps', '…'); ui.append(meter); } seen++; if (now - since < 1000) return; meter.textContent = `${Math.round((seen * 1000) / (now - since))} ภาพ/วิ · ${['ต่ำ', 'กลาง', 'สูง'][quality]} ${Math.round(scale * 100)}%`; seen = 0; since = now; }
 /** ป้ายชื่ออยู่เหนือหัว ถ้าคนยืนชิดกันให้ขยับป้ายออกข้างจนไม่ทับกัน */

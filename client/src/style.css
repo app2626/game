@@ -202,3 +202,8 @@ a.gold { display: inline-flex; align-items: center; justify-content: center; tex
 .who .bub { position: absolute; top: 0; bottom: 0; left: 50%; z-index: 1; display: grid; place-content: center; min-width: 100%; transform: translateX(-50%); margin: 0; font-size: 14px !important; font-weight: 700; color: #2a2440 !important; } .tags.many .who:has(.bub) { z-index: 1; } .tiers .foot { flex-wrap: wrap; } .best { flex: 1 0 100%; margin: 0; }
 @media (orientation: landscape) { .lobby .says { grid-template-columns: repeat(5, auto); } }
 @media (max-height: 430px) and (orientation: landscape) { .tiers .foot { flex-wrap: nowrap; } .best { flex: 1 1 0; } .tiers .foot > .gold { flex: 0 0 40%; } .tiers .foot { position: sticky; bottom: -14px; margin: 0 -16px -14px; padding: 8px 16px 12px; background: #1b2350; } .tiers .tier { min-height: 38px; padding: 2px 12px; } }
+/* จอเตี้ย: ปุ่มคัดลอกต้องเห็นเสมอ เลื่อนเฉพาะข้อความ และปุ่มท้ายหน้าสรุปอยู่แถวเดียว */
+@media (max-height: 430px) and (orientation: landscape) {
+  .card.report { width: min(600px, 92vw); padding: 14px 18px; gap: 8px; } .report h2 { font-size: 18px; } .report .perf { max-height: calc(92vh - 146px); overflow-y: auto; padding: 8px 12px; font-size: 12.5px; line-height: 1.55; }
+  .res .foot { flex-wrap: nowrap; gap: 6px; } .res .foot > * { flex: 1 1 auto; min-width: 0; padding-inline: 6px; white-space: nowrap; font-size: 14px; } .res h1 { font-size: 34px; }
+}
