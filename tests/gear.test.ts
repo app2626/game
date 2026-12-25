@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { CLASS_IDS } from '../shared/data';
+import { BAG_MAX, PIECES, SETS, SLOTS, bagCount, bonusOf, cleanBag, cleanPower, dropOf, fullSet, gearMul, gearOf, hidden, honestGear, pastGear, powerOf, putGear, seen, starOf, take, withGear, withHidden } from '../shared/gear';
+import { NEW_SAVE, cleanGrow, cleanSave, decodeSave, encodeSave, growOf, statsOf, type Save } from '../shared/progress';
+import { WEAR_MAX, colorOf, outfitOf, withColor, withOutfit } from '../shared/shop';
+import { Sim } from '../shared/sim';
+
+const S = (o: Partial<Save> = {}): Save => ({ ...NEW_SAVE, ...o });
+const win = (s: Save, ...rounds: [number, number][]) => rounds.reduce((a, [st, t]) => take(a, st, t).save, s);
+const farm = (n: number, st: number, t: number) => Array.from({ length: n }, () => [st, t] as [number, number]);
+
+describe('ของรางวัล', () => {
+  it('ได้รอบละชิ้นแน่นอน เรียงหมวก เกราะ อาวุธ แล้วครบ', () => {
+    const s = win(S(), [1, 1], [1, 1]); expect([0, 1, 2].map((l) => starOf(s.gb, 0, l))).toEqual([1, 1, 0]); expect(take(s, 1, 1).got).toEqual({ set: 0, slot: 2, star: 1, was: 0 });
+    const full = win(s, [1, 1]); expect(dropOf(full.gb, 1, 1)).toBeNull(); expect(take(full, 1, 1).save).toBe(full);
+  });
+  it('ระดับสูงขึ้นเพิ่มดาว และดาวไม่มีวันลด', () => { let s = win(S(), ...farm(3, 5, 1)); s = win(s, [5, 3]); expect(starOf(s.gb, 3, 0)).toBe(3); s = win(s, ...farm(5, 5, 2)); expect([0, 1, 2].map((l) => starOf(s.gb, 3, l))).toEqual([3, 2, 2]); });
+  it('ด่านสองอสูรให้ทั้งสองชุด ทุกชิ้นเก็บได้ครบ', () => { const two = win(S(), ...farm(6, 3, 1)); expect(bagCount(two.gb)).toBe(6); const all = win(S(), ...farm(6, 3, 4), ...farm(3, 4, 4), ...farm(3, 5, 4)); expect(bagCount(all.gb)).toBe(PIECES); expect(all.gb).toBe(BAG_MAX); expect(cleanBag(all.gb)).toBe(BAG_MAX); });
+  it('ใส่ให้เองเฉพาะช่องที่ว่าง', () => { const s = win(S(), [1, 1], [2, 1]); expect(gearOf(s.wear, 0)).toBe(1); expect(starOf(s.gb, 1, 0)).toBe(1); });
+  it('ให้ย้อนหลังจากสถิติ ด่านกับระดับละหนึ่งชิ้น', () => { const r = { t: 100, who: ['ก'], ai: 0 } as never, s = pastGear(S(), { '1-1': r, '1-2': r, '4-1': r }); expect(bagCount(s.gb)).toBe(3); });
+});
+describe('การใส่และพลัง', () => {
+  const kit = win(S({ own: 2047, wear: withColor(withOutfit(0, 'qin', 2), 3) }), ...farm(3, 4, 4));
+  it('ใส่ ถอด ซ่อน โดยไม่กระทบชุดและสี', () => {
+    expect([outfitOf(kit.wear, 'qin'), colorOf(kit.wear), gearOf(kit.wear, 1)]).toEqual([2, 3, 3]); const off = putGear(kit, 2, 1)!; expect(gearOf(off.wear, 1)).toBe(0); expect(putGear(off, 2, 1)!.wear).toBe(kit.wear); expect(putGear(kit, 0, 0)).toBeNull();
+    const hid = withHidden(kit.wear, true); expect(hidden(hid)).toBe(true); expect([seen(hid, 0), gearOf(hid, 0)]).toEqual([0, 3]); expect(powerOf(kit.gb, hid)).toBe(powerOf(kit.gb, kit.wear)); expect(withHidden(hid, false)).toBe(kit.wear); expect(withColor(hid, 0)).toBe(hid - 81);
+    expect(withHidden(withGear(withGear(withGear(323, 0, 4), 1, 4), 2, 4), true)).toBe(WEAR_MAX);
+  });
+  it('ชิ้นที่ไม่มีถูกถอด แม้แก้เซฟเอง', () => { expect(honestGear(0, kit.wear)).toBe(withColor(withOutfit(0, 'qin', 2), 3)); expect(cleanSave({ ...kit, gb: 0 }).wear).toBe(honestGear(0, kit.wear)); });
+  it('พลังตามดาว โบนัสเมื่อครบสามชิ้นชุดเดียวกัน', () => {
+    const v = powerOf(kit.gb, kit.wear), m = gearMul(v); expect(m.hp).toBeCloseTo(1.2); expect(m.atk).toBeCloseTo(1.1); expect(fullSet(v)).toBe(2); expect(bonusOf(v)).toBe(SETS[2].bonus); expect(fullSet(0)).toBe(-1);
+    const mix = win(kit, [1, 4]), p = putGear(mix, 0, 0)!; expect(fullSet(powerOf(p.gb, p.wear))).toBe(-1); expect(bonusOf(powerOf(p.gb, p.wear)).qi).toBe(1);
+    for (const c of CLASS_IDS) { const a = statsOf(c, growOf(kit)), b = statsOf(c, growOf({ ...kit, wear: 0 })); expect(a.hp / b.hp).toBeCloseTo(1.2, 1); expect(a.atk / b.atk).toBeCloseTo(1.1, 1); }
+  });
+  it('ค่าที่ส่งมาเพี้ยนไม่ให้พลัง', () => { for (const b of [null, -1, 1.5, NaN, 1e9, '7']) { expect(cleanPower(b)).toBe(0); expect(cleanGrow({ lv: 1, gear: b }).gear).toBe(0); expect(cleanBag(b === 1e9 ? BAG_MAX + 1 : b)).toBe(0); } });
+  it('เซฟใหม่พกอุปกรณ์ไปด้วย และรหัสเก่ายังใช้ได้', () => { const s = cleanSave({ ...kit, wear: withHidden(kit.wear, true) }); expect(decodeSave(encodeSave(s))).toEqual(s); expect(encodeSave(s).startsWith('MK4')).toBe(true); });
+  it('โบนัสชุดมีผลในการต่อสู้จริง', () => {
+    const make = (set: number) => new Sim({ players: [{ id: 1, cls: 'sword', grow: { lv: 5, st: 1, w: 0, gear: set < 0 ? 0 : SLOTS.reduce((v, _, l) => v + (set * 4 + 1) * 17 ** l, 0) } }], tier: 1, stage: 1, seed: 7 });
+    const cd = (n: number) => { const s = make(n); s.act(1, 's1', 0); return s.snapshot().ps[0].cd.s1; }; expect(cd(1)).toBeCloseTo(cd(-1) * 0.92, 1); expect(cd(0)).toBe(cd(-1));
+    const run = (n: number) => { const s = make(n); s.setAuto(1, true); for (let i = 0; i < 60 && !s.result; i++) s.step(0.1); return s; }; expect(run(2).snapshot().ps[0].qi).toBeGreaterThan(run(-1).snapshot().ps[0].qi);
+    const crits = (n: number) => { let c = 0, all = 0; const s = make(n); s.setAuto(1, true); s.debug.ps[0].hp = s.debug.ps[0].max = 1e7; for (let i = 0; i < 2500 && !s.result; i++) { s.step(0.1); for (const e of s.drain()) if (e.e === 'hit' && e.p === 1) { all++; if (e.crit) c++; } } return c / all; }; expect(crits(0)).toBeGreaterThan(crits(-1));
+    const first = (n: number) => { const s = make(n), p = s.debug.ps[0]; s.setAuto(1, true); p.max = p.hp = 1e7; for (let i = 0; i < 600; i++) { s.step(0.1); const h = s.drain().find((e) => e.e === 'hurt'); if (h && h.e === 'hurt') return h.v; } return 0; }; expect(first(-1)).toBeGreaterThan(0); expect(first(3)).toBeCloseTo(first(-1) * 0.92, -1); expect(first(3)).toBeLessThan(first(-1));
+  });
+});

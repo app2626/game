@@ -123,7 +123,7 @@ export class RoomCore {
     const team = this.online();
     if (team.some((x) => x.id !== this.host && !x.ready)) return;
     for (const x of this.ms) { x.run = !!x.conn; x.left = false; x.auto = false; x.ready = false; }
-    this.runTier = this.tier; this.seat(); const g = m.g;
+    this.runTier = this.tier; this.seat(); const g = { ...m.g, gear: 0 }; // เพื่อน AI ได้เลเวลของหัวหน้า แต่ไม่ได้อุปกรณ์
     this.sim = new Sim({ players: [...team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, grow: g }))], tier: this.runTier, stage: this.stage, mod: this.mod, seed: this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31) });
     this.last = this.o.now(); this.acc = 0;
     this.tell(); this.all({ t: 'start' }); for (const b of this.bots) b.pal.on({ t: 'start' });

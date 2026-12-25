@@ -1,18 +1,19 @@
 /** การเติบโตของผู้เล่น: เลเวล ทะลวงขั้น อาวุธ รางวัล และรหัสเซฟ เป็นกติกาล้วน ไม่รู้จักหน้าจอหรือเครือข่าย */
 import { CLASSES, STAGES, TIERS, type ClassId } from './data';
+import { cleanBag, cleanPower, gearMul, honestGear, powerOf } from './gear';
 import { MOD_BONUS, modOf } from './mods';
 import { OWN_MAX, cleanWear, honest } from './shop';
 import { cleanTitle, cleanTitles, hasTitle } from './title';
 
 /** ส่วนที่มีผลในการต่อสู้ ส่งให้ห้องรู้ */
-export interface Grow { lv: number; st: number; w: number }
+export interface Grow { lv: number; st: number; w: number; /** พลังของอุปกรณ์ที่ใส่ ดู powerOf ใน gear.ts */ gear?: number }
 /** เซฟทั้งหมดของผู้เล่นหนึ่งคน */
-export interface Save extends Grow { xp: number; core: number; jade: number; /** ของที่ซื้อแล้ว และสิ่งที่ใส่อยู่ ดู shop.ts */ own: number; wear: number; /** ฉายาที่มี (บิต) และที่ใส่อยู่ ดู title.ts */ tt: number; tw: number }
+export interface Save extends Grow { xp: number; core: number; jade: number; /** ของที่ซื้อแล้ว และสิ่งที่ใส่อยู่ ดู shop.ts */ own: number; wear: number; /** ฉายาที่มี (บิต) และที่ใส่อยู่ ดู title.ts */ tt: number; tw: number; /** อุปกรณ์ที่มี ดู gear.ts */ gb: number }
 export interface Reward { xp: number; jade: number; core: number }
 
 export const MAX_LV = 20, MAX_W = 10, GATES = [5, 10, 15], GATE_COST = [1, 3, 5];
 export const RANKS = ['ฝึกกาย', 'หลอมปราณ', 'สร้างแก่น', 'เซียนเมฆา'];
-export const NEW_SAVE: Readonly<Save> = { lv: 1, st: 0, w: 0, xp: 0, core: 0, jade: 0, own: 0, wear: 0, tt: 0, tw: 0 };
+export const NEW_SAVE: Readonly<Save> = { lv: 1, st: 0, w: 0, xp: 0, core: 0, jade: 0, own: 0, wear: 0, tt: 0, tw: 0, gb: 0 };
 const BIG = 9_999_999;
 
 /** EXP ที่ต้องใช้จากเลเวล n ไป n+1 */
@@ -26,19 +27,22 @@ export const tierMax = (lv: number) => TIERS.filter((t) => lv >= t.lv).length;
 export const hpMul = (g: Grow) => (1 + 0.08 * (g.lv - 1)) * 1.2 ** g.st;
 export const atkMul = (g: Grow) => hpMul(g) * (1 + 0.05 * g.w);
 export function statsOf(cls: ClassId, g: Grow) {
-  const hp = Math.round(CLASSES[cls].hp * hpMul(g)), atk = Math.round(CLASSES[cls].atk * atkMul(g));
+  const k = gearMul(g.gear ?? 0), hp = Math.round(CLASSES[cls].hp * hpMul(g) * k.hp), atk = Math.round(CLASSES[cls].atk * atkMul(g) * k.atk);
   return { hp, atk, power: atk * 10 + hp };
 }
+
+/** ส่วนของเซฟที่มีผลในการต่อสู้ รวมพลังของอุปกรณ์ที่ใส่อยู่ */
+export const growOf = (s: Save): Grow => ({ lv: s.lv, st: s.st, w: s.w, gear: powerOf(s.gb, s.wear) });
 
 const int = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : lo);
 /** รับค่าอะไรมาก็ได้ค่าที่เป็นไปได้จริงในเกม */
 export function cleanGrow(raw: unknown): Grow {
   const g = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, lv = int(g.lv, 1, MAX_LV);
-  return { lv, st: int(g.st, GATES.filter((x) => lv > x).length, GATES.filter((x) => lv >= x).length), w: int(g.w, 0, MAX_W) };
+  return { lv, st: int(g.st, GATES.filter((x) => lv > x).length, GATES.filter((x) => lv >= x).length), w: int(g.w, 0, MAX_W), gear: cleanPower(g.gear) };
 }
 export function cleanSave(raw: unknown): Save {
-  const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, own = int(s.own, 0, OWN_MAX), tt = cleanTitles(s.tt), tw = cleanTitle(s.tw);
-  return settle({ ...cleanGrow(s), xp: int(s.xp, 0, BIG), core: int(s.core, 0, BIG), jade: int(s.jade, 0, BIG), own, wear: honest(own, cleanWear(s.wear)), tt, tw: hasTitle(tt, tw) ? tw : 0 });
+  const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, own = int(s.own, 0, OWN_MAX), tt = cleanTitles(s.tt), tw = cleanTitle(s.tw), gb = cleanBag(s.gb), { lv, st, w } = cleanGrow(s);
+  return settle({ lv, st, w, xp: int(s.xp, 0, BIG), core: int(s.core, 0, BIG), jade: int(s.jade, 0, BIG), own, wear: honestGear(gb, honest(own, cleanWear(s.wear))), gb, tt, tw: hasTitle(tt, tw) ? tw : 0 });
 }
 function settle(s: Save): Save {
   while (s.lv < capOf(s.st) && s.xp >= need(s.lv)) { s.xp -= need(s.lv); s.lv++; }
@@ -65,11 +69,11 @@ export const canGrow = (s: Save) => !!(breakthrough(s) || upgradeWeapon(s));
 
 // ---------- รหัสเซฟ: จดไว้ย้ายเครื่องได้ ----------
 const sum = (t: string) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(36).slice(-4).padStart(4, '0').toUpperCase(); };
-export function encodeSave(s: Save) { const t = ['MK3', ...[s.lv, s.st, s.w, s.xp, s.core, s.jade, s.own, s.wear, s.tt, s.tw].map((n) => n.toString(36).toUpperCase())].join('-'); return `${t}-${sum(t)}`; }
+export function encodeSave(s: Save) { const t = ['MK4', ...[s.lv, s.st, s.w, s.xp, s.core, s.jade, s.own, s.wear, s.tt, s.tw, s.gb].map((n) => n.toString(36).toUpperCase())].join('-'); return `${t}-${sum(t)}`; }
 export function decodeSave(raw: string): Save | null {
   const p = raw.toUpperCase().replace(/\s+/g, '').split('-'), n = p.length - 1;
-  // MK1 คือรหัสรุ่นก่อนมีร้านค้า MK2 ก่อนมีฉายา ยังใช้ได้ทั้งคู่
-  if (n !== ({ MK1: 7, MK2: 9, MK3: 11 } as Record<string, number>)[p[0]] || p.slice(1, n).some((x) => !/^[0-9A-Z]{1,6}$/.test(x)) || sum(p.slice(0, n).join('-')) !== p[n]) return null;
-  const [lv, st, w, xp, core, jade, own, wear, tt, tw] = p.slice(1, n).map((x) => parseInt(x, 36));
-  return cleanSave({ lv, st, w, xp, core, jade, own, wear, tt, tw });
+  // MK1 คือรหัสรุ่นก่อนมีร้านค้า MK2 ก่อนมีฉายา MK3 ก่อนมีอุปกรณ์ ยังใช้ได้ทั้งหมด
+  if (n !== ({ MK1: 7, MK2: 9, MK3: 11, MK4: 12 } as Record<string, number>)[p[0]] || p.slice(1, n).some((x) => !/^[0-9A-Z]{1,6}$/.test(x)) || sum(p.slice(0, n).join('-')) !== p[n]) return null;
+  const [lv, st, w, xp, core, jade, own, wear, tt, tw, gb] = p.slice(1, n).map((x) => parseInt(x, 36));
+  return cleanSave({ lv, st, w, xp, core, jade, own, wear, tt, tw, gb });
 }

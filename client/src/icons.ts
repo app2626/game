@@ -21,6 +21,7 @@ export const ICON: Record<string, string> = {
   form: s('<path d="M24 40V20M24 24C20 12 12 7 4 7c0 10 5 17 13 19M24 24C28 12 36 7 44 7c0 10-5 17-13 19M17 26c-4 1-7 1-10 0 2 6 7 9 13 8M31 26c4 1 7 1 10 0-2 6-7 9-13 8"/><circle cx="24" cy="14" r="3.4"/>'),
   dodge: s('<circle cx="31" cy="9" r="4"/><path d="m29 17-9 5 8 7-3 12M20 22l-7 1M28 29l8 3 3 7M29 17l7 6 6-1M6 12h9M4 19h7M8 35h8" />'),
   chat: s('<path d="M7 9h34v24H23l-9 8v-8H7z"/><path d="M15 18h18M15 25h11" opacity=".7"/>'), sound: s('<path d="M7 19v10h8l10 9V10l-10 9zM32 18c3 4 3 8 0 12M37 12c7 8 7 16 0 24"/>'), mute: s('<path d="M7 19v10h8l10 9V10l-10 9zM32 19l10 10M42 19 32 29"/>'),
+  armor: s('<path d="M16 7 6 13l3 10 5-2v17c3 3 17 3 20 0V21l5 2 3-10-10-6c-2 5-14 5-16 0z"/><path d="M14 29h20" opacity=".7"/><circle cx="24" cy="21" r="4"/>'),
   title: s('<path d="M8 9h32v15H8z"/><path d="M15 16.5h18" opacity=".7"/><path d="M14 24v17l5-4 5 4V24"/>'),
   jade: s('<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="6"/><path d="M12 18c4-5 8-7 13-7" opacity=".7"/>'), core: s('', f('M25 3c3 9 14 13 14 26 0 9-7 16-15 16S9 38 9 29c0-6 3-10 6-13 0 4 2 6 4 7 0-8 2-15 6-20z')),
   shop: s('<path d="M17 7 6 14l5 11 5-3v19h16V22l5 3 5-11L31 7c-3 5-11 5-14 0z"/><path d="M17 7l7 12 7-12M16 30h16" opacity=".7"/>'),

@@ -4,6 +4,7 @@ import {
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
 import { PLAIN, SKY, modOf, type Mod } from './mods';
+import { bonusOf, type SetBonus } from './gear';
 import { NEW_SAVE, statsOf, type Grow } from './progress';
 import { ARENA, WAVES, bossDoor, clampWalk, pathX, spawnPoint } from './world';
 
@@ -55,7 +56,7 @@ interface Player {
   shield: number; shieldUntil: number; shieldBy: Player | null;
   auto: boolean; lastMove: number; moving: number; budget: number; fix: number; helping: boolean; rev: number;
   selfUsed: boolean; downAt: number; combo: number; hurtAt: number; dealt: number; healed: number; /** เลือดที่ดูดมา รอคืนเป็นก้อน */ sip: number;
-  qi: number; qiAt: number; formUntil: number; /** ลาวาลวกครั้งถัดไปได้เมื่อไร */ burnAt: number;
+  qi: number; qiAt: number; formUntil: number; /** ลาวาลวกครั้งถัดไปได้เมื่อไร */ burnAt: number; /** โบนัสครบชุดอุปกรณ์ */ set: Readonly<SetBonus>;
 }
 interface Enemy {
   id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; dmg: number;
@@ -117,7 +118,7 @@ export class Sim {
         id: p.id, cls: p.cls, x, z, r: Math.PI, hp: c.hp, max: c.hp, atk: c.atk, st: 'ok',
         ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0, form: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0, shield: 0, shieldUntil: 0, shieldBy: null,
         auto: false, lastMove: -9, moving: -9, budget: SPEED, fix: 0, helping: false, rev: 0, selfUsed: false, downAt: 0,
-        combo: 0, hurtAt: -9, dealt: 0, healed: 0, sip: 0, qi: 0, qiAt: -9, formUntil: 0, burnAt: 0,
+        combo: 0, hurtAt: -9, dealt: 0, healed: 0, sip: 0, qi: 0, qiAt: -9, formUntil: 0, burnAt: 0, set: bonusOf(p.grow?.gear ?? 0),
       };
     });
   }
@@ -197,7 +198,7 @@ export class Sim {
   }
   private damage(p: Player, e: Enemy, mul: number) {
     if (e.hp <= 0) return;
-    const crit = this.rnd() < CRIT;
+    const crit = this.rnd() < CRIT + p.set.crit;
     const v = Math.round(p.atk * this.mod.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (this.t < p.formUntil ? FORM.atk : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL : 1));
     e.hp -= v; p.dealt += v; p.sip += v * this.mod.leech;
     if (this.t - p.qiAt >= FORM.gap) { p.qiAt = this.t; this.gather(p, FORM.hit); }
@@ -236,7 +237,7 @@ export class Sim {
   // ---------- ร่างเซียน ----------
   private full = (p: Player) => p.qi >= 100 && this.t >= p.formUntil;
   /** ระหว่างแปลงร่างไม่สะสมเพิ่ม */
-  private gather(p: Player, n: number) { if (p.st === 'ok' && this.t >= p.formUntil) p.qi = Math.min(100, p.qi + n); }
+  private gather(p: Player, n: number) { if (p.st === 'ok' && this.t >= p.formUntil) p.qi = Math.min(100, p.qi + n * p.set.qi); }
   private ascend(p: Player) {
     p.qi = 0; p.formUntil = this.t + FORM.time;
     this.evs.push({ e: 'cast', p: p.id, k: 'form', r: r2(p.r), x: r2(p.x), z: r2(p.z), n: 0 });
@@ -246,7 +247,7 @@ export class Sim {
   private perform(p: Player, k: ActKey) {
     if (k === 'form') return this.ascend(p);
     const c = CLASSES[p.cls];
-    p.ready[k] = Math.max(this.t, p.ready[k]) + (k === 'atk' ? ATK_CD : k === 'dodge' ? DODGE_CD : c.skills[k].cd * this.mod.cd);
+    p.ready[k] = Math.max(this.t, p.ready[k]) + (k === 'atk' ? ATK_CD : k === 'dodge' ? DODGE_CD : c.skills[k].cd * this.mod.cd * p.set.cd);
     const reach = k === 'atk' ? c.range : k === 's1' && p.cls === 'sword' ? DASH_DIST + 2 : Math.max(c.range, 12);
     const e = k === 'dodge' ? undefined : this.aim(p, reach);
     if (e) p.r = Math.atan2(e.x - p.x, e.z - p.z);
@@ -371,7 +372,7 @@ export class Sim {
   private hurt(p: Player, dmg: number) {
     if (p.st !== 'ok') return;
     if (this.t < p.safeUntil) { this.evs.push({ e: 'dodge', p: p.id }); return; }
-    const v = Math.round(dmg * this.mod.hurt * hurtScale(this.size) * (this.t < p.guardUntil ? 0.7 : 1));
+    const v = Math.round(dmg * this.mod.hurt * p.set.hurt * hurtScale(this.size) * (this.t < p.guardUntil ? 0.7 : 1));
     const soak = this.t < p.shieldUntil ? Math.min(p.shield, v) : 0, left = v - soak;
     if (soak) { p.shield -= soak; if (p.shieldBy) p.shieldBy.healed += soak; this.evs.push({ e: 'block', p: p.id, v: soak }); }
     p.hurtAt = this.t; if (!left) return;

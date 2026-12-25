@@ -33,8 +33,8 @@ describe('อาวุธ ระดับ และรางวัล', () => {
 });
 describe('ข้อมูลเพี้ยนและรหัสเซฟ', () => {
   it('ค่าที่เป็นไปไม่ได้ถูกดึงกลับมาในขอบเขต', () => {
-    for (const bad of [null, 'x', 5, {}, { lv: NaN, st: 'a' }, { lv: -3 }]) expect(cleanGrow(bad)).toEqual({ lv: 1, st: 0, w: 0 });
-    expect(cleanGrow({ lv: 999, st: 99, w: 99 })).toEqual({ lv: 20, st: 3, w: 10 }); expect(cleanGrow({ lv: 12, st: 0 })).toEqual({ lv: 12, st: 2, w: 0 }); expect(cleanGrow({ lv: 3, st: 3 }).st).toBe(0);
+    for (const bad of [null, 'x', 5, {}, { lv: NaN, st: 'a' }, { lv: -3 }]) expect(cleanGrow(bad)).toEqual({ lv: 1, st: 0, w: 0, gear: 0 });
+    expect(cleanGrow({ lv: 999, st: 99, w: 99 })).toEqual({ lv: 20, st: 3, w: 10, gear: 0 }); expect(cleanGrow({ lv: 12, st: 0 })).toEqual({ lv: 12, st: 2, w: 0, gear: 0 }); expect(cleanGrow({ lv: 3, st: 3 }).st).toBe(0);
     expect(cleanSave({ lv: 2, jade: 1e99, xp: Infinity }).jade).toBeLessThan(1e7);
   });
   it('รหัสเซฟไปกลับได้ค่าเดิม พิมพ์เล็กหรือมีช่องว่างได้ และพิมพ์ผิดไม่รับ', () => {

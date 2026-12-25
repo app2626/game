@@ -12,8 +12,9 @@ export const OUTFITS: Record<ClassId, { name: string; hint: string }[]> = {
 export const COLORS = [{ name: 'สีประจำสาย', css: '' }, { name: 'ทองอรุณ', css: '#ffc24a' }, { name: 'ชมพูท้อ', css: '#f06ae6' }, { name: 'เงินจันทร์', css: '#c4d2f2' }];
 
 /** สิ่งที่ใส่อยู่ของทุกสายรวมเป็นเลขเดียว: ชุดสามสายแรกสายละ 0–2 สี 0–3 แล้วชุดสายพิณ 0–2
- *  สายที่มาทีหลังต้องต่อท้ายเสมอ เซฟเก่าจะได้อ่านได้เหมือนเดิม */
-export const WEAR_MAX = 323;
+ *  ต่อด้วยอุปกรณ์สามช่องช่องละ 0–4 และบิตซ่อนอุปกรณ์ ดู gear.ts
+ *  ของที่มาทีหลังต้องต่อท้ายเสมอ เซฟเก่าจะได้อ่านได้เหมือนเดิม */
+export const WEAR_MAX = 324 * 125 * 2 - 1;
 export const cleanWear = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= WEAR_MAX ? v : 0);
 const PLACE: Record<ClassId, number> = { sword: 1, bow: 3, fan: 9, qin: 108 }, place = (c: ClassId) => PLACE[c];
 export const outfitOf = (wear: number, c: ClassId) => Math.floor(wear / place(c)) % 3;

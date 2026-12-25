@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { withGear } from '../../shared/gear';
 import { CLASS_IDS, type ClassId } from '../../shared/data';
 import { asset } from './game';
 import { Hero } from './gfx/hero';
@@ -20,6 +21,15 @@ export function shootPortraits(r: T.WebGLRenderer): Record<ClassId, string> {
 export function shootOutfit(r: T.WebGLRenderer, cls: ClassId, wear: number) {
   const size = r.getSize(new T.Vector2()), pr = r.getPixelRatio(), s = new T.Scene(), h = new Hero(cls, asset(cls), 1, wear), cam = new T.PerspectiveCamera(20, 0.8, 0.1, 20), sun = new T.DirectionalLight('#fff3df', 2.6); s.background = new T.Color(BACK[cls]); sun.position.set(1.2, 2, 3); s.add(h.group, sun, new T.HemisphereLight('#dfe8ff', '#8a7fa8', 1.9)); h.yaw = 0.35; for (let i = 0; i < 30; i++) h.update(1 / 30);
   r.setPixelRatio(1); r.setSize(192, 240, false); cam.position.set(0, h.height * 0.84, 3.6); cam.lookAt(0, h.height * 0.76, 0); r.render(s, cam); const u = r.domElement.toDataURL('image/webp', 0.86); h.dispose(); r.setPixelRatio(pr); r.setSize(size.x, size.y, false); return u;
+}
+/** รูปอุปกรณ์สามชิ้นของชุดหนึ่ง: หมวก เกราะ อาวุธ อาวุธถอดออกมาวาดเดี่ยวๆ ให้เห็นทั้งชิ้น */
+export function shootGear(r: T.WebGLRenderer, cls: ClassId, set: number) {
+  const size = r.getSize(new T.Vector2()), pr = r.getPixelRatio(), out: string[] = [], s = new T.Scene(), h = new Hero(cls, asset(cls), 1, withGear(withGear(withGear(0, 0, set + 1), 1, set + 1), 2, set + 1)), cam = new T.PerspectiveCamera(20, 1.25, 0.1, 20), sun = new T.DirectionalLight('#fff3df', 2.6); s.background = new T.Color(BACK[cls]); sun.position.set(1.2, 2, 3); s.add(h.group, sun, new T.HemisphereLight('#dfe8ff', '#8a7fa8', 1.9)); h.yaw = 0.35; for (let i = 0; i < 30; i++) h.update(1 / 30);
+  r.setPixelRatio(1); r.setSize(200, 160, false); const snap = () => { r.render(s, cam); out.push(r.domElement.toDataURL('image/webp', 0.86)); };
+  cam.position.set(0, h.height * 0.98, 1.75); cam.lookAt(0, h.height * 0.955, 0); snap(); cam.position.set(0, h.height * 0.82, 2.3); cam.lookAt(0, h.height * 0.75, 0); snap();
+  s.remove(h.group); const w = h.weapon, stand = new T.Group(); w.removeFromParent(); w.position.set(0, 0, 0); w.scale.setScalar(1); w.quaternion.identity(); stand.add(w); if (cls === 'fan') w.rotation.set(0, -Math.PI / 2, 0); else if (cls === 'qin') w.rotation.set(1.05, 0, 0); else w.rotation.set(Math.PI / 2, 0, 0); stand.rotation.z = cls === 'qin' ? 0.32 : cls === 'fan' ? 0 : -0.95; s.add(stand);
+  const b = new T.Box3().setFromObject(stand), c = b.getCenter(new T.Vector3()), d = b.getSize(new T.Vector3()), far = (Math.max(d.y, d.x / 1.25) * 0.55) / Math.tan(Math.PI / 18); cam.position.set(c.x, c.y, c.z + far); cam.lookAt(c); snap();
+  stand.traverse((x) => (x as T.Mesh).isMesh && (x as T.Mesh).geometry.dispose()); h.dispose(); r.setPixelRatio(pr); r.setSize(size.x, size.y, false); return out;
 }
 export interface Stand { key: string; cls: ClassId; wear: number }
 /** ลานหินเหนือเมฆ ใช้เป็นหน้าแรก ห้องรอ และหน้าสรุปผล */

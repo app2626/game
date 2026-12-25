@@ -6,14 +6,14 @@ const tube = (pts: [number, number, number][], r: number, seg = 24, sides = 6) =
 const mesh = (g: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); return o; };
 
 /** อาวุธชี้ไปทาง +z เทียบกับมือที่ถือ */
-export function weapon(cls: ClassId, accent: string, arm: [string, string, string]) {
+export function weapon(cls: ClassId, accent: string, arm: [string, string, string], /** สีจากอุปกรณ์ชิ้นอาวุธ */ kit?: { trim: string; blade: string }) {
   const g = new T.Group();
-  const gold = toon({ color: '#e9c56b', rim: '#fff2c0', rimGain: 0.8, glow: '#3a2606' });
+  const gold = toon({ color: kit?.trim ?? '#e9c56b', rim: '#fff2c0', rimGain: 0.8, glow: '#3a2606' });
   const glow = new T.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.28, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false });
   if (cls === 'sword') {
     const s = new T.Shape(); s.moveTo(-0.02, 0); s.lineTo(-0.017, 0.86); s.lineTo(0, 0.97); s.lineTo(0.017, 0.86); s.lineTo(0.02, 0);
     const bl = new T.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 1 }); bl.translate(0, 0, -0.003); bl.rotateX(Math.PI / 2);
-    g.add(mesh(bl, toon({ color: '#eef4ff', rim: accent, rimGain: 1.2, glow: '#2c3350' }), 0, 0, 0.09));
+    g.add(mesh(bl, toon({ color: kit?.blade ?? '#eef4ff', rim: accent, rimGain: 1.2, glow: '#2c3350' }), 0, 0, 0.09));
     const au = new T.PlaneGeometry(0.062, 1.0); au.rotateX(Math.PI / 2); au.translate(0, 0, 0.58); g.add(mesh(au, glow));
     g.add(mesh(new T.CylinderGeometry(0.013, 0.015, 0.17, 8).rotateX(Math.PI / 2), toon({ color: arm[0] })), mesh(new T.OctahedronGeometry(0.03).scale(1.9, 0.6, 0.8), gold, 0, 0, 0.09), mesh(new T.SphereGeometry(0.02, 8, 6), gold, 0, 0, -0.09));
     for (const x of [-1, 1]) g.add(mesh(new T.ConeGeometry(0.014, 0.06, 6).rotateZ(-x * 1.9), gold, x * 0.065, 0, 0.1));

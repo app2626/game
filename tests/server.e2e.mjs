@@ -7,7 +7,7 @@ const key = (n) => String(n).repeat(32);
 function open(code, n, headers) {
   const s = new WebSocket(`${ws}/api/rooms/${code}/ws`, { headers }), box = [];
   s.on('message', (d) => box.push(JSON.parse(d))); s.on('error', () => box.push({ t: 'neterr' }));
-  s.on('open', () => s.send(JSON.stringify({ t: 'hi', v: 10, key: key(n), name: `เพื่อน${n}`, cls: ['sword', 'bow', 'fan', 'qin'][n % 4] })));
+  s.on('open', () => s.send(JSON.stringify({ t: 'hi', v: 11, key: key(n), name: `เพื่อน${n}`, cls: ['sword', 'bow', 'fan', 'qin'][n % 4] })));
   return { s, box, say: (m) => s.send(JSON.stringify(m)), last: (t) => box.filter((m) => m.t === t).at(-1) };
 }
 const { code } = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json();
@@ -30,7 +30,7 @@ const two = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json(),
 solo.say({ t: 'bots', n: 3 }); await sleep(200); assert.equal(solo.last('room').members.filter((m) => m.bot).length, 3);
 solo.say({ t: 'stage', n: 3 }); solo.say({ t: 'start' }); await sleep(1500); const duo = solo.last('s').s; assert.equal(duo.ps.length, 4); assert.equal(duo.foe, 1); assert.equal(duo.gate, -999); assert.ok(duo.ps.every((p) => p.z < -75), 'ศึกสองอสูรต้องเริ่มหน้าลานบอส');
 const three = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json(), lava = open(three.code, 9); await sleep(400);
-lava.say({ t: 'bots', n: 3 }); await sleep(200); lava.say({ t: 'stage', n: 5 }); await sleep(200); assert.equal(lava.last('room').stage, 5); lava.say({ t: 'start' }); await sleep(1500); assert.equal(lava.last('s').s.ps.length, 4); assert.equal(lava.last('s').s.foe, 4, 'ด่านลาวาต้องเป็นขุนพลศิลา');
+const bare = lava.last('room'); lava.say({ t: 'grow', g: { lv: 1, st: 0, w: 0, gear: 16 + 16 * 17 + 16 * 289 } }); lava.say({ t: 'wear', n: 324 * 124 }); lava.say({ t: 'bots', n: 3 }); await sleep(200); assert.equal(bare.members[0].wear, 0); assert.equal(lava.last('room').members.find((m) => !m.bot).wear, 324 * 124); lava.say({ t: 'stage', n: 5 }); await sleep(200); assert.equal(lava.last('room').stage, 5); lava.say({ t: 'start' }); await sleep(1500); assert.equal(lava.last('s').s.ps.length, 4); assert.equal(lava.last('s').s.ps.find((p) => p.id === lava.last('room').you).max, Math.round(900 * 1.2), 'ศิลาครบชุด 4 ดาวต้องได้ HP +20%'); assert.equal(lava.last('s').s.foe, 4, 'ด่านลาวาต้องเป็นขุนพลศิลา');
 // ไฟล์ที่ไม่มีต้องเป็น 404 ที่ไม่ถูกจำ ถ้าส่งหน้าแรกแทน เครื่องผู้เล่นจะจำของผิดไปเป็นปี
 const cc = (r) => r.headers.get('cache-control') ?? '', gone = await fetch(`${base}/assets/index-gone.js`), page = await fetch(`${base}/`), js = /assets\/index-[^"]+\.js/.exec(await page.text())[0], code_ = await fetch(`${base}/${js}`);
 assert.equal(gone.status, 404); assert.match(cc(gone), /no-store/); assert.match(cc(page), /max-age=0/); assert.match(cc(code_), /immutable/); assert.equal((await fetch(`${base}/app.webmanifest`)).status, 200);
