@@ -3,6 +3,8 @@ import { withGear } from '../../shared/gear';
 import { CLASS_IDS, type ClassId } from '../../shared/data';
 import { asset } from './game';
 import { Hero } from './gfx/hero';
+import { Steed } from './gfx/mount';
+import { mountOf } from '../../shared/shop';
 import { buildTerrace } from './gfx/terrace';
 import type { Quality, Stage } from './gfx/env';
 
@@ -31,23 +33,28 @@ export function shootGear(r: T.WebGLRenderer, cls: ClassId, set: number) {
   const b = new T.Box3().setFromObject(stand), c = b.getCenter(new T.Vector3()), d = b.getSize(new T.Vector3()), far = (Math.max(d.y, d.x / 1.25) * 0.55) / Math.tan(Math.PI / 18); cam.position.set(c.x, c.y, c.z + far); cam.lookAt(c); snap();
   stand.traverse((x) => (x as T.Mesh).isMesh && (x as T.Mesh).geometry.dispose()); h.dispose(); r.setPixelRatio(pr); r.setSize(size.x, size.y, false); return out;
 }
-export interface Stand { key: string; cls: ClassId; wear: number }
+/** รูปสัตว์ขี่หนึ่งตัว */
+export function shootMount(r: T.WebGLRenderer, n: number) {
+  const size = r.getSize(new T.Vector2()), pr = r.getPixelRatio(), s = new T.Scene(), m = new Steed(n, 1), cam = new T.PerspectiveCamera(20, 1.25, 0.1, 20), sun = new T.DirectionalLight('#fff3df', 2.4); s.background = new T.Color(['#5d6bb0', '#8a5a6c', '#5f8f8a', '#6a5a9c'][n]); sun.position.set(1.2, 2, 3); s.add(m.group, sun, new T.HemisphereLight('#dfe8ff', '#8a7fa8', 1.9)); m.yaw = 0.8; for (let i = 0; i < 12; i++) m.update(1 / 30);
+  r.setPixelRatio(1); r.setSize(200, 160, false); const y = n === 3 ? 1.32 : 1.05; cam.position.set(0.1, y + 0.35, n === 3 ? 8.6 : 7.4); cam.lookAt(0.1, y, 0); r.render(s, cam); const u = r.domElement.toDataURL('image/webp', 0.86); m.dispose(); r.setPixelRatio(pr); r.setSize(size.x, size.y, false); return u;
+}
+export interface Stand { key: string; cls: ClassId; wear: number; /** ขึ้นขี่สัตว์ให้ดู */ ride?: boolean }
 /** ลานหินเหนือเมฆ ใช้เป็นหน้าแรก ห้องรอ และหน้าสรุปผล */
 export class Court {
-  scene = new T.Scene(); cam = new T.PerspectiveCamera(30, 1, 0.1, 400); private stage: Stage; private hs = new Map<string, { h: Hero; cls: ClassId; wear: number; x: number; z: number }>(); private spin = 0; private t = 0; private back = 7.4; private wantBack = 7.4; private o = new T.Vector3();
+  scene = new T.Scene(); cam = new T.PerspectiveCamera(30, 1, 0.1, 400); private stage: Stage; private hs = new Map<string, { h: Hero; m: Steed | null; cls: ClassId; wear: number; x: number; z: number }>(); private spin = 0; private t = 0; private back = 7.4; private wantBack = 7.4; private o = new T.Vector3();
   /** พื้นที่ที่แผงเมนูบังอยู่ หน่วยพิกเซล: [ขวา, ล่าง] */
   pad: [number, number] = [0, 0];
   constructor(r: T.WebGLRenderer, private q: Quality) { this.stage = buildTerrace(r, q); this.scene.add(this.stage.group); this.scene.fog = this.stage.fog; }
   drag(dx: number) { this.spin += dx * 0.011; }
   set(list: Stand[]) {
-    const keep = new Set(list.map((l) => l.key)), n = list.length; for (const [k, v] of this.hs) if (!keep.has(k)) { v.h.dispose(); this.hs.delete(k); }
+    const keep = new Set(list.map((l) => l.key)), n = list.length; for (const [k, v] of this.hs) if (!keep.has(k)) { v.m?.dispose(); v.h.dispose(); this.hs.delete(k); }
     list.forEach((l, i) => {
       let v = this.hs.get(l.key); const x = (i - (n - 1) / 2) * 1.32, z = n > 2 && (i === 0 || i === n - 1) ? -0.35 : 0.25;
-      if (v && (v.cls !== l.cls || v.wear !== l.wear)) { v.h.dispose(); this.hs.delete(l.key); v = undefined; }
-      if (!v) { const h = new Hero(l.cls, asset(l.cls), this.q ? 1 : 0, l.wear); h.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = this.q > 0; }); h.pos.set(x, 0, z); this.scene.add(h.group); v = { h, cls: l.cls, wear: l.wear, x, z }; this.hs.set(l.key, v); }
+      if (v && (v.cls !== l.cls || v.wear !== l.wear || !!v.m !== !!l.ride)) { v.m?.dispose(); v.h.dispose(); this.hs.delete(l.key); v = undefined; }
+      if (!v) { const h = new Hero(l.cls, asset(l.cls), this.q ? 1 : 0, l.wear); h.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = this.q > 0; }); h.pos.set(x, 0, z); this.scene.add(h.group); const m = l.ride ? new Steed(mountOf(l.wear), this.q ? 1 : 0) : null; if (m) { m.pos.copy(h.pos); this.scene.add(m.group); } v = { h, m, cls: l.cls, wear: l.wear, x, z }; this.hs.set(l.key, v); }
       v.x = x; v.z = z;
     });
-    this.wantBack = n > 2 ? 10.2 : n > 1 ? 8.6 : 7.4; if (n !== 1) this.spin = 0;
+    this.wantBack = list.some((l) => l.ride) ? 10.6 : n > 2 ? 10.2 : n > 1 ? 8.6 : 7.4; if (n !== 1) this.spin = 0;
   }
   private fx: { m: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>; t: number; beam: boolean }[] = [];
   /** แสงทะลวงขั้น: วงพลังแผ่ออกและลำแสงพุ่งขึ้นรอบตัวละคร ถ้าใส่ tint มีแค่วงพลังสีนั้น */
@@ -63,7 +70,7 @@ export class Court {
   above(key: string, w: number, h: number): [number, number] | null { const v = this.hs.get(key); if (!v) return null; this.o.set(v.h.pos.x, v.h.height + 0.18, v.h.pos.z).project(this.cam); return [((this.o.x + 1) / 2) * w, ((1 - this.o.y) / 2) * h]; }
   frame(dt: number, w: number, h: number) {
     this.t += dt; this.back += (this.wantBack - this.back) * (1 - Math.exp(-5 * dt)); const [px, py] = this.pad, fw = w - px, fh = h - py, tall = fw / fh < 0.9 ? 0.9 / (fw / fh) : 1;
-    for (const v of this.hs.values()) { const k = 1 - Math.exp(-7 * dt); v.h.pos.x += (v.x - v.h.pos.x) * k; v.h.pos.z += (v.z - v.h.pos.z) * k; v.h.yaw = this.spin + (this.hs.size > 1 ? -v.x * 0.07 : 0.12); v.h.update(dt); }
+    for (const v of this.hs.values()) { const k = 1 - Math.exp(-7 * dt); v.h.pos.x += (v.x - v.h.pos.x) * k; v.h.pos.z += (v.z - v.h.pos.z) * k; v.h.yaw = this.spin + (this.hs.size > 1 ? -v.x * 0.07 : v.m ? 0.75 : 0.12); if (v.m) { v.m.pos.copy(v.h.pos); v.m.yaw = v.h.yaw; v.m.update(dt); v.h.seat = { y: v.m.seat.y, tilt: v.m.seat.tilt, girth: v.m.girth }; } v.h.update(dt); }
     this.fx = this.fx.filter((f) => { f.t += dt / (f.beam ? 2.2 : 1.3); if (f.t >= 1) { f.m.removeFromParent(); f.m.geometry.dispose(); f.m.material.dispose(); return false; } const k = Math.max(0, f.t); f.m.material.opacity = f.t < 0 ? 0 : f.beam ? Math.min(1, k * 6) * (1 - k) : 1 - k; if (f.beam) f.m.scale.set(1 + k * 0.25, 1, 1 + k * 0.25); else f.m.scale.setScalar(0.4 + (1 - (1 - k) ** 3) * 2.9); return true; });
     this.cam.aspect = w / h; this.cam.fov = 2 * Math.atan(Math.tan((30 * Math.PI) / 360) * (h / fh)) * (180 / Math.PI); const b = this.back * (this.hs.size > 1 ? Math.max(1, tall) * Math.max(1, (0.5 * this.hs.size) / (fw / fh)) : 1); this.cam.position.set(Math.sin(this.t * 0.11) * 0.35, 1.75 + b * 0.05, b); this.cam.lookAt(0, 1.02, 0); this.cam.setViewOffset(w, h, px / 2, py / 2, w, h); this.cam.updateMatrixWorld(); this.stage.update(dt, this.cam, this.o.set(0, 0, 0));
   }

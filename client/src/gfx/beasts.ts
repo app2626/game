@@ -5,8 +5,8 @@ import { Golem, Imp } from './golem';
 import { GLSL_N3, fbm, mat4, merge, rng, softDot } from './env';
 import { setFlash, toon } from './toon';
 
-type P3 = [number, number, number];
-interface Cap { a: P3; b: P3; ra: number; rb: number; bone: number }
+export type P3 = [number, number, number];
+export interface Cap { a: P3; b: P3; ra: number; rb: number; bone: number }
 
 /** ปั้นผิวจากแท่งกลมหลายแท่งที่หลอมรวมกัน (surface nets) แล้วผูกกระดูกให้อัตโนมัติ */
 export function sculpt(caps: Cap[], cell: number, k: number, rough: number): T.BufferGeometry {
@@ -35,13 +35,13 @@ export function sculpt(caps: Cap[], cell: number, k: number, rough: number): T.B
 }
 
 // ---- กระดูกสี่ขา หันไปทาง +z สูงราว 1 หน่วยที่ไหล่ ----
-const BN = ['hips', 'spine', 'chest', 'neck', 'head', 'jaw', 't1', 't2', 't3', 't4', 'fl1', 'fl2', 'fl3', 'fr1', 'fr2', 'fr3', 'bl1', 'bl2', 'bl3', 'br1', 'br2', 'br3'] as const;
-type Bn = (typeof BN)[number];
-const PARENT: Partial<Record<Bn, Bn>> = { hips: 'spine', chest: 'spine', neck: 'chest', head: 'neck', jaw: 'head', t1: 'hips', t2: 't1', t3: 't2', t4: 't3', fl1: 'chest', fl2: 'fl1', fl3: 'fl2', fr1: 'chest', fr2: 'fr1', fr3: 'fr2', bl1: 'hips', bl2: 'bl1', bl3: 'bl2', br1: 'hips', br2: 'br1', br3: 'br2' };
+export const BN = ['hips', 'spine', 'chest', 'neck', 'head', 'jaw', 't1', 't2', 't3', 't4', 'fl1', 'fl2', 'fl3', 'fr1', 'fr2', 'fr3', 'bl1', 'bl2', 'bl3', 'br1', 'br2', 'br3'] as const;
+export type Bn = (typeof BN)[number];
+export const PARENT: Partial<Record<Bn, Bn>> = { hips: 'spine', chest: 'spine', neck: 'chest', head: 'neck', jaw: 'head', t1: 'hips', t2: 't1', t3: 't2', t4: 't3', fl1: 'chest', fl2: 'fl1', fl3: 'fl2', fr1: 'chest', fr2: 'fr1', fr3: 'fr2', bl1: 'hips', bl2: 'bl1', bl3: 'bl2', br1: 'hips', br2: 'br1', br3: 'br2' };
 const legs = (s: number): Partial<Record<Bn, P3>> => { const f = s > 0 ? 'fl' : 'fr', b = s > 0 ? 'bl' : 'br'; return { [f + 1]: [s * 0.24, 0.86, 0.5], [f + 2]: [s * 0.27, 0.48, 0.42], [f + 3]: [s * 0.27, 0.14, 0.5], [b + 1]: [s * 0.2, 0.84, -0.6], [b + 2]: [s * 0.26, 0.52, -0.42], [b + 3]: [s * 0.26, 0.25, -0.76] }; };
-const JOINT = { hips: [0, 0.92, -0.45], spine: [0, 0.92, 0], chest: [0, 0.95, 0.35], neck: [0, 1.06, 0.68], head: [0, 1.26, 0.96], jaw: [0, 1.15, 1.04], t1: [0, 0.98, -0.82], t2: [0, 0.86, -1.12], t3: [0, 0.8, -1.42], t4: [0, 0.94, -1.68], ...legs(1), ...legs(-1) } as Record<Bn, P3>;
+export const JOINT = { hips: [0, 0.92, -0.45], spine: [0, 0.92, 0], chest: [0, 0.95, 0.35], neck: [0, 1.06, 0.68], head: [0, 1.26, 0.96], jaw: [0, 1.15, 1.04], t1: [0, 0.98, -0.82], t2: [0, 0.86, -1.12], t3: [0, 0.8, -1.42], t4: [0, 0.94, -1.68], ...legs(1), ...legs(-1) } as Record<Bn, P3>;
 type Beast = 'tiger' | 'wolf' | 'fox';
-function beastCaps(kind: Beast): Cap[] {
+export function beastCaps(kind: Beast): Cap[] {
   const wolf = kind !== 'tiger', fox = kind === 'fox';
   const c: Cap[] = [], add = (bone: Bn, a: P3, b: P3, ra: number, rb: number) => c.push({ a, b, ra, rb, bone: BN.indexOf(bone) }), w = fox ? 0.72 : wolf ? 0.8 : 1;
   add('hips', [0, 0.93, -0.7], [0, 0.93, -0.3], 0.23 * w, 0.24 * w); add('spine', [0, 0.92, -0.2], [0, 0.93, 0.15], 0.24 * w, 0.27 * w); add('chest', [0, 0.94, 0.25], [0, 0.95, 0.55], 0.31 * w, 0.33 * w); add('neck', [0, 1.05, 0.62], [0, 1.22, 0.86], 0.27 * w, 0.23 * w);
@@ -63,7 +63,7 @@ export const flameMat = (color: string, hot: string) => new T.ShaderMaterial({ t
   fragmentShader: `varying vec2 u; varying float k; uniform float t, a; uniform vec3 c, h; ${GLSL_N3} void main(){ vec2 p = u - vec2(.5, .3); p.x += (n3(vec3(u * vec2(3., 3.) - vec2(0., t * 2.3), k * 40.)) - .5) * .42 * u.y; float n = n3(vec3(u * vec2(5., 4.) - vec2(0., t * 3.2), k * 90.)); float w = .3 * (1. - u.y * .95); float d = length(vec2(p.x / max(.02, w), min(0., p.y) / .22)); float f = smoothstep(1., .25, d + (n - .35) * u.y * 1.7) * smoothstep(1., .55, u.y); gl_FragColor = vec4(mix(c, h, smoothstep(.45, 1., f)) , f * a * .85); }` });
 
 /** หางหนึ่งเส้น: ฟูเป็นชั้น โคนเล็ก กลางอ้วน ปลายแหลม ยาว 1 หน่วยไปทาง +y */
-const tailGeo = (d: number) => { const n = d ? 26 : 16, m = d ? 12 : 8, p: T.Vector2[] = []; for (let i = 0; i <= n; i++) { const s = i / n, tuft = (s * 7) % 1; p.push(new T.Vector2(Math.max(0.001, (0.022 + 0.1 * Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(s, 0.82))), 0.8)) * (1 - 0.09 * tuft)), s)); } return new T.LatheGeometry(p, m); };
+export const tailGeo = (d: number) => { const n = d ? 26 : 16, m = d ? 12 : 8, p: T.Vector2[] = []; for (let i = 0; i <= n; i++) { const s = i / n, tuft = (s * 7) % 1; p.push(new T.Vector2(Math.max(0.001, (0.022 + 0.1 * Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(s, 0.82))), 0.8)) * (1 - 0.09 * tuft)), s)); } return new T.LatheGeometry(p, m); };
 
 export interface Actor { group: T.Group; pos: T.Vector3; yaw: number; speed: number; dead: boolean; gone: boolean; height: number; radius: number; act(move: string, dur: number): void; hit(): void; die(): void; update(dt: number): void; dispose(): void; phase?: number }
 

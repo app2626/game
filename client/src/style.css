@@ -153,6 +153,7 @@ kbd { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); 
 .shop { justify-content: flex-start; } .shop > * { flex-shrink: 0; } .shop h2 { font-size: 22px; } .shop h3 { font-size: 14px; color: var(--mist); }
 .tabs, .wares { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .tabs { grid-template-columns: repeat(4, 1fr); } .tabs .chip { padding-inline: 4px; }
 .ware, .dot { display: grid; justify-items: center; align-content: start; gap: 1px; padding: 0 2px 6px; border-radius: 8px; overflow: hidden; background: #0c1230cc; box-shadow: 0 0 0 1px #cdd8ff44 inset; line-height: 1.35; font-size: 13px; }
+.rides { grid-template-columns: repeat(4, 1fr); } .shop .rides img { aspect-ratio: 5 / 4; height: auto; object-position: 50% 50%; } .rides .ware b { font-size: 12.5px; white-space: nowrap; }
 .ware.on, .dot.on { box-shadow: 0 0 0 2px var(--gold) inset; } .ware.on b, .dot.on b { color: var(--gold); } .ware b { font-size: 14px; }
 .ware img { width: calc(100% + 4px); aspect-ratio: 4 / 5; object-fit: cover; background: #ffffff10; border-radius: 8px 8px 0 0; } .ware img:not([src]) { visibility: hidden; }
 .ware small, .dot small { font-size: 12.5px; line-height: 19px; color: var(--mist); } .ware small.ok, .dot small.ok { color: #8cf0cf; } .shop .ware .coin .ic, .shop .dot .coin .ic { width: 15px; height: 15px; }
@@ -251,3 +252,6 @@ a.gold { display: inline-flex; align-items: center; justify-content: center; tex
 .sets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.4; } .sets li { display: grid; color: var(--mist); } .sets b { color: var(--paper); font-weight: 600; } .sets .on, .sets .on b { color: var(--gold); }
 @media (max-height: 430px) and (orientation: landscape) { .armory .shead { flex-direction: row; flex-wrap: wrap; gap: 6px 14px; } .armory .shead h2 { display: block; font-size: 18px; } .armory .shead .gh { gap: 10px; } .armory .foot { gap: 4px 10px; } .armory .foot button { min-height: 40px; padding-block: 6px; } .shop .piece img { height: 62px; aspect-ratio: auto; } }
 @media (max-width: 700px) and (orientation: landscape) { .gc { gap: 5px; } .gc .store { width: 40px; height: 40px; } .pieces { gap: 5px; } .shop .piece b { font-size: 11px; letter-spacing: -.2px; } .shop .piece small { font-size: 11px; } }
+/* การ์ดสัตว์ขี่บนจอแนวนอนเตี้ย */
+@media (max-height: 430px) and (orientation: landscape) { .shop .rides img { height: 66px; } }
+@media (max-width: 700px) and (orientation: landscape) { .shop .rides img { height: 50px; } .shop .rides b, .shop .dot b { font-size: 11px; letter-spacing: -.2px; } }

@@ -25,7 +25,7 @@ function tune() {
   while (next < now + 0.35) { if (vol.m && !muted) next += band.play(mode, step, next, heat); else next += 0.1; step++; }
 }
 const lastAt: Record<string, number> = {};
-export type Sfx = 'tap' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'howl' | 'drake' | 'quake' | 'zap' | 'ult' | 'form' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'pluck' | 'chord' | 'harp' | 'still' | 'heart';
+export type Sfx = 'tap' | 'hoof' | 'orb' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'howl' | 'drake' | 'quake' | 'zap' | 'ult' | 'form' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'pluck' | 'chord' | 'harp' | 'still' | 'heart';
 export function sfx(k: Sfx, v = 1) {
   if (!ac || ac.state !== 'running' || muted || !vol.s) return; const t = ac.currentTime; if (t - (lastAt[k] ?? -1) < 0.045) return; lastAt[k] = t; ring(kit, k, t, v);
 }
@@ -37,6 +37,8 @@ export function ring(K: Band, k: Sfx, t: number, v = 1) {
     case 'slash': K.hiss(t, 0.34 * v, 0.17, 1200, 5200, 1.4); K.tone(t, 2400, 3100, 0.2, 0.018 * v); break;
     case 'arrow': K.tone(t, 520, 170, 0.12, 0.12 * v, 'triangle'); K.hiss(t + 0.02, 0.13 * v, 0.16, 5200, 1800); break;
     case 'gust': K.hiss(t, 0.6 * v, 0.34, 500, 1900, 2.2); break;
+    case 'hoof': for (const [d, g] of [[0, 1], [0.07, 0.7], [0.19, 0.85]]) { K.tone(t + d, 118, 58, 0.09, 0.13 * g * v, 'triangle', false); K.hiss(t + d, 0.05 * g * v, 0.05, 900, 300, 0.8); } break;
+    case 'orb': run([12, 17], 0.05, 0.11); K.tone(t, 900 * v, 1500 * v, 0.18, 0.05); break;
     case 'hit': K.hiss(t, 0.16 * v, 0.07, 1500, 500, 0.8); K.tone(t, 190, 90, 0.09, 0.16 * v, 'triangle', false); break;
     case 'crit': K.hiss(t, 0.2 * v, 0.12, 3200, 800, 0.8); K.tone(t, 1500, 1900, 0.22, 0.05 * v); K.tone(t, 210, 70, 0.16, 0.2 * v, 'triangle'); break;
     case 'hurt': K.tone(t, 170, 75, 0.2, 0.26 * v, 'sawtooth', false); K.hiss(t, 0.14 * v, 0.12, 700, 260, 0.7); break;

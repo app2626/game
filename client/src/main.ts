@@ -28,7 +28,7 @@ import { playerKey, store } from './store';
 import { LocalLink, WsLink, createRoom, type EndWhy, type Link } from './net';
 import { GuestLink, HostLink, newCode, openChannel, openRooms, type Channel } from './peer';
 import { Run, getValley, loadAll, warmBeasts } from './game';
-import { Court, shootGear, shootOutfit, shootPortraits } from './court';
+import { Court, shootGear, shootMount, shootOutfit, shootPortraits } from './court';
 import type { Quality } from './gfx/env';
 
 /** หน้าเกมบน claude.ai: ไม่มีเซิร์ฟเวอร์ ห้องปาร์ตี้ใช้เครื่องคนสร้างห้องเป็นตัวกลาง */
@@ -61,13 +61,14 @@ function openGrow(key: string, redraw: () => void) { sfx('tap'); growDialog(cls,
 const wantTier = () => Math.max(1, Math.min(4, Number(store.get('tier')) || 1)), wantStage = () => (STAGES[Number(store.get('stage')) - 1] ? Number(store.get('stage')) : 1);
 const keep = (stage: number, tier: number) => { store.set('stage', String(stage)); store.set('tier', String(tier)); prepare(stage); };
 /** สร้างฉากไว้ล่วงหน้าตอนอยู่หน้าเมนู ตอนเริ่มจะได้ไม่สะดุด */
-let prep = 0; function prepare(stage: number) { clearTimeout(prep); prep = window.setTimeout(() => { if (run) return; getValley(renderer, quality, stage); prep = window.setTimeout(() => { if (!run) warmBeasts(quality, stage); }, 600); }, 500); }
+let prep = 0; function prepare(stage: number) { clearTimeout(prep); prep = window.setTimeout(() => { if (run) return; getValley(renderer, quality, stage); prep = window.setTimeout(() => { if (!run) warmBeasts(quality, stage, loadSave().wear); }, 600); }, 500); }
 
 // ---------- ร้านค้า ----------
 /** รูปชุดวาดทีละรูปต่อเฟรม หน้าจอจะได้ไม่ค้าง */
 function thumb(c: ClassId, n: number, img: HTMLImageElement) { const k = c + n, u = thumbs.get(k); if (u) img.src = u; else jobs.push(() => { if (!thumbs.has(k)) thumbs.set(k, shootOutfit(renderer, c, withOutfit(0, c, n))); img.src = thumbs.get(k)!; }); }
+function steedThumb(n: number, img: HTMLImageElement) { const k = 'm' + n, u = thumbs.get(k); if (u) img.src = u; else jobs.push(() => { if (!thumbs.has(k)) thumbs.set(k, shootMount(renderer, n)); img.src = thumbs.get(k)!; }); }
 function openShop(back: () => void) {
-  sfx('tap'); const panel = shopPanel({ cls, thumb, close: back, changed: () => link?.send({ t: 'wear', n: loadSave().wear }), dress: (c, wear, picked) => { court.set([{ key: 'me', cls: c, wear }]); if (picked) { court.play('me', 's1'); court.burst('me', court.glow('me')); } } });
+  sfx('tap'); const panel = shopPanel({ cls, thumb, steed: steedThumb, close: back, changed: () => link?.send({ t: 'wear', n: loadSave().wear }), dress: (c, wear, picked, ride) => { court.set([{ key: 'me', cls: c, wear, ride }]); if (picked) { if (!ride) court.play('me', 's1'); court.burst('me', court.glow('me')); } } });
   show(el('main', 'store', [panel])); shopping = true; fit(panel); stand();
 }
 /** รูปอุปกรณ์ของสายนี้ วาดทีละชุดต่อเฟรม */

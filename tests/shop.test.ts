@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NEW_SAVE, cleanSave, decodeSave, encodeSave, gain, statsOf, type Save } from '../shared/progress';
-import { COLORS, OUTFITS, OUTFIT_COST, WEAR_MAX, buy, cleanWear, colorOf, equip, outfitOf, owns, putOn, type Item } from '../shared/shop';
+import { COLORS, OUTFITS, OUTFIT_COST, OWN_MAX, WEAR_MAX, buy, cleanWear, colorOf, equip, outfitOf, owns, putOn, type Item } from '../shared/shop';
 /** ซื้อครบและใส่ชุดสุดท้ายของทุกสาย โดยไม่มีอุปกรณ์ */
 const FULL = 323;
 import { CLASS_IDS } from '../shared/data';
@@ -20,7 +20,7 @@ describe('ร้านค้า', () => {
     expect(s).toMatchObject({ jade: 1e5 - 4 * 2100 - 1200, own: 2047, wear: FULL });
     expect(equip(s, { k: 'outfit', cls: 'fan', n: 0 })!.wear).toBe(FULL - 18); expect(equip(S(), { k: 'color', n: 1 })).toBeNull();
   });
-  it('ของแต่งตัวไม่เพิ่มพลัง', () => { for (const c of CLASS_IDS) expect(statsOf(c, S({ own: 2047, wear: WEAR_MAX }))).toEqual(statsOf(c, S())); });
+  it('ของแต่งตัวไม่เพิ่มพลัง', () => { for (const c of CLASS_IDS) expect(statsOf(c, S({ own: OWN_MAX, wear: WEAR_MAX }))).toEqual(statsOf(c, S())); });
   it('เซฟเก่าอ่านได้ ของไม่หายหลังจบรอบ และใส่ของที่ไม่ได้ซื้อไม่ได้', () => {
     expect(cleanSave({ lv: 7, st: 1, w: 2, xp: 5, core: 1, jade: 50 })).toMatchObject({ lv: 7, own: 0, wear: 0 });
     const s = buy(S({ jade: 700 }), { k: 'outfit', cls: 'fan', n: 1 })!; expect(gain(s, { xp: 400, jade: 100, core: 1 })).toMatchObject({ own: s.own, wear: s.wear, jade: 200 });

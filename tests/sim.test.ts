@@ -6,7 +6,7 @@ import { ARENA, WAVES, clampWalk } from '../shared/world';
 const make = (cls: ClassId[] = ['sword'], seed = 1) => new Sim({ players: cls.map((c, i) => ({ id: i + 1, cls: c })), tier: 1, seed });
 const run = (s: Sim, sec: number, each?: () => void) => { const ev: Ev[] = []; for (let i = 0; i < Math.round(sec * 10); i++) { each?.(); s.step(0.1); ev.push(...s.drain()); } return ev; };
 /** ห้องทดลอง: ข้ามไปหลังระลอกทั้งหมด วางผู้เล่นไว้กลางทาง */
-const lab = (cls: ClassId[] = ['sword']) => { const s = make(cls); s.debug.setCleared(3); s.debug.ps.forEach((p, i) => { p.x = i; p.z = 0; }); return s; };
+const lab = (cls: ClassId[] = ['sword']) => { const s = make(cls); s.debug.setCleared(3); s.debug.ps.forEach((p, i) => { p.x = i; p.z = 0; p.ride = false; }); return s; };
 const dummy = (s: Sim, x: number, z: number, hp = 1e6) => { const e = s.debug.spawn('leaf', x, z); e.hp = e.max = hp; e.busyUntil = 1e9; return e; };
 const of = <K extends Ev['e']>(ev: Ev[], k: K) => ev.filter((e): e is Extract<Ev, { e: K }> => e.e === k);
 

@@ -1,4 +1,5 @@
 import { REVIVE_RANGE, SPEED } from './data';
+import { RIDE } from './mount';
 import type { ClientMsg, ServerMsg } from './protocol';
 import { inside, type Shape, type Snap } from './sim';
 import { ARENA } from './world';
@@ -35,7 +36,7 @@ export class Pal {
     const lead = s.ps.find((p) => p.id === this.follow && p.st === 'ok');
     if (!d && lead && !s.es.some((e) => e.k === 'boss' || Math.hypot(e.x - lead.x, e.z - lead.z) < 15)) {
       if (!this.busy) { this.busy = true; this.say({ t: 'auto', on: false }); }
-      const side = this.id % 2 ? 1.8 : -1.8, dx = lead.x + side - x, dz = lead.z + 1.2 - z, far = Math.hypot(dx, dz); if (far > 1.2) { const k = Math.min(far, SPEED * 0.1), r = Math.atan2(dx, dz); this.x = x + Math.sin(r) * k; this.z = z + Math.cos(r) * k; this.say({ t: 'mv', x: this.x, z: this.z, r }); } return;
+      const side = this.id % 2 ? 1.8 : -1.8, dx = lead.x + side - x, dz = lead.z + 1.2 - z, far = Math.hypot(dx, dz), v = s.ps.find((p) => p.id === this.id)?.ride ? RIDE : SPEED; if (far > 1.2) { const k = Math.min(far, v * 0.1), r = Math.atan2(dx, dz); this.x = x + Math.sin(r) * k; this.z = z + Math.cos(r) * k; this.say({ t: 'mv', x: this.x, z: this.z, r }); } return;
     }
     if (!d || this.warns.some((w) => inside(w.s, x, z, 0.4))) { if (this.busy) { this.busy = false; this.say({ t: 'help', on: false }); this.say({ t: 'auto', on: true }); } return; }
     if (!this.busy) { this.busy = true; this.say({ t: 'auto', on: false }); }

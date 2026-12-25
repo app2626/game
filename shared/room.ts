@@ -1,7 +1,8 @@
-import type { ClassId } from './data';
+import { CLASS_IDS, type ClassId } from './data';
 import { Pal } from './pal';
 import { VERSION, parseClientMsg, type ClientMsg, type CloseWhy, type Member, type ServerMsg } from './protocol';
 import { tierMax, type Grow } from './progress';
+import { withMount } from './shop';
 import { Sim } from './sim';
 
 export const TICK = 100;
@@ -142,7 +143,7 @@ export class RoomCore {
     const s: ServerMsg = { t: 's', s: sim.snapshot(), ev: sim.drain() }; this.all(s);
     if (!sim.result) for (const b of this.bots) { b.pal.follow = this.host; b.pal.on(s); }
     if (sim.result) {
-      this.all({ t: 'end', win: sim.result === 'win', tier: this.runTier, time: Math.round(sim.t), stats: sim.stats() });
+      this.all({ t: 'end', win: sim.result === 'win', tier: this.runTier, time: Math.round(sim.clock), stats: sim.stats() });
       this.sim = null;
       for (const m of this.ms) { m.run = false; m.left = false; m.ready = false; }
       this.sweep(); this.tell();
@@ -191,7 +192,7 @@ export class RoomCore {
   private tell() {
     this.seat(); const lv = this.ms.find((m) => m.id === this.host)?.g.lv ?? 1;
     const members: Member[] = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, lv: m.g.lv, wear: m.wear, title: m.title, ready: m.ready, on: !!m.conn, run: m.run }));
-    for (const b of this.bots) members.push({ id: b.id, name: BOT_NAME[b.cls], cls: b.cls, lv, wear: 0, title: 0, ready: true, on: true, run: !!this.sim, bot: true });
+    for (const b of this.bots) members.push({ id: b.id, name: BOT_NAME[b.cls], cls: b.cls, lv, wear: withMount(0, CLASS_IDS.indexOf(b.cls)), title: 0, ready: true, on: true, run: !!this.sim, bot: true });
     for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, stage: this.stage, mod: this.mod, members });
   }
   /** สำหรับทดสอบเท่านั้น */

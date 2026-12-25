@@ -1,3 +1,4 @@
+import { ALL_ORBS, HEAD_START, ORB, ORBS, REMOUNT, RIDE, RIDE_END, RIDE_FEAR, trailX } from './mount';
 import {
   ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GOLEM, GRACE, MOBS, POOL, REGEN, REGEN_WAIT, REVIVE_HP,
   REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, TIERS, hurtScale, partyScale, waveSize,
@@ -43,12 +44,12 @@ export type Ev =
 
 export interface SnapPlayer {
   id: number; cls: ClassId; x: number; z: number; r: number; hp: number; max: number;
-  st: 'ok' | 'down' | 'gone'; mv: 0 | 1; fix: number; rev: number; helping: 0 | 1; auto: 0 | 1;
+  st: 'ok' | 'down' | 'gone'; mv: 0 | 1; /** อยู่บนหลังสัตว์ขี่ */ ride: 0 | 1; fix: number; rev: number; helping: 0 | 1; auto: 0 | 1;
   guard: 0 | 1; pow: 0 | 1; /** เกราะที่เหลือ */ sh: number; cd: Record<Exclude<ActKey, 'atk' | 'form'>, number>;
   /** ปราณ 0–100 ระหว่างอยู่ในร่างเซียนคือเวลาที่เหลือ */ qi: number; form: 0 | 1;
 }
 export interface SnapEnemy { id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; mv: 0 | 1 }
-export interface Snap { t: number; left: number; wave: number; gate: number; phase: number; /** บอสตัวที่กำลังสู้หรือกำลังจะเจอ */ foe: Foe; ps: SnapPlayer[]; es: SnapEnemy[] }
+export interface Snap { t: number; left: number; wave: number; gate: number; phase: number; /** บอสตัวที่กำลังสู้หรือกำลังจะเจอ */ foe: Foe; /** ดวงปราณที่ยังไม่มีใครเก็บ เป็นบิต */ orb: number; ps: SnapPlayer[]; es: SnapEnemy[] }
 
 interface Player {
   id: number; cls: ClassId; x: number; z: number; r: number; hp: number; max: number; atk: number;
@@ -56,7 +57,7 @@ interface Player {
   shield: number; shieldUntil: number; shieldBy: Player | null;
   auto: boolean; lastMove: number; moving: number; budget: number; fix: number; helping: boolean; rev: number;
   selfUsed: boolean; downAt: number; combo: number; hurtAt: number; dealt: number; healed: number; /** เลือดที่ดูดมา รอคืนเป็นก้อน */ sip: number;
-  qi: number; qiAt: number; formUntil: number; /** ลาวาลวกครั้งถัดไปได้เมื่อไร */ burnAt: number; /** โบนัสครบชุดอุปกรณ์ */ set: Readonly<SetBonus>;
+  qi: number; qiAt: number; formUntil: number; /** ลาวาลวกครั้งถัดไปได้เมื่อไร */ burnAt: number; ride: boolean; /** ใช้ทักษะหรือโดนตีล่าสุด */ fought: number; /** ลงจากสัตว์ล่าสุด */ offAt: number; /** โบนัสครบชุดอุปกรณ์ */ set: Readonly<SetBonus>;
 }
 interface Enemy {
   id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; dmg: number;
@@ -102,6 +103,7 @@ export class Sim {
   /** 1 = หุบเขา 2 = ทะเลสาบ 3 = ศึกสองอสูร */
   readonly stage: number;
   private mod: Readonly<Mod>;
+  private orb = 0;
   private skyAt = Infinity;
   private sipAt = 0;
 
@@ -111,14 +113,14 @@ export class Sim {
     this.size = o.players.length;
     this.tier = TIERS[o.tier - 1] ?? TIERS[0];
     this.stage = STAGES[(o.stage ?? 1) - 1] ? o.stage ?? 1 : 1;
-    const direct = !this.def.waves.length; if (direct) this.wave = this.cleared = WAVES.length;
+    const direct = !this.def.waves.length; if (direct) this.wave = this.cleared = WAVES.length; else this.orb = ALL_ORBS;
     this.ps = o.players.map((p, i) => {
       const c = statsOf(p.cls, p.grow ?? NEW_SAVE), [x, z] = direct ? bossDoor(i) : spawnPoint(i);
       return {
         id: p.id, cls: p.cls, x, z, r: Math.PI, hp: c.hp, max: c.hp, atk: c.atk, st: 'ok',
         ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0, form: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0, shield: 0, shieldUntil: 0, shieldBy: null,
         auto: false, lastMove: -9, moving: -9, budget: SPEED, fix: 0, helping: false, rev: 0, selfUsed: false, downAt: 0,
-        combo: 0, hurtAt: -9, dealt: 0, healed: 0, sip: 0, qi: 0, qiAt: -9, formUntil: 0, burnAt: 0, set: bonusOf(p.grow?.gear ?? 0),
+        combo: 0, hurtAt: -9, dealt: 0, healed: 0, sip: 0, qi: 0, qiAt: -9, formUntil: 0, burnAt: 0, ride: !direct, fought: -9, offAt: -9, set: bonusOf(p.grow?.gear ?? 0),
       };
     });
   }
@@ -157,7 +159,7 @@ export class Sim {
     if (!p || p.st !== 'ok' || this.result) return;
     if (this.t < p.ready[k] - 0.1 || (k === 'form' && !this.full(p))) return;
     if (Number.isFinite(r)) p.r = wrap(r);
-    p.helping = false;
+    p.helping = false; this.fight(p);
     this.perform(p, k);
   }
 
@@ -306,6 +308,21 @@ export class Sim {
     this.evs.push({ e: 'bind', id: e.id, dur });
   }
 
+  // ---------- สัตว์ขี่ ----------
+  private fight(p: Player) { p.fought = this.t; if (p.ride) { p.ride = false; p.offAt = this.t; } }
+  /** เพิ่งลงยังให้เดินเร็วต่อครู่หนึ่ง เครื่องผู้เล่นรู้ช้ากว่าเซิร์ฟเวอร์ จะได้ไม่โดนดึงกลับ */
+  private pace = (p: Player) => (p.ride || this.t - p.offAt < 0.6 ? RIDE : SPEED);
+  /** ขึ้นลงสัตว์ให้เองตามที่ยืน แล้วเก็บดวงปราณ */
+  private riding() {
+    if (!this.def.waves.length) return;
+    for (const p of this.ps) {
+      const ok = !this.cleared && p.st === 'ok' && !p.helping && p.z > RIDE_END && !this.es.some((e) => Math.hypot(e.x - p.x, e.z - p.z) < RIDE_FEAR);
+      if (p.ride && !ok) { p.ride = false; p.offAt = this.t; } else if (!p.ride && ok && this.t - p.fought > REMOUNT && this.t - p.offAt > REMOUNT && this.t - p.moving < 0.2) p.ride = true;
+      if (!this.orb || p.st !== 'ok') continue;
+      ORBS.forEach((o, i) => { if (this.orb & (1 << i) && Math.hypot(o.x - p.x, o.z - p.z) < ORB.r) { this.orb &= ~(1 << i); for (const q of this.alive()) this.gather(q, ORB.qi); } });
+    }
+  }
+
   // ---------- การเคลื่อนที่ ----------
   /** กันไม่ให้ข้ามม่านพลังก่อนเคลียร์ระลอก และกันไม่ให้หนีออกจากลานบอส */
   private bound(x: number, z: number, p: { x: number; z: number }): [number, number] {
@@ -349,8 +366,8 @@ export class Sim {
     if (!e || d > 24) {
       const goal = this.cleared < WAVES.length ? WAVES[this.cleared].z : ARENA.z;
       if (p.z > goal + 1) {
-        const nz = p.z - 3, a = Math.atan2(pathX(nz) + ((p.id % 4) - 1.5) * 1.4 - p.x, nz - p.z);
-        p.r = a; this.shift(p, a, SPEED * 0.92 * dt); p.moving = this.t;
+        const nz = p.z - 3, a = Math.atan2((p.ride && nz < ORBS[0].z ? trailX(nz) : pathX(nz)) + ((p.id % 4) - 1.5) * 1.4 - p.x, nz - p.z);
+        p.r = a; this.shift(p, a, this.pace(p) * 0.92 * dt); p.moving = this.t;
       }
       return;
     }
@@ -375,7 +392,7 @@ export class Sim {
     const v = Math.round(dmg * this.mod.hurt * p.set.hurt * hurtScale(this.size) * (this.t < p.guardUntil ? 0.7 : 1));
     const soak = this.t < p.shieldUntil ? Math.min(p.shield, v) : 0, left = v - soak;
     if (soak) { p.shield -= soak; if (p.shieldBy) p.shieldBy.healed += soak; this.evs.push({ e: 'block', p: p.id, v: soak }); }
-    p.hurtAt = this.t; if (!left) return;
+    p.hurtAt = this.t; this.fight(p); if (!left) return;
     p.hp = Math.max(0, p.hp - left); this.gather(p, FORM.hurt);
     this.evs.push({ e: 'hurt', p: p.id, v: left });
     if (p.hp === 0) { p.formUntil = 0; p.st = 'down'; p.rev = 0; p.helping = false; p.downAt = this.t; this.evs.push({ e: 'down', p: p.id }); }
@@ -659,12 +676,12 @@ export class Sim {
       q.run();
     }
     for (const p of this.ps) {
-      p.budget = Math.min(Math.max(p.budget, SPEED), p.budget + SPEED * 1.15 * dt);
+      const v = this.pace(p); p.budget = Math.min(Math.max(p.budget, v), p.budget + v * 1.15 * dt);
       if (p.st === 'ok' && !this.mod.leech && this.t - p.hurtAt > REGEN_WAIT) p.hp = Math.min(p.max, p.hp + p.max * REGEN * dt);
       if (p.st === 'ok' && this.isAuto(p)) this.autopilot(p, dt);
       if (this.result) return;
     }
-    this.progress(); this.sky(); this.sips(); this.burn();
+    this.riding(); this.progress(); this.sky(); this.sips(); this.burn();
     for (const e of [...this.es]) this.think(e, dt);
     this.separate();
     const boss = this.es.find((e) => e.k === 'boss');
@@ -736,13 +753,15 @@ export class Sim {
   }
 
   // ---------- ส่งออก ----------
+  /** เวลาที่ใช้จดสถิติ ไม่รวมช่วงควบ */
+  get clock() { return Math.max(0, this.t - (this.def.waves.length ? HEAD_START : 0)); }
   drain(): Ev[] { const e = this.evs; this.evs = []; return e; }
   snapshot(): Snap {
     const cd = (p: Player, k: ActKey) => r2(Math.max(0, p.ready[k] - this.t));
     return {
-      t: r2(this.t), left: Math.max(0, Math.round(RUN_LIMIT - this.t)), wave: this.wave, gate: this.gate === -Infinity ? -999 : this.gate, phase: this.phase, foe: this.foe,
+      t: r2(this.t), left: Math.max(0, Math.round(RUN_LIMIT - this.t)), wave: this.wave, gate: this.gate === -Infinity ? -999 : this.gate, phase: this.phase, foe: this.foe, orb: this.orb,
       ps: this.ps.map((p) => ({
-        id: p.id, cls: p.cls, x: r2(p.x), z: r2(p.z), r: r2(p.r), hp: Math.ceil(p.hp), max: p.max, st: p.st, mv: this.t - p.moving < 0.18 ? 1 : 0, fix: p.fix,
+        id: p.id, cls: p.cls, x: r2(p.x), z: r2(p.z), r: r2(p.r), hp: Math.ceil(p.hp), max: p.max, st: p.st, mv: this.t - p.moving < 0.18 ? 1 : 0, ride: p.ride ? 1 : 0, fix: p.fix,
         rev: r2(p.rev / REVIVE_TIME), helping: p.helping ? 1 : 0, auto: p.auto ? 1 : 0, guard: this.t < p.guardUntil ? 1 : 0, pow: this.t < p.powUntil ? 1 : 0, sh: this.t < p.shieldUntil ? p.shield : 0,
         cd: { s1: cd(p, 's1'), s2: cd(p, 's2'), s3: cd(p, 's3'), dodge: cd(p, 'dodge') },
         ...(this.t < p.formUntil ? { qi: Math.ceil(((p.formUntil - this.t) / FORM.time) * 100), form: 1 as const } : { qi: Math.floor(p.qi), form: 0 as const }),

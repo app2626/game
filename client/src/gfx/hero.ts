@@ -3,7 +3,7 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import type { ClassId } from '../../../shared/data';
-import { CLIPS, IDLE, RUN, SLOT as S, stride, type Clip, type Pose } from './poses';
+import { CLIPS, IDLE, RIDING, RUN, SLOT as S, stride, type Clip, type Pose } from './poses';
 import { Chains, Grid, type Capsule } from './cloth';
 import { merge } from './env';
 import { tintOf } from './fx';
@@ -263,6 +263,7 @@ export class Hero {
     const cl = CLIPS[k]; if (!cl || (name === 'hurt' && this.clip)) return;
     this.clip = cl; this.ct = 0; this.cname = k; this.busy = cl[cl.length - 1].t + 0.05;
   }
+  /** อยู่บนหลังสัตว์: ความสูงของอาน ความเอียง และความกว้างของหลังสัตว์ */ seat: { y: number; tilt: number; girth: number } | null = null; lift = 0; private saddle = 0; private belly: Capsule = { a: V(), b: V(), r: 0.3 };
   /** จุดกลางหลัง ไว้วางปีกของร่างเซียน */
   back(o: T.Vector3) { o.setFromMatrixPosition(this.b.J_Bip_C_UpperChest.matrixWorld); const a = this.yaw + this.spin; o.x -= Math.sin(a) * 0.12; o.z -= Math.cos(a) * 0.12; return a; }
   /** ตัวเรืองแสงค้างไว้ 0–1 */ halo = 0;
@@ -283,15 +284,17 @@ export class Hero {
       const a = c[i], n = c[Math.min(c.length - 1, i + 1)], u = n.t > a.t ? Math.min(1, Math.max(0, (this.ct - a.t) / (n.t - a.t))) : 1, e = u * u * (3 - 2 * u);
       for (let q = 0; q < 32; q++) tgt[q] = a.p[q] + (n.p[q] - a.p[q]) * e; k = 32;
       if (this.ct > this.busy) this.clip = null;
-    } else if (this.help) tgt.set(CLIPS.help[0].p);
+    } else if (this.seat) tgt.set(RIDING[this.cls]); else if (this.help) tgt.set(CLIPS.help[0].p);
     else if (this.speed > 0.4) { tgt.set(RUN[this.cls]); this.ph += dt * (6.5 + this.speed * 0.95); stride(tgt, this.ph, this.cls); k = 20; }
     else { tgt.set(IDLE[this.cls]); const s = Math.sin(this.t * 1.7); tgt[S.sp] += 0.018 * s; tgt[S.ul + 1] += 0.02 * s; tgt[S.hd + 1] += 0.09 * Math.sin(this.t * 0.43); tgt[S.hip + 2] += 0.02 * Math.sin(this.t * 0.6); }
+    const seat = this.down ? null : this.seat; if (seat && this.clip) for (let i = S.leg; i <= S.spread; i++) tgt[i] = RIDING[this.cls][i]; if (seat && !this.clip) { tgt[S.hd] = -0.12 - seat.tilt * 0.5; tgt[S.sp] = 0.2 + seat.tilt * 0.9; }
     const s = 1 - Math.exp(-k * dt); for (let i = 0; i < 32; i++) p[i] += (tgt[i] - p[i]) * s;
     this.spin = this.cname === 'emote3' && this.clip ? T.MathUtils.smoothstep(this.ct, 0.45, 1.15) * Math.PI * 2 : 0;
     // ---- จัดกระดูก ----
     const leg = (side: 'L' | 'R', o: number, sp: number) => { b[`J_Bip_${side}_UpperLeg`].rotation.set(-p[o], 0, sp, 'ZXY'); b[`J_Bip_${side}_LowerLeg`].rotation.x = p[o + 1]; b[`J_Bip_${side}_Foot`].rotation.x = T.MathUtils.clamp(p[o] - p[o + 1], -1.1, 0.5) * 0.9; return this.L1 * Math.cos(p[o]) + this.L2 * Math.cos(p[o] - p[o + 1]); };
     const reach = Math.max(leg('L', S.leg, p[S.spread]), leg('R', S.leg + 2, -p[S.spread]), this.down ? 0.42 : 0);
-    this.wrap.position.y = reach + this.ankle - this.hipY + p[S.air];
+    this.lift += ((seat ? 1 : 0) - this.lift) * (1 - Math.exp(-(seat ? 14 : 11) * dt)); if (!seat && this.lift < 0.01) this.lift = 0;
+    const stand = reach + this.ankle - this.hipY + p[S.air]; if (seat) this.saddle = seat.y + 0.075 - this.hipY; this.wrap.position.y = stand + (this.saddle - stand) * this.lift;
     b.J_Bip_C_Hips.rotation.set(p[S.hip], p[S.hip + 1], p[S.hip + 2]);
     for (const n of ['Spine', 'Chest', 'UpperChest']) b[`J_Bip_C_${n}`].rotation.set(p[S.sp] / 3, p[S.sp + 1] / 3, p[S.sp + 2] / 3);
     for (const n of ['Neck', 'Head']) b[`J_Bip_C_${n}`].rotation.set(p[S.hd] / 2, p[S.hd + 1] / 2, p[S.hd + 2] / 2);
@@ -321,9 +324,10 @@ export class Hero {
     this.legs[2].a.copy(this.legs[0].b); P('J_Bip_L_Foot', this.legs[2].b); this.legs[3].a.copy(this.legs[1].b); P('J_Bip_R_Foot', this.legs[3].b);
     P('J_Bip_C_Hips', this.torso.a); P('J_Bip_C_Neck', this.torso.b); P('J_Bip_C_Head', this.headCap.a); this.headCap.b.copy(this.headCap.a).y += 0.1;
     const hm = b.J_Bip_C_Hips.matrixWorld, jump = this.fresh || this.last.distanceToSquared(this.pos) > 6; this.last.copy(this.pos); this.fresh = false;
+    const on = this.lift > 0.5 && !!this.seat; if (on) { const a = this.yaw + this.spin, y = this.pos.y + this.seat!.y - this.seat!.girth, sx = Math.sin(a), sz = Math.cos(a); this.belly.r = this.seat!.girth + 0.02; this.belly.a.set(this.pos.x - sx * 0.8, y, this.pos.z - sz * 0.8); this.belly.b.set(this.pos.x + sx * 0.6, y, this.pos.z + sz * 0.6); }
     if (jump) { this.skirt.reset(hm); for (const c of this.chains) c.c.reset(c.a.matrixWorld); }
     const n = dt > 0.024 ? 2 : 1, h = dt / n;
-    for (let i = 0; i < n; i++) { this.skirt.step(hm, h, this.legs, true); for (const c of this.chains) c.c.step(c.a.matrixWorld, h, c.caps); }
+    for (let i = 0; i < n; i++) { this.skirt.step(hm, h, this.legs, !on, on ? this.belly : undefined); for (const c of this.chains) c.c.step(c.a.matrixWorld, h, c.caps); }
     this.sheet(this.skirtG, 0, Math.PI * 2, 0, 1, true); this.sheet(this.coatG, this.look.gap, Math.PI * 2 - this.look.gap, 0.016, this.look.coat, false);
     const side = new T.Vector3();
     for (const { s, anchor } of this.strands) { side.copy(X).transformDirection(anchor.matrixWorld); s.sync(side); }

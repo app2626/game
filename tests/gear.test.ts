@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CLASS_IDS } from '../shared/data';
 import { BAG_MAX, PIECES, SETS, SLOTS, bagCount, bonusOf, cleanBag, cleanPower, dropOf, fullSet, gearMul, gearOf, hidden, honestGear, pastGear, powerOf, putGear, seen, starOf, take, withGear, withHidden } from '../shared/gear';
 import { NEW_SAVE, cleanGrow, cleanSave, decodeSave, encodeSave, growOf, statsOf, type Save } from '../shared/progress';
-import { WEAR_MAX, colorOf, outfitOf, withColor, withOutfit } from '../shared/shop';
+import { colorOf, outfitOf, withColor, withOutfit } from '../shared/shop';
 import { Sim } from '../shared/sim';
 
 const S = (o: Partial<Save> = {}): Save => ({ ...NEW_SAVE, ...o });
@@ -24,7 +24,7 @@ describe('การใส่และพลัง', () => {
   it('ใส่ ถอด ซ่อน โดยไม่กระทบชุดและสี', () => {
     expect([outfitOf(kit.wear, 'qin'), colorOf(kit.wear), gearOf(kit.wear, 1)]).toEqual([2, 3, 3]); const off = putGear(kit, 2, 1)!; expect(gearOf(off.wear, 1)).toBe(0); expect(putGear(off, 2, 1)!.wear).toBe(kit.wear); expect(putGear(kit, 0, 0)).toBeNull();
     const hid = withHidden(kit.wear, true); expect(hidden(hid)).toBe(true); expect([seen(hid, 0), gearOf(hid, 0)]).toEqual([0, 3]); expect(powerOf(kit.gb, hid)).toBe(powerOf(kit.gb, kit.wear)); expect(withHidden(hid, false)).toBe(kit.wear); expect(withColor(hid, 0)).toBe(hid - 81);
-    expect(withHidden(withGear(withGear(withGear(323, 0, 4), 1, 4), 2, 4), true)).toBe(WEAR_MAX);
+    expect(withHidden(withGear(withGear(withGear(323, 0, 4), 1, 4), 2, 4), true)).toBe(80999);
   });
   it('ชิ้นที่ไม่มีถูกถอด แม้แก้เซฟเอง', () => { expect(honestGear(0, kit.wear)).toBe(withColor(withOutfit(0, 'qin', 2), 3)); expect(cleanSave({ ...kit, gb: 0 }).wear).toBe(honestGear(0, kit.wear)); });
   it('พลังตามดาว โบนัสเมื่อครบสามชิ้นชุดเดียวกัน', () => {

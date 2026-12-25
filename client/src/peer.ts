@@ -28,19 +28,19 @@ const mine = (p: Peer) => bag(p.presence.mekha);
 
 // ภาพรวมสนามแบบย่อ สถานะหนึ่งครั้งส่งได้ไม่เกิน 4 KiB
 const KINDS: EnemyKind[] = ['leaf', 'lantern', 'wolf', 'boss'], STS = ['ok', 'down', 'gone'] as const;
-export const pack = (s: Snap) => [s.t, s.left, s.wave, s.gate, s.phase, s.foe,
-  s.ps.map((p) => [p.id, CLASS_IDS.indexOf(p.cls), p.x, p.z, p.r, p.hp, p.max, STS.indexOf(p.st), p.mv, p.fix, p.rev, p.helping, p.auto, p.guard, p.pow, p.sh, p.cd.s1, p.cd.s2, p.cd.s3, p.cd.dodge, p.qi, p.form]),
+export const pack = (s: Snap) => [s.t, s.left, s.wave, s.gate, s.phase, s.foe, s.orb,
+  s.ps.map((p) => [p.id, CLASS_IDS.indexOf(p.cls), p.x, p.z, p.r, p.hp, p.max, STS.indexOf(p.st), p.mv, p.fix, p.rev, p.helping, p.auto, p.guard, p.pow, p.sh, p.cd.s1, p.cd.s2, p.cd.s3, p.cd.dodge, p.qi, p.form, p.ride]),
   s.es.map((e) => [e.id, KINDS.indexOf(e.k), e.x, e.z, e.r, e.hp, e.max, e.mv])];
 type Row = number[];
 const row = (v: unknown, n: number): v is Row => Array.isArray(v) && v.length === n && v.every((x) => typeof x === 'number' && Number.isFinite(x));
 export function unpack(v: unknown): Snap | null {
-  if (!Array.isArray(v) || v.length !== 8 || !row(v.slice(0, 6), 6) || !FOES[v[5] as Foe] || !Array.isArray(v[6]) || !Array.isArray(v[7])) return null;
-  if (!v[6].every((p) => row(p, 22) && CLASS_IDS[p[1]] && STS[p[7]]) || !v[7].every((e) => row(e, 8) && KINDS[e[1]])) return null;
+  if (!Array.isArray(v) || v.length !== 9 || !row(v.slice(0, 7), 7) || !FOES[v[5] as Foe] || !Array.isArray(v[7]) || !Array.isArray(v[8])) return null;
+  if (!v[7].every((p) => row(p, 23) && CLASS_IDS[p[1]] && STS[p[7]]) || !v[8].every((e) => row(e, 8) && KINDS[e[1]])) return null;
   const b = (n: number) => (n ? 1 : 0) as 0 | 1;
   return {
-    t: v[0], left: v[1], wave: v[2], gate: v[3], phase: v[4], foe: v[5] as Foe,
-    ps: (v[6] as Row[]).map((p) => ({ id: p[0], cls: CLASS_IDS[p[1]], x: p[2], z: p[3], r: p[4], hp: p[5], max: p[6], st: STS[p[7]], mv: b(p[8]), fix: p[9], rev: p[10], helping: b(p[11]), auto: b(p[12]), guard: b(p[13]), pow: b(p[14]), sh: p[15], cd: { s1: p[16], s2: p[17], s3: p[18], dodge: p[19] }, qi: p[20], form: b(p[21]) })),
-    es: (v[7] as Row[]).map((e) => ({ id: e[0], k: KINDS[e[1]], x: e[2], z: e[3], r: e[4], hp: e[5], max: e[6], mv: b(e[7]) })),
+    t: v[0], left: v[1], wave: v[2], gate: v[3], phase: v[4], foe: v[5] as Foe, orb: v[6],
+    ps: (v[7] as Row[]).map((p) => ({ id: p[0], cls: CLASS_IDS[p[1]], x: p[2], z: p[3], r: p[4], hp: p[5], max: p[6], st: STS[p[7]], mv: b(p[8]), fix: p[9], rev: p[10], helping: b(p[11]), auto: b(p[12]), guard: b(p[13]), pow: b(p[14]), sh: p[15], cd: { s1: p[16], s2: p[17], s3: p[18], dodge: p[19] }, qi: p[20], form: b(p[21]), ride: b(p[22]) })),
+    es: (v[8] as Row[]).map((e) => ({ id: e[0], k: KINDS[e[1]], x: e[2], z: e[3], r: e[4], hp: e[5], max: e[6], mv: b(e[7]) })),
   };
 }
 

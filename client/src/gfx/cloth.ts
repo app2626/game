@@ -21,7 +21,8 @@ export class Chains {
   }
   reset(M: T.Matrix4) { const o = new Float32Array(3); for (let k = 0; k < this.p.length; k += 3) { this.tgt(M, k, o); this.p.set(o, k); this.q.set(o, k); } }
   private o = new Float32Array(3);
-  step(M: T.Matrix4, dt: number, caps: Capsule[], ring = false) {
+  step(M: T.Matrix4, dt: number, caps: Capsule[], ring = false, /** ลำตัวสัตว์ที่นั่งคร่อมอยู่ */ under?: Capsule) {
+    if (under) caps = [...caps, under];
     const { p, q, o, n, m, opt } = this, g = (opt.gravity ?? G) * dt * dt, dr = Math.exp(-opt.drag * dt), t = wind.t;
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
       const k = (i * m + j) * 3;

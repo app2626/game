@@ -33,8 +33,8 @@ const BASE = 324, HIDE = BASE * 125;
 export const gearOf = (wear: number, slot: number) => Math.floor(wear / (BASE * 5 ** slot)) % 5;
 export const withGear = (wear: number, slot: number, set1: number) => wear + (set1 - gearOf(wear, slot)) * BASE * 5 ** slot;
 /** ซ่อนไว้ให้เห็นชุดเต็มๆ พลังยังอยู่ */
-export const hidden = (wear: number) => wear >= HIDE;
-export const withHidden = (wear: number, on: boolean) => (wear % HIDE) + (on ? HIDE : 0);
+export const hidden = (wear: number) => Math.floor(wear / HIDE) % 2 === 1;
+export const withHidden = (wear: number, on: boolean) => wear + (+on - +hidden(wear)) * HIDE;
 /** ชิ้นที่ต้องวาด */
 export const seen = (wear: number, slot: number) => (hidden(wear) ? 0 : gearOf(wear, slot));
 /** ถอดชิ้นที่ไม่มีในถุง */

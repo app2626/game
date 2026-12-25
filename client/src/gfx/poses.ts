@@ -25,6 +25,14 @@ export const RUN: Record<ClassId, Pose> = {
   fan: pose({ sp: [0.24, 0, 0], hd: [-0.18, 0, 0], ul: [0.75, -0.6, -0.55], fl: [0.6, -0.4, -0.7], ur: [-0.75, -0.6, -0.55], fr: [-0.6, -0.35, -0.7], wd: [-0.6, 0.1, -0.8] }, D),
   qin: pose({ sp: [0.26, 0, 0], hd: [-0.2, 0, 0], ul: [0.6, -0.75, -0.45], fl: [0.45, -0.6, -0.5], ur: [-0.6, -0.75, -0.45], fr: [-0.45, -0.6, -0.5] }, D),
 };
+const SEAT = { sp: [0.2, 0, 0] as V3, hd: [-0.12, 0, 0] as V3, leg: [1.02, 1.12, 1.02, 1.12] as [number, number, number, number], spread: 0.52 }, REIN_L = { ul: [0.24, -0.9, 0.42] as V3, fl: [-0.12, -0.28, 0.95] as V3 }, REIN_R = { ur: [-0.24, -0.9, 0.42] as V3, fr: [0.12, -0.28, 0.95] as V3 };
+/** นั่งบนหลังสัตว์ มือที่ว่างจับสายบังเหียน */
+export const RIDING: Record<ClassId, Pose> = {
+  sword: pose({ ...SEAT, ...REIN_L, ur: [-0.55, -0.82, -0.3], fr: [-0.4, -0.75, -0.2], wd: [-0.42, -0.2, -0.9] }, D),
+  bow: pose({ ...SEAT, ...REIN_R, ul: [0.55, -0.82, -0.1], fl: [0.35, -0.7, 0.45], wd: [0.42, 0.25, 0.9] }, D),
+  fan: pose({ ...SEAT, ...REIN_L, ur: [-0.5, -0.8, 0.2], fr: [-0.25, 0.15, 0.95], wd: [-0.55, 0.75, 0.3] }, D),
+  qin: pose({ ...SEAT, ...REIN_L, ...REIN_R }, D),
+};
 /** เพิ่มจังหวะก้าวให้ท่าวิ่ง */
 export function stride(p: Pose, ph: number, cls: ClassId) {
   const s = Math.sin(ph), c = Math.cos(ph);

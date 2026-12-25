@@ -22,10 +22,13 @@ import { store } from './store';
 import { FxWorld, aura, tintOf } from './gfx/fx';
 import type { Quality } from './gfx/env';
 import { modOf } from '../../shared/mods';
-import { colorOf } from '../../shared/shop';
+import { colorOf, mountOf } from '../../shared/shop';
+import { RIDE, RIDE_END } from '../../shared/mount';
+import { Steed, warmSteeds } from './gfx/mount';
+import { Orbs } from './gfx/orbs';
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt), v = new T.Vector3(), w = new T.Vector3();
-interface P { id: number; h: Hero; form: Form; on: boolean; au: ReturnType<typeof aura>; tag: HTMLElement; bub: HTMLElement; bubT: number; x: number; z: number; r: number; mv: boolean; st: string; act: number }
+interface P { id: number; h: Hero; form: Form; on: boolean; au: ReturnType<typeof aura>; tag: HTMLElement; bub: HTMLElement; bubT: number; x: number; z: number; r: number; mv: boolean; st: string; act: number; /** สัตว์ขี่ สร้างเมื่อขึ้นขี่ครั้งแรก */ m: Steed | null; ride: boolean }
 interface E { id: number; k: EnemyKind; a: Actor; tag: HTMLElement; hp: HTMLElement; x: number; z: number; r: number; leap: { x: number; z: number; x0: number; z0: number; t: number; dur: number; blink: boolean; /** พุ่งผ่าลาน: จุดเริ่มและทิศ */ dive?: [number, number, number] } | null; lock: number }
 export interface Shared { renderer: T.WebGLRenderer; quality: Quality; portraits: Record<ClassId, string> }
 
@@ -45,9 +48,11 @@ export class Run {
     this.beacon = new T.Mesh(new T.OctahedronGeometry(0.34).scale(0.75, 1.5, 0.75), new T.MeshBasicMaterial({ color: this.ice ? '#a8ecff' : '#ffe08a', transparent: true, opacity: 0.9 })); this.scene.add(this.beacon); stage.setGate(WAVES[0].gate);
     for (const f of STAGES[no - 1].foes) { const a = beast('boss', s.quality ? 1 : 0, f); a.pos.set(0, -60, 0); a.update(0.01); this.scene.add(a.group); this.spare.set(f, a); } music('fight');
     // คอมไพล์เชดเดอร์ของลูกน้องและเอฟเฟกต์ให้เสร็จก่อนเจอศัตรูตัวแรก
-    for (const [k, c] of helpers(no)) { const a = beast(k, s.quality ? 1 : 0, c); a.group.visible = false; this.scene.add(a.group); this.park.push(a); } this.fx.prewarm(); this.warm = new Form(cls, tint); this.scene.add(this.warm.wings, this.warm.circle); s.renderer.compile(this.scene, this.cam);
+    for (const [k, c] of helpers(no)) { const a = beast(k, s.quality ? 1 : 0, c); a.group.visible = false; this.scene.add(a.group); this.park.push(a); } this.fx.prewarm(); this.warm = new Form(cls, tint); this.scene.add(this.warm.wings, this.warm.circle); if (STAGES[no - 1].waves.length) { this.scene.add(this.orbs.group); this.orbs.group.visible = true; this.mine = new Steed(mountOf(wear), s.quality ? 1 : 0); this.scene.add(this.mine.group); } s.renderer.compile(this.scene, this.cam);
   }
   /** ให้เชดเดอร์ของร่างเซียนพร้อมก่อนแปลงครั้งแรก */ private warm: Form; chain = new Combo(); /** แปลงร่างไปกี่ครั้ง */ forms = 0;
+  /** ดวงปราณบนทางควบ */ private orbs = new Orbs(); private got = 0; private mine: Steed | null = null; /** ใช้ทักษะแล้วลงจากสัตว์ทันที ไม่รอเซิร์ฟเวอร์ */ private foot = -9; private hello = false;
+  private get riding() { return !!this.ps.get(this.you)?.ride && this.z > RIDE_END && this.t > this.foot; }
   /** กันจอดับระหว่างสู้ */
   async awake() { try { const l = await navigator.wakeLock?.request('screen'); if (this.dead) void l?.release(); else this.wake = l ?? null; } catch { /* บางเครื่องไม่รองรับ */ } }
   private dead = false; private paused = false; private coach: Coach; private risk = -9; private kind: Foe; private get ice() { return this.kind === 2; } /** ท่าที่มีหลายพื้นที่พร้อมกัน ให้เสียงดังครั้งเดียว */ private rang = '';
@@ -58,7 +63,7 @@ export class Run {
   private player(p: Snap['ps'][number]) {
     let q = this.ps.get(p.id); if (q) return q; const asset = ready.get(p.cls)!, me = p.id === this.you, rich = this.s.quality === 2 || (me && this.s.quality === 1), h = new Hero(p.cls, asset, rich ? 1 : 0, this.wears.get(p.id)), au = aura(), bub = el('div', 'bub'); bub.hidden = true;
     h.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = rich; }); au.color(h.glow, me ? 0.85 : 0.35); const form = new Form(p.cls, tintOf(p.cls, colorOf(h.wear))); this.scene.add(h.group, au.group, form.wings, form.circle); h.pos.set(p.x, 0, p.z); h.yaw = p.r; const tag = el('div', `tag${me ? ' me' : ''}`, [bub, el('span', '', this.names.get(p.id) ?? ''), titleTag(this.titles.get(p.id) ?? 0)]); this.hud.tags.append(tag);
-    q = { id: p.id, h, form, on: false, au, tag, bub, bubT: 0, x: p.x, z: p.z, r: p.r, mv: false, st: p.st, act: -9 }; this.ps.set(p.id, q); return q;
+    q = { id: p.id, h, form, on: false, au, tag, bub, bubT: 0, x: p.x, z: p.z, r: p.r, mv: false, st: p.st, act: -9, m: null, ride: false }; this.ps.set(p.id, q); return q;
   }
   private enemy(e: SnapEnemy) {
     let q = this.es.get(e.id); if (q) return q; let a = e.k === 'boss' ? this.spare.get(this.kind) : undefined; if (a) this.spare.delete(this.kind); else a = beast(e.k, this.s.quality ? 1 : 0, this.kind);
@@ -72,8 +77,9 @@ export class Run {
   }
   private state(s: Snap, ev: Ev[]) {
     const first = !this.snap; this.snap = s; this.stage.setGate(s.gate); if (this.kind !== s.foe) { this.kind = this.fx.foe = s.foe; this.stage.night?.(this.ice); } if (s.foe === 3) this.stage.night?.(s.phase === 3);
-    for (const p of s.ps) { const q = this.player(p); q.x = p.x; q.z = p.z; q.r = p.r; q.mv = !!p.mv; q.st = p.st; q.on = !!p.form; q.h.down = p.st === 'down'; q.h.help = !!p.helping; q.h.group.visible = q.au.group.visible = p.st !== 'gone'; q.tag.hidden = p.st === 'gone';
+    for (const p of s.ps) { const q = this.player(p); q.x = p.x; q.z = p.z; q.r = p.r; q.mv = !!p.mv; q.st = p.st; q.on = !!p.form; q.ride = !!p.ride; q.h.down = p.st === 'down'; q.h.help = !!p.helping; q.h.group.visible = q.au.group.visible = p.st !== 'gone'; q.tag.hidden = p.st === 'gone';
       if (p.id === this.you) { this.auto = !!p.auto; for (const k of ['s1', 's2', 's3', 'dodge'] as const) { const e = this.t + p.cd[k]; if (Math.abs((this.cd[k] ?? 0) - e) > 0.25 && this.t - (this.pred[k] ?? -9) > 0.6) this.cd[k] = e; } if (p.fix !== this.fix) { const d = Math.hypot(p.x - this.x, p.z - this.z); this.fix = p.fix; if (first || d > 0.35) { this.x = p.x; this.z = p.z; this.dash = null; if (first || d > 6) { q.h.pos.set(p.x, 0, p.z); this.cx.set(p.x, 1.4, p.z); } } if (first) this.r = p.r; } if (p.st !== 'ok') this.helping = false; else if (!p.helping && this.t - (this.pred.help ?? -9) > 0.6) this.helping = false; } }
+    const popped = this.orbs.set(s.orb); if (!first) for (const o of popped) { const w = Math.hypot(o.x - this.x, o.z - this.z) < 5; this.got++; this.fx.sparks.burst(o.x, 1.25, o.z, w ? 16 : 8, 4, '#7dffd0', 0.4, 0.6, 0.6, 0); if (w) sfx('orb', 0.7 + Math.min(1, this.got / 12) * 0.5); }
     const live = new Set(s.es.map((e) => e.id)); for (const e of s.es) { const q = this.enemy(e); q.x = e.x; q.z = e.z; q.r = e.r; q.hp.style.width = `${(e.hp / e.max) * 100}%`; q.tag.classList.toggle('full', e.hp >= e.max); q.a.speed = e.mv ? (e.k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON, 4: GOLEM }[this.kind].speed : MOBS[e.k].speed) : 0; if (e.k === 'boss') { q.a.phase = Math.max(0, s.phase - 1); this.bossSeen = true; if (!this.ended) music(({ 1: 'boss', 2: 'fox', 3: 'dragon', 4: 'golem' } as const)[this.kind], s.phase); } }
     this.rang = ''; for (const e of ev) this.event(e); for (const [id, q] of this.es) if (!live.has(id)) { q.tag.remove(); this.es.delete(id); q.a.die(); this.dying.push(q.a); }
   }
@@ -132,7 +138,7 @@ export class Run {
     if (k === 'dodge') { const [ix, iy] = this.input.dir(); if (ix || iy) this.r = this.heading(ix, iy); }
     const reach = k === 'atk' ? C.range : k === 's1' && this.cls === 'sword' ? DASH_DIST + 2 : Math.max(C.range, 12), e = k === 'dodge' ? undefined : this.aim(reach); if (e) this.r = Math.atan2(e.x - this.x, e.z - this.z);
     const f = Math.min(reach, 8), tx = e ? e.x : this.x + Math.sin(this.r) * f, tz = e ? e.z : this.z + Math.cos(this.r) * f; if (k === 'atk') this.combo = (this.combo + 1) % 3; this.cd[k] = this.t + (k === 'atk' ? ATK_CD : k === 'dodge' ? DODGE_CD : C.skills[k].cd * this.cdMul); this.pred[k] = this.t; this.helping = false;
-    this.push(true); this.link.send({ t: 'act', k, r: this.r }); this.manual = Math.max(this.manual, k === 'dodge' ? this.t : -9); this.faceT = this.t + 0.38;
+    this.foot = this.t + 0.7; this.push(true); this.link.send({ t: 'act', k, r: this.r }); this.manual = Math.max(this.manual, k === 'dodge' ? this.t : -9); this.faceT = this.t + 0.38;
     if (k === 'dodge') this.dash = { x: Math.sin(this.r) * DODGE_DIST, z: Math.cos(this.r) * DODGE_DIST, t: 0.3 }; else if (k === 's1' && this.cls === 'sword') { const d = e ? Math.max(0, Math.min(DASH_DIST, Math.hypot(e.x - this.x, e.z - this.z) - e.a.radius - 1)) : DASH_DIST; this.dash = { x: Math.sin(this.r) * d, z: Math.cos(this.r) * d, t: 0.2 }; }
     this.show(me, k, this.r, tx, tz, this.combo);
   }
@@ -141,19 +147,21 @@ export class Run {
   private push(force = false) { const d = Math.hypot(this.x - this.sent[0], this.z - this.sent[1]) + Math.abs(wrap(this.r - this.sent[2])) * 0.3; if ((!force && this.t - this.sentAt < 0.1) || d < 0.02) return; this.sentAt = this.t; this.sent = [this.x, this.z, this.r]; this.link.send({ t: 'mv', x: +this.x.toFixed(2), z: +this.z.toFixed(2), r: +this.r.toFixed(2) }); }
   frame(real: number) {
     this.slow = Math.min(1, this.slow + real * 0.45); const dt = Math.min(real, 0.05) * this.slow; this.t += dt; const me = this.ps.get(this.you), s = this.snap; const [ix, iy] = this.paused ? [0, 0] : this.input.dir(), mag = Math.hypot(ix, iy);
+    // รอให้ภาพแรกขึ้นก่อน เครื่องช้าจะได้ทันอ่าน
+    if (!this.hello && this.t > 0.3) { this.hello = true; if (this.riding) this.hud.say('ควบเข้าด่าน', 'เก็บดวงปราณตามทาง ทั้งทีมได้พลังร่างเซียน', 3000); }
     // ---- เดินของตัวเอง ----
     if (me && me.st === 'ok' && !this.ended) {
-      const o = [this.x, this.z];
+      const o = [this.x, this.z], pace = this.riding ? RIDE : SPEED;
       if (this.dash) { const k = Math.min(dt, this.dash.t); const T0 = this.dash.t; this.x += (this.dash.x * k) / T0; this.z += (this.dash.z * k) / T0; this.dash.x -= (this.dash.x * k) / T0; this.dash.z -= (this.dash.z * k) / T0; this.dash.t -= k; if (this.dash.t <= 1e-4) this.dash = null; this.manual = this.t; }
-      else if (mag > 0.05) { const r = this.heading(ix, iy); if (this.t > this.faceT) this.r = r; this.coach.walk(SPEED * mag * dt); this.x += Math.sin(r) * SPEED * mag * dt; this.z += Math.cos(r) * SPEED * mag * dt; this.manual = this.t; if (this.helping) { this.helping = false; this.link.send({ t: 'help', on: false }); } }
+      else if (mag > 0.05) { const r = this.heading(ix, iy); if (this.t > this.faceT) this.r = r; const go = pace * mag * dt; this.coach.walk(go); this.x += Math.sin(r) * go; this.z += Math.cos(r) * go; this.manual = this.t; if (this.helping) { this.helping = false; this.link.send({ t: 'help', on: false }); } }
       const own = !this.auto || this.t - this.manual < 0.5;
-      if (own) { [this.x, this.z] = clampWalk(this.x, this.z); if (s && this.z < s.gate) this.z = s.gate; for (const e of this.es.values()) if (e.k === 'boss' && !e.leap && !this.dash) { const dx = this.x - e.a.pos.x, dz = this.z - e.a.pos.z, d = Math.hypot(dx, dz) || 0.01; if (d < 1.9) { this.x = e.a.pos.x + (dx / d) * 1.9; this.z = e.a.pos.z + (dz / d) * 1.9; } } this.push(); me.h.speed = this.dash ? 0 : mag > 0.05 ? SPEED * mag : 0; me.h.pos.set(this.x, 0, this.z); if (mag > 0.05 && this.t - this.emoting > 0.3 && this.emoting > 0) { me.h.stop(); this.emoting = -9; } }
-      else { const k = damp(11, dt); this.x += (me.x - this.x) * k; this.z += (me.z - this.z) * k; this.r = me.r; me.h.pos.set(this.x, 0, this.z); me.h.speed = me.mv ? SPEED : 0; this.sent = [this.x, this.z, this.r]; }
+      if (own) { [this.x, this.z] = clampWalk(this.x, this.z); if (s && this.z < s.gate) this.z = s.gate; for (const e of this.es.values()) if (e.k === 'boss' && !e.leap && !this.dash) { const dx = this.x - e.a.pos.x, dz = this.z - e.a.pos.z, d = Math.hypot(dx, dz) || 0.01; if (d < 1.9) { this.x = e.a.pos.x + (dx / d) * 1.9; this.z = e.a.pos.z + (dz / d) * 1.9; } } this.push(); me.h.speed = this.dash ? 0 : mag > 0.05 ? pace * mag : 0; me.h.pos.set(this.x, 0, this.z); if (mag > 0.05 && this.t - this.emoting > 0.3 && this.emoting > 0) { me.h.stop(); this.emoting = -9; } }
+      else { const k = damp(11, dt); this.x += (me.x - this.x) * k; this.z += (me.z - this.z) * k; this.r = me.r; me.h.pos.set(this.x, 0, this.z); me.h.speed = me.mv ? pace : 0; this.sent = [this.x, this.z, this.r]; }
       if (this.hold && !this.dash) this.act('atk'); me.h.yaw += wrap(this.r - me.h.yaw) * damp(this.t < this.faceT ? 30 : 13, dt); void o;
     } else if (me) { me.h.speed = 0; this.x = me.x; this.z = me.z; const k = damp(8, dt); me.h.pos.x += (me.x - me.h.pos.x) * k; me.h.pos.z += (me.z - me.h.pos.z) * k; }
     for (const p of this.ps.values()) {
-      if (p !== me) { const d = Math.hypot(p.x - p.h.pos.x, p.z - p.h.pos.z), k = d > 7 ? 1 : damp(p.mv ? 9 : 12, dt); p.h.pos.x += (p.x - p.h.pos.x) * k; p.h.pos.z += (p.z - p.h.pos.z) * k; p.h.speed = p.mv && d > 0.04 ? SPEED : 0; p.h.yaw += wrap(p.r - p.h.yaw) * damp(12, dt); }
-      if (p.h.group.visible) p.h.update(dt); const q = s?.ps.find((x) => x.id === p.id); p.au.group.position.copy(p.h.pos); p.h.halo = p.form.update(p.on && p.st === 'ok', dt, p.h.speed > 1 ? 1 : 0); p.form.follow(p.h); if (p.on && Math.random() < dt * 16) { const a = Math.random() * 6.283; this.fx.sparks.add(p.h.pos.x + Math.cos(a) * 1.3, 0.1, p.h.pos.z + Math.sin(a) * 1.3, 0, 1.8, 0, p.h.glow, 0.3, 0.9); } p.au.set(!!q?.guard, !!q?.pow, q?.st === 'down' ? Math.max(0.001, q.rev) : 0, dt, !!q?.sh); if (q?.pow && Math.random() < dt * 14) this.fx.sparks.add(p.h.pos.x + (Math.random() - 0.5), 0.1, p.h.pos.z + (Math.random() - 0.5), 0, 2.2, 0, '#ffb0d0', 0.28, 0.8);
+      if (p !== me) { const d = Math.hypot(p.x - p.h.pos.x, p.z - p.h.pos.z), k = d > 7 ? 1 : damp(p.mv ? 9 : 12, dt); p.h.pos.x += (p.x - p.h.pos.x) * k; p.h.pos.z += (p.z - p.h.pos.z) * k; p.h.speed = p.mv && d > 0.04 ? (p.ride ? RIDE : SPEED) : 0; p.h.yaw += wrap(p.r - p.h.yaw) * damp(12, dt); }
+      this.steed(p, p === me ? this.riding : p.ride, dt); if (p.h.group.visible) p.h.update(dt); const q = s?.ps.find((x) => x.id === p.id); p.au.group.position.copy(p.h.pos); p.h.halo = p.form.update(p.on && p.st === 'ok', dt, p.h.speed > 1 ? 1 : 0); p.form.follow(p.h); if (p.on && Math.random() < dt * 16) { const a = Math.random() * 6.283; this.fx.sparks.add(p.h.pos.x + Math.cos(a) * 1.3, 0.1, p.h.pos.z + Math.sin(a) * 1.3, 0, 1.8, 0, p.h.glow, 0.3, 0.9); } p.au.set(!!q?.guard, !!q?.pow, q?.st === 'down' ? Math.max(0.001, q.rev) : 0, dt, !!q?.sh); if (q?.pow && Math.random() < dt * 14) this.fx.sparks.add(p.h.pos.x + (Math.random() - 0.5), 0.1, p.h.pos.z + (Math.random() - 0.5), 0, 2.2, 0, '#ffb0d0', 0.28, 0.8);
       if (p.bubT > 0 && (p.bubT -= dt) <= 0) p.bub.hidden = true;
     }
     for (const e of this.es.values()) {
@@ -164,31 +172,41 @@ export class Run {
       if (!e.leap?.dive) a.yaw += wrap(e.r - a.yaw) * damp(8, dt); a.update(dt);
       if (e.k === 'boss' && isTiger(a) && Math.random() < dt * 20) { a.mouth(v); this.fx.sparks.add(v.x, v.y, v.z, (Math.random() - 0.5) * 2, 1.4, (Math.random() - 0.5) * 2, { 1: '#ff7a2a', 2: '#8fd4ff', 3: '#d9f4ff', 4: '#ff7a2a' }[this.kind], 0.35, 0.7); }
     }
-    this.dying = this.dying.filter((a) => { a.update(dt); if (a.gone) a.dispose(); return !a.gone; }); this.fx.update(dt); this.camera(dt, me); this.stage.update(dt, this.cam, this.cx);
+    this.dying = this.dying.filter((a) => { a.update(dt); if (a.gone) a.dispose(); return !a.gone; }); this.fx.update(dt); this.camera(dt, me); this.orbs.update(dt, this.cam); this.stage.update(dt, this.cam, this.cx);
     if (s) { this.hud.sync(s, this.you, this.names, this.on, (k) => Math.max(0, (this.cd[k] ?? 0) - this.t), this.canHelp(), this.helping); const i = s.gate === -999 ? 3 : WAVES.findIndex((q) => q.gate === s.gate), g = i < 0 ? null : i < 3 ? WAVES[i] : ARENA; this.beacon.visible = !!g && !s.es.length && !this.ended && !this.bossSeen; if (g) this.beacon.position.set(g.x, 2.6 + Math.sin(this.t * 2.4) * 0.25, g.z + (i < 3 ? 5 : 0)); this.beacon.rotation.y += dt * 1.6; }
     const left = this.chain.left(this.t); this.hud.count(this.ended ? 0 : this.chain.n, left, this.chain.word());
     // เลือดใกล้หมด ได้ยินเสียงหัวใจ
     const mine = s?.ps.find((p) => p.id === this.you); if (mine && mine.st === 'ok' && !this.ended && mine.hp < mine.max * 0.3 && this.t > this.beatT) { this.beatT = this.t + 0.95; sfx('heart'); }
     this.coach.tick(dt, { foe: this.foe(), danger: this.t < this.risk }, this.auto || this.ended || this.paused || me?.st !== 'ok'); this.tags();
   }
+  /** ขึ้น ลง และขยับสัตว์ขี่ตามคนขี่ */
+  private steed(p: P, want: boolean, dt: number) {
+    const on = want && p.st === 'ok' && !p.h.down, h = p.h, me = p.id === this.you;
+    if (on && !p.m) { p.m = (me && this.mine) || new Steed(mountOf(h.wear), me && this.s.quality ? 1 : 0); if (me) this.mine = null; if (!p.m.group.parent) this.scene.add(p.m.group); const rich = this.s.quality === 2 || (me && this.s.quality === 1); p.m.group.traverse((o) => { if (!rich) o.castShadow = false; }); if (this.t > 1) p.m.show = 0; }
+    const m = p.m; if (!m) return;
+    if (on) { if (!h.seat) { if (this.t > 1) { m.show = 0; this.fx.sparks.burst(h.pos.x, 0.6, h.pos.z, 14, 3, '#dff2ff', 0.5, 0.6, 0.4, 0); } m.come(); } m.pos.set(h.pos.x, 0, h.pos.z); m.yaw = h.yaw; m.speed = h.speed; }
+    else if (h.seat) { h.seat = null; m.leave(); this.fx.sparks.burst(h.pos.x, 0.8, h.pos.z, me ? 18 : 9, 4, '#dff2ff', 0.45, 0.6, 0.5, 0); if (me) sfx('dodge', 0.5); }
+    if (on || m.show > 0) m.update(dt); else m.group.visible = false; if (on) h.seat = { y: m.seat.y, tilt: m.seat.tilt, girth: m.girth };
+    if (on && m.beat) { this.near(h.pos.x, h.pos.z, 'hoof', me ? 0.8 : 0.3); if (this.s.quality) for (let i = 0; i < 3; i++) this.fx.sparks.add(h.pos.x + (Math.random() - 0.5) * 0.8, 0.1, h.pos.z + (Math.random() - 0.5) * 0.8, 0, 0.9, 0, '#cfd6ea', 0.3, 0.45); }
+  }
   private camera(dt: number, me?: P) {
     const I = this.input; if (I.lookX || I.lookY) { this.yaw += I.lookX; this.pitch = Math.min(1.1, Math.max(0.1, this.pitch + I.lookY)); I.lookX = I.lookY = 0; this.free = this.t; } if (I.zoom) { this.dist = Math.min(13, Math.max(5, this.dist + I.zoom)); I.zoom = 0; }
     const boss = [...this.es.values()].find((e) => e.k === 'boss'); const bossK = boss ? 1 : 0;
     if (this.t - this.free > 1.6 && me) { let want: number | null = null, k = 0.9; if (boss) { const dx = boss.a.pos.x - this.x, dz = boss.a.pos.z - this.z; if (Math.hypot(dx, dz) > 3) { want = Math.atan2(-dx, -dz); k = 1.5; } } else if (me.h.speed > 1) { const z = this.z - 9; want = Math.atan2(-(pathX(Math.max(ARENA.z, z)) - this.x), 9); k = 1.1; } if (want !== null) this.yaw += wrap(want - this.yaw) * damp(k, dt); }
-    v.set(this.x, 1.35 + bossK * 0.5, this.z); this.cx.lerp(v, damp(9, dt)); const d = this.dist + bossK * 2.2 + (this.cam.aspect < 1.4 ? 3 : 0), cp = Math.cos(this.pitch), sh = this.fx.shake * this.fx.shake * 0.35; w.set(this.cx.x + Math.sin(this.yaw) * cp * d, this.cx.y + Math.sin(this.pitch) * d, this.cx.z + Math.cos(this.yaw) * cp * d);
+    const up = me?.h.lift ?? 0; v.set(this.x, 1.35 + bossK * 0.5 + up * 0.45, this.z); this.cx.lerp(v, damp(9, dt)); const d = this.dist + bossK * 2.2 + up * 1.4 + (this.cam.aspect < 1.4 ? 3 : 0), cp = Math.cos(this.pitch), sh = this.fx.shake * this.fx.shake * 0.35; w.set(this.cx.x + Math.sin(this.yaw) * cp * d, this.cx.y + Math.sin(this.pitch) * d, this.cx.z + Math.cos(this.yaw) * cp * d);
     this.cam.position.set(w.x + Math.sin(this.t * 61) * sh, Math.max(0.5, w.y + Math.sin(this.t * 73) * sh), w.z + Math.cos(this.t * 67) * sh); this.cam.lookAt(this.cx.x, this.cx.y + 0.25, this.cx.z); this.cam.updateMatrixWorld();
   }
   private tags() {
     const W = innerWidth, H = innerHeight, put = (e: HTMLElement, x: number, y: number, z: number) => { v.set(x, y, z).project(this.cam); const ok = v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.2; e.style.visibility = ok ? '' : 'hidden'; if (ok) e.style.transform = `translate(${((v.x + 1) / 2) * W}px,${((1 - v.y) / 2) * H}px) translate(-50%,-100%)`; };
-    for (const p of this.ps.values()) put(p.tag, p.h.pos.x, p.h.down ? 1.5 : 2.05, p.h.pos.z); for (const e of this.es.values()) if (e.k !== 'boss') put(e.tag, e.a.pos.x, e.a.height + 0.35, e.a.pos.z);
+    for (const p of this.ps.values()) put(p.tag, p.h.pos.x, p.h.down ? 1.5 : 2.05 + p.h.lift * 0.72, p.h.pos.z); for (const e of this.es.values()) if (e.k !== 'boss') put(e.tag, e.a.pos.x, e.a.height + 0.35, e.a.pos.z);
   }
-  dispose() { this.dead = true; void this.wake?.release().catch(() => {}); this.park.forEach((a) => a.dispose()); this.input.dispose(); this.hud.root.remove(); this.stage.setGate(NaN); this.scene.remove(this.stage.group); this.ps.forEach((p) => { p.form.dispose(); p.h.dispose(); }); this.warm.dispose(); this.es.forEach((e) => e.a.dispose()); this.dying.forEach((a) => a.dispose()); this.spare.forEach((a) => a.dispose()); this.fx.dispose(); }
+  dispose() { this.dead = true; void this.wake?.release().catch(() => {}); this.park.forEach((a) => a.dispose()); this.input.dispose(); this.hud.root.remove(); this.stage.setGate(NaN); this.scene.remove(this.stage.group); this.ps.forEach((p) => { p.form.dispose(); p.m?.dispose(); p.h.dispose(); }); this.mine?.dispose(); this.orbs.dispose(); this.warm.dispose(); this.es.forEach((e) => e.a.dispose()); this.dying.forEach((a) => a.dispose()); this.spare.forEach((a) => a.dispose()); this.fx.dispose(); }
 }
 const ready = new Map<ClassId, Awaited<ReturnType<typeof loadHero>>>();
 export async function loadAll(step: () => void) { await Promise.all(CLASS_IDS.map(async (c) => { ready.set(c, await loadHero(c)); step(); })); }
 export const asset = (c: ClassId) => ready.get(c)!;
 /** ปั้นอสูรไว้ล่วงหน้าในห้องรอ */
-export function warmBeasts(q: Quality, no: number) { for (const [k, c] of [...helpers(no), ...STAGES[no - 1].foes.map((f) => ['boss', f] as const)]) beast(k, q ? 1 : 0, c).dispose(); }
+export function warmBeasts(q: Quality, no: number, wear: number) { if (STAGES[no - 1].waves.length) { warmSteeds([mountOf(wear)], q ? 1 : 0); warmSteeds([0, 1, 2, 3], 0); } for (const [k, c] of [...helpers(no), ...STAGES[no - 1].foes.map((f) => ['boss', f] as const)]) beast(k, q ? 1 : 0, c).dispose(); }
 /** ลูกน้องที่ด่านนี้ใช้ และเป็นของบอสตัวไหน */
 function helpers(no: number): (readonly [EnemyKind, Foe])[] { const { foes, waves } = STAGES[no - 1]; return foes.flatMap((f) => (waves.length ? (['leaf', 'lantern', 'wolf'] as const) : (['lantern'] as const)).map((k) => [k, f] as const)); }
 /** เก็บไว้ทีละฉาก มือถือหน่วยความจำน้อยจะได้ไม่ล้น */

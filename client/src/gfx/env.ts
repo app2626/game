@@ -73,4 +73,26 @@ let puffT: T.Texture | null = null;
 export function puff() { if (puffT) return puffT; const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d')!, r = rng(5); for (let i = 0; i < 46; i++) { const a = r() * 6.28, d = Math.sqrt(r()), px = 128 + Math.cos(a) * d * 78, py = 70 + Math.sin(a) * d * 26, s = 16 + r() * 26, g = x.createRadialGradient(px, py, 0, px, py, s); g.addColorStop(0, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(px - s, py - s, s * 2, s * 2); } return (puffT = new T.CanvasTexture(c)); }
 
 export interface Stage { group: T.Group; fog: T.Fog; sun: T.DirectionalLight; update(dt: number, cam: T.Camera, focus: T.Vector3): void; dispose(): void }
+const NEAR = 70, FAR = 112, CUT = -20;
+/** วาดเฉพาะช่วงทางที่มองเห็น: ของที่โปรยไว้แบ่งเป็นสองท่อนตามแนวทาง ท่อนหน้าด่านตัดส่วนที่ผ่านมาไกลแล้ว ท่อนหลังตัดส่วนที่ยังอยู่ในหมอก พื้นก็ตัดเช่นกัน
+ *  เรียกหลังวางของครบ คืนฟังก์ชันที่รับตำแหน่งผู้เล่น */
+export function horizon(group: T.Group) {
+  const parts: { m: T.InstancedMesh; zs: number[]; head: boolean }[] = [], M = new T.Matrix4(), C = new T.Color(); let land: T.Mesh | undefined;
+  for (const o of [...group.children]) {
+    if (o.userData.rows) land = o as T.Mesh; const a = o as T.InstancedMesh; if (!a.isInstancedMesh || !a.frustumCulled || a.count < 8) continue;
+    const all = Array.from({ length: a.count }, (_, i) => { a.getMatrixAt(i, M); return { i, z: M.elements[14] }; }), src = a.instanceMatrix.array.slice(), tint = a.instanceColor?.array.slice();
+    const head = all.filter((x) => x.z > CUT).sort((p, q) => p.z - q.z), tail = all.filter((x) => x.z <= CUT).sort((p, q) => q.z - p.z);
+    [head, tail].forEach((l, k) => {
+      if (!l.length) return; const m = k && head.length ? new T.InstancedMesh(a.geometry, a.material, l.length) : a;
+      if (m !== a) { m.castShadow = a.castShadow; m.receiveShadow = a.receiveShadow; m.renderOrder = a.renderOrder; m.customDepthMaterial = a.customDepthMaterial; group.add(m); }
+      l.forEach((x, j) => { m.setMatrixAt(j, M.fromArray(src, x.i * 16)); if (tint) m.setColorAt(j, C.fromArray(tint, x.i * 3)); }); m.count = l.length; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere(); parts.push({ m, zs: l.map((x) => x.z), head: !k });
+    });
+  }
+  let at = NaN;
+  return (z: number) => {
+    if (Math.abs(z - at) < 2) return; at = z;
+    for (const { m, zs, head } of parts) { let n = zs.length; if (head) while (n && zs[n - 1] > z + NEAR) n--; else while (n && zs[n - 1] < z - FAR) n--; m.count = n; m.visible = n > 0; }
+    if (land) { const r = land.userData.rows as { z0: number; z1: number; n: number; each: number }, row = (w: number) => Math.min(r.n, Math.max(0, ((w - r.z0) / (r.z1 - r.z0)) * r.n)), a = Math.floor(row(z + NEAR)), b = Math.ceil(row(z - FAR)); land.geometry.setDrawRange(a * r.each, (b - a) * r.each); }
+  };
+}
 export function disposeAll(g: T.Object3D) { g.traverse((o) => { const m = o as T.Mesh; m.geometry?.dispose(); const a = m.material as T.Material | T.Material[] | undefined; if (a) for (const k of Array.isArray(a) ? a : [a]) k.dispose(); if ((o as T.InstancedMesh).isInstancedMesh) (o as T.InstancedMesh).dispose(); }); g.removeFromParent(); }
