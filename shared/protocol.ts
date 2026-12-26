@@ -1,17 +1,18 @@
 import { CLASS_IDS, EMOTES, SAYS, STAGES, TIERS, type ActKey, type ClassId } from './data';
 import { cleanMod } from './mods';
 import { cleanGrow, type Grow } from './progress';
+import type { Finish } from './race';
 import { cleanWear } from './shop';
 import type { Ev, Snap } from './sim';
 import { cleanTitle } from './title';
 
-export const VERSION = 14;
+export const VERSION = 15;
 export const MAX_MSG = 512;
 export const NAME_MIN = 2, NAME_MAX = 16;
 
 export type ClientMsg =
   | { t: 'hi'; v: number; key: string; name: string; cls: ClassId; g: Grow; wear: number; /** ฉายา ดู title.ts หน้าเกมรุ่นเก่าไม่ส่งมา ถือเป็น 0 */ title: number }
-  | { t: 'grow'; g: Grow } | { t: 'wear'; n: number } | { t: 'title'; n: number } | { t: 'tier'; n: number } | { t: 'stage'; n: number } | { t: 'mod'; n: number } | { t: 'bots'; n: number }
+  | { t: 'grow'; g: Grow } | { t: 'wear'; n: number } | { t: 'title'; n: number } | { t: 'tier'; n: number } | { t: 'stage'; n: number } | { t: 'mod'; n: number } | { t: 'bots'; n: number } | { t: 'race'; on: boolean }
   | { t: 'cls'; cls: ClassId }
   | { t: 'ready'; on: boolean }
   | { t: 'start' } | { t: 'bye' } | { t: 'ping' }
@@ -24,10 +25,10 @@ export type ClientMsg =
 export interface Member { id: number; name: string; cls: ClassId; lv: number; /** ชุดและสี ดู shop.ts */ wear: number; title: number; ready: boolean; on: boolean; run: boolean; bot?: boolean }
 export type CloseWhy = 'full' | 'version' | 'gone' | 'idle' | 'replaced' | 'spam' | 'bye';
 export type ServerMsg =
-  | { t: 'room'; you: number; host: number; phase: 'lobby' | 'run'; tier: number; /** ด่านที่เลือก หรือที่กำลังลุย ดู STAGES */ stage: number; /** กติกาพิเศษ ดู mods.ts */ mod: number; members: Member[] }
+  | { t: 'room'; you: number; host: number; phase: 'lobby' | 'run'; tier: number; /** ด่านที่เลือก หรือที่กำลังลุย ดู STAGES */ stage: number; /** กติกาพิเศษ ดู mods.ts */ mod: number; /** โหมดแข่งควบ */ race: boolean; members: Member[] }
   | { t: 'start' }
   | { t: 's'; s: Snap; ev: Ev[] }
-  | { t: 'end'; win: boolean; tier: number; time: number; stats: { id: number; dealt: number; healed: number }[] }
+  | { t: 'end'; win: boolean; tier: number; time: number; stats: { id: number; dealt: number; healed: number }[]; /** อันดับโหมดแข่งควบ เรียงจากที่ 1 */ rank?: Finish[] }
   | { t: 'say'; id: number; i: number } | { t: 'emote'; id: number; i: number }
   | { t: 'close'; why: CloseWhy };
 
@@ -69,7 +70,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'start': case 'bye': case 'ping': return { t: m.t };
     case 'mv': return num(m.x) && num(m.z) && num(m.r) ? { t: 'mv', x: m.x, z: m.z, r: m.r } : null;
     case 'act': return ACTS.includes(m.k) && num(m.r) ? { t: 'act', k: m.k as ActKey, r: m.r } : null;
-    case 'ready': case 'auto': case 'help': return bool(m.on) ? { t: m.t, on: m.on } : null;
+    case 'ready': case 'auto': case 'help': case 'race': return bool(m.on) ? { t: m.t, on: m.on } : null;
     case 'say': return idx(m.i, SAYS.length) ? { t: 'say', i: m.i } : null;
     case 'emote': return idx(m.i, EMOTES.length) ? { t: 'emote', i: m.i } : null;
     default: return null;

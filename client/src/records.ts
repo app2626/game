@@ -10,3 +10,12 @@ export function note(stage: number, tier: number, r: Rec): string {
   store.set('rec', JSON.stringify(x.book)); return x.old ? `ทำลายสถิติ! เร็วขึ้น ${mmss(x.old.t - x.book[`${stage}-${tier}`].t)} นาที` : 'บันทึกสถิติแรกของด่านนี้แล้ว';
 }
 export function bestText(stage: number, tier: number) { const r = recOf(book(), stage, tier); return r ? `เร็วสุด ${mmss(r.t)} นาที · ${teamText(r)}` : 'ยังไม่มีสถิติในด่านและระดับนี้'; }
+
+/** เวลาแข่งควบเร็วสุดของแต่ละสนาม ละเอียดถึงทศนิยมหนึ่งตำแหน่ง */
+export const lapTime = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+const laps = (): Record<string, number> => { try { const o = JSON.parse(store.get('laps') ?? '{}') as Record<string, unknown>; return Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0 && e[1] < 600)); } catch { return {}; } };
+export const lapText = (stage: number) => { const t = laps()[stage]; return t ? `เวลาเร็วสุดของคุณในสนามนี้ ${lapTime(t)} นาที` : 'ยังไม่มีเวลาในสนามนี้'; };
+export function noteLap(stage: number, t: number): string {
+  const all = laps(), old = all[stage]; if (old && t >= old) return `เวลาเร็วสุดของคุณในสนามนี้ ${lapTime(old)} นาที`;
+  store.set('laps', JSON.stringify({ ...all, [stage]: t })); return old ? `ทำลายสถิติ! เร็วขึ้น ${(old - t).toFixed(1)} วินาที` : 'บันทึกเวลาแรกของสนามนี้แล้ว';
+}

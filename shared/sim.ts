@@ -7,6 +7,7 @@ import {
 import { PLAIN, SKY, modOf, type Mod } from './mods';
 import { bonusOf, type SetBonus } from './gear';
 import { NEW_SAVE, statsOf, type Grow } from './progress';
+import type { RaceInfo } from './race';
 import { ARENA, WAVES, bossDoor, clampWalk, pathX, spawnPoint } from './world';
 
 /** รูปทรงพื้นที่เตือน/พื้นที่โดน */
@@ -40,6 +41,9 @@ export type Ev =
   /** ล้มบอสตัวแรกแล้ว ตัวถัดไปกำลังมา */
   | { e: 'next' }
   | { e: 'phase'; n: number }
+  /** โหมดแข่งควบ ดู race.ts: เร่ง สะดุด ขึ้นรอบใหม่ เข้าเส้นชัย */
+  | { e: 'dash' | 'trip'; p: number }
+  | { e: 'lap' | 'home'; p: number; n: number }
   | { e: 'end'; win: boolean };
 
 export interface SnapPlayer {
@@ -49,7 +53,7 @@ export interface SnapPlayer {
   /** ปราณ 0–100 ระหว่างอยู่ในร่างเซียนคือเวลาที่เหลือ */ qi: number; form: 0 | 1;
 }
 export interface SnapEnemy { id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; mv: 0 | 1 }
-export interface Snap { t: number; left: number; wave: number; gate: number; phase: number; /** บอสตัวที่กำลังสู้หรือกำลังจะเจอ */ foe: Foe; /** ดวงปราณที่ยังไม่มีใครเก็บ เป็นบิต */ orb: number; ps: SnapPlayer[]; es: SnapEnemy[] }
+export interface Snap { t: number; left: number; wave: number; gate: number; phase: number; /** บอสตัวที่กำลังสู้หรือกำลังจะเจอ */ foe: Foe; /** ดวงปราณที่ยังไม่มีใครเก็บ เป็นบิต */ orb: number; ps: SnapPlayer[]; es: SnapEnemy[]; /** มีเฉพาะโหมดแข่งควบ */ race?: RaceInfo }
 
 interface Player {
   id: number; cls: ClassId; x: number; z: number; r: number; hp: number; max: number; atk: number;

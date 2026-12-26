@@ -3,6 +3,7 @@ import { Pal } from './pal';
 import { VERSION, parseClientMsg, type ClientMsg, type CloseWhy, type Member, type ServerMsg } from './protocol';
 import { tierMax, type Grow } from './progress';
 import { withMount } from './shop';
+import { Race } from './race';
 import { Sim } from './sim';
 
 export const TICK = 100;
@@ -25,10 +26,11 @@ export class RoomCore {
   private want = 1;
   private stage = 1;
   private mod = 0;
+  private race = false;
   /** จำนวนเพื่อน AI ที่หัวห้องขอ และตัวที่อยู่จริง คนจริงได้ที่ก่อนเสมอ */
   private wantBots = 0;
   private bots: Bot[] = [];
-  private sim: Sim | null = null;
+  private sim: Sim | Race | null = null;
   private seq = 0;
   private conns = new Map<string, { m: M | null; tokens: number; at: number; junk: number }>();
   private last = 0;
@@ -67,6 +69,7 @@ export class RoomCore {
       case 'tier': if (!this.sim && m.id === this.host && msg.n !== this.want) { this.want = msg.n; this.tell(); } break;
       case 'stage': if (!this.sim && m.id === this.host && msg.n !== this.stage) { this.stage = msg.n; this.tell(); } break;
       case 'mod': if (!this.sim && m.id === this.host && msg.n !== this.mod) { this.mod = msg.n; this.tell(); } break;
+      case 'race': if (!this.sim && m.id === this.host && msg.on !== this.race) { this.race = msg.on; this.tell(); } break;
       case 'bots': if (!this.sim && m.id === this.host && msg.n !== this.wantBots) { this.wantBots = msg.n; this.tell(); } break;
       case 'ready': if (!this.sim) { m.ready = msg.on; this.tell(); } break;
       case 'start': this.start(m); break;
@@ -125,7 +128,8 @@ export class RoomCore {
     if (team.some((x) => x.id !== this.host && !x.ready)) return;
     for (const x of this.ms) { x.run = !!x.conn; x.left = false; x.auto = false; x.ready = false; }
     this.runTier = this.tier; this.seat(); const g = { ...m.g, gear: 0 }; // เพื่อน AI ได้เลเวลของหัวหน้า แต่ไม่ได้อุปกรณ์
-    this.sim = new Sim({ players: [...team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, grow: g }))], tier: this.runTier, stage: this.stage, mod: this.mod, seed: this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31) });
+    const seed = this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31);
+    this.sim = this.race ? new Race({ players: [...team.map((x) => ({ id: x.id, cls: x.cls })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, bot: true }))], seed }) : new Sim({ players: [...team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, grow: g }))], tier: this.runTier, stage: this.stage, mod: this.mod, seed });
     this.last = this.o.now(); this.acc = 0;
     this.tell(); this.all({ t: 'start' }); for (const b of this.bots) b.pal.on({ t: 'start' });
   }
@@ -141,9 +145,9 @@ export class RoomCore {
     if (!n) return;
     const sim = this.sim;
     const s: ServerMsg = { t: 's', s: sim.snapshot(), ev: sim.drain() }; this.all(s);
-    if (!sim.result) for (const b of this.bots) { b.pal.follow = this.host; b.pal.on(s); }
+    if (sim instanceof Sim && !sim.result) for (const b of this.bots) { b.pal.follow = this.host; b.pal.on(s); }
     if (sim.result) {
-      this.all({ t: 'end', win: sim.result === 'win', tier: this.runTier, time: Math.round(sim.clock), stats: sim.stats() });
+      this.all({ t: 'end', win: sim.result === 'win', tier: this.runTier, time: Math.round(sim.clock), stats: sim.stats(), ...(sim instanceof Race && { rank: sim.ranks() }) });
       this.sim = null;
       for (const m of this.ms) { m.run = false; m.left = false; m.ready = false; }
       this.sweep(); this.tell();
@@ -193,8 +197,8 @@ export class RoomCore {
     this.seat(); const lv = this.ms.find((m) => m.id === this.host)?.g.lv ?? 1;
     const members: Member[] = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, lv: m.g.lv, wear: m.wear, title: m.title, ready: m.ready, on: !!m.conn, run: m.run }));
     for (const b of this.bots) members.push({ id: b.id, name: BOT_NAME[b.cls], cls: b.cls, lv, wear: withMount(0, CLASS_IDS.indexOf(b.cls)), title: 0, ready: true, on: true, run: !!this.sim, bot: true });
-    for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, stage: this.stage, mod: this.mod, members });
+    for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, stage: this.stage, mod: this.mod, race: this.race, members });
   }
   /** สำหรับทดสอบเท่านั้น */
-  get debug() { return { sim: this.sim, ms: this.ms }; }
+  get debug() { return { sim: this.sim as Sim | null, ms: this.ms }; }
 }

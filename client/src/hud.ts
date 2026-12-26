@@ -8,25 +8,36 @@ import { store } from './store';
 export interface HudOut { act(k: string, down: boolean): void; say(i: number): void; emote(i: number): void; leave(): void }
 const bar = (cls: string) => { const i = el('i'), g = el('b'), n = el('em'), e = el('div', `bar ${cls}`, [g, i, n]); return { e, set(v: number, m: number, txt = true, extra = 0) { const p = `${Math.max(0, Math.min(1, v / m)) * 100}%`; i.style.width = p; g.style.width = p; if (txt) n.textContent = `${fmt(Math.max(0, v))} / ${fmt(m)}${extra ? ` +${fmt(extra)}` : ''}`; e.classList.toggle('sh', extra > 0); } }; };
 
+/** ส่วนที่ทุกโหมดใช้ร่วมกัน: ข้อความกลางจอ แจ้งเตือน ปุ่มคุย เสียง และออก */
+export class Shell {
+  protected banner = el('div', 'banner'); protected toastBox = el('div', 'toasts', [], { role: 'status' }); protected net = el('div', 'net', 'กำลังเชื่อมต่อใหม่…'); private bt = 0; private menu!: HTMLElement;
+  protected chrome(o: Pick<HudOut, 'say' | 'emote' | 'leave'>, bye: string) {
+    const says = el('div', 'says', [...SAYS.map((t, i) => button('', t, () => { o.say(i); this.menu.hidden = true; })), ...EMOTES.map((t, i) => button('em', t, () => { o.emote(i); this.menu.hidden = true; }))]); this.menu = says; says.hidden = true;
+    const snd = button('mini', [glyph(isMuted() ? ICON.mute : ICON.sound)], () => { setMuted(!isMuted()); snd.replaceChildren(glyph(isMuted() ? ICON.mute : ICON.sound)); }, { 'aria-label': 'เปิดหรือปิดเสียง' });
+    const quit = button('mini', [glyph(ICON.exit)], () => { ask.hidden = false; }, { 'aria-label': 'ออกจากรอบนี้' }), ask = el('div', 'ask', [el('div', 'card', [el('h2', '', 'ออกจากรอบนี้?'), el('p', '', bye), el('div', 'row', [button('ghost', 'เล่นต่อ', () => { ask.hidden = true; }), button('gold', 'ออก', () => o.leave())])])]); ask.hidden = true;
+    const talk = button('mini', [glyph(ICON.chat)], () => { sfx('tap'); says.hidden = !says.hidden; }, { 'aria-label': 'ข้อความด่วนและท่าทาง' });
+    this.net.hidden = true; return { tools: el('div', 'tools', [talk, snd, quit]), says, ask };
+  }
+  say(t: string, sub = '', ms = 2200) { this.banner.replaceChildren(el('strong', '', t), sub && el('span', '', sub)); this.banner.classList.remove('go'); void this.banner.offsetWidth; this.banner.classList.add('go'); clearTimeout(this.bt); this.bt = window.setTimeout(() => this.banner.classList.remove('go'), ms); }
+  toast(t: string) { const e = el('div', '', t); this.toastBox.append(e); while (this.toastBox.childElementCount > 3) this.toastBox.firstChild!.remove(); setTimeout(() => e.remove(), 3200); }
+  retry(v: boolean, t = 'กำลังเชื่อมต่อใหม่…') { this.net.hidden = !v; this.net.textContent = t; }
+}
+
 /** หน้าปัดระหว่างลุย */
-export class Hud {
+export class Hud extends Shell {
   private glow = el('div', 'glow'); private comboN = el('strong'); private comboW = el('span'); private comboT = el('i'); private combo = el('div', 'combo', [el('div', '', [this.comboN, el('small', '', 'คอมโบ')]), this.comboW, el('b', '', [this.comboT])], { 'aria-hidden': 'true' });
   /** กำลังพักระหว่างบอสสองตัว */ rest = false; private bossN = el('strong');
-  root: HTMLElement; pad = el('div', 'pad'); stick: HTMLElement; knob = el('i'); private btn: Record<string, { b: HTMLElement; ring: HTMLElement; n: HTMLElement; was: boolean }> = {}; private me = bar('hp'); private boss = bar('boss'); private bossBox: HTMLElement; private party = el('div', 'party'); private rows = new Map<number, { e: HTMLElement; b: ReturnType<typeof bar> }>(); private task = el('p'); private clock = el('span', 'clock'); private banner = el('div', 'banner'); private toastBox = el('div', 'toasts', [], { role: 'status' }); private vig = el('div', 'vig'); private help: HTMLElement; private autoB: HTMLElement; private menu: HTMLElement; private phaseN = el('span', 'phase'); private net = el('div', 'net', 'กำลังเชื่อมต่อใหม่…'); private bt = 0; private last = ''; private downBox: HTMLElement; private downT = el('p'); tags = el('div', 'tags'); private pct = { v: -1 };
+  root: HTMLElement; pad = el('div', 'pad'); stick: HTMLElement; knob = el('i'); private btn: Record<string, { b: HTMLElement; ring: HTMLElement; n: HTMLElement; was: boolean }> = {}; private me = bar('hp'); private boss = bar('boss'); private bossBox: HTMLElement; private party = el('div', 'party'); private rows = new Map<number, { e: HTMLElement; b: ReturnType<typeof bar> }>(); private task = el('p'); private clock = el('span', 'clock'); private vig = el('div', 'vig'); private help: HTMLElement; private autoB: HTMLElement; private phaseN = el('span', 'phase'); private last = ''; private downBox: HTMLElement; private downT = el('p'); tags = el('div', 'tags'); private pct = { v: -1 };
   constructor(private cls: ClassId, myName: string, private portraits: Record<ClassId, string>, private def: StageDef, private cdMul: number, /** สีร่างเซียน */ css: string, o: HudOut) {
-    const C = CLASSES[cls]; this.stick = el('div', 'stick', [this.knob]);
+    super(); const C = CLASSES[cls], { tools, says, ask } = this.chrome(o, 'เพื่อนจะลุยต่อโดยไม่มีคุณ'); this.stick = el('div', 'stick', [this.knob]);
     const hold = (k: string, c: string, ic: string, label: string) => { const ring = el('i', 'cd'), n = el('em'), b = el('button', `sk ${c}`, [glyph(ic), ring, n], { type: 'button', 'aria-label': label }); b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('dn'); o.act(k, true); }); const up = () => { b.classList.remove('dn'); o.act(k, false); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('contextmenu', (e) => e.preventDefault()); this.btn[k] = { b, ring, n, was: true }; return b; };
     const keys = matchMedia('(hover:hover)').matches, K = (e: HTMLElement, t: string) => { if (keys) e.append(el('kbd', '', t)); return e; };
     const cluster = el('div', 'cluster', [K(hold('atk', 'atk', icon(cls, 'atk'), 'โจมตี'), 'คลิก'), K(hold('dodge', 'dodge', ICON.dodge, 'หลบ'), 'Space'), ...(['s1', 's2', 's3'] as SkillKey[]).map((k, i) => K(hold(k, k, icon(cls, k), `${C.skills[k].name}: ${C.skills[k].hint}`), String(i + 1))), K(hold('form', 'form', ICON.form, 'ร่างเซียน: ตีแรงขึ้น 50% นาน 8 วินาที ใช้ได้เมื่อปราณเต็ม'), '4')]); this.glow.style.setProperty('--fc', css); cluster.style.setProperty('--fc', css); this.combo.hidden = true;
     this.autoB = button('auto', 'Auto', () => { sfx('tap'); o.act('auto', true); }, { 'aria-pressed': 'false', 'aria-label': 'เล่นอัตโนมัติ' });
     this.help = el('button', 'help', [glyph(ICON.help), 'ชุบเพื่อน', keys && el('kbd', '', 'E')], { type: 'button', hidden: '' }); this.help.addEventListener('pointerdown', (e) => { e.preventDefault(); o.act('help', true); });
-    const says = el('div', 'says', [...SAYS.map((t, i) => button('', t, () => { o.say(i); this.menu.hidden = true; })), ...EMOTES.map((t, i) => button('em', t, () => { o.emote(i); this.menu.hidden = true; }))]); this.menu = says; says.hidden = true;
-    const snd = button('mini', [glyph(isMuted() ? ICON.mute : ICON.sound)], () => { setMuted(!isMuted()); snd.replaceChildren(glyph(isMuted() ? ICON.mute : ICON.sound)); }, { 'aria-label': 'เปิดหรือปิดเสียง' });
-    const quit = button('mini', [glyph(ICON.exit)], () => { ask.hidden = false; }, { 'aria-label': 'ออกจากรอบนี้' }), ask = el('div', 'ask', [el('div', 'card', [el('h2', '', 'ออกจากรอบนี้?'), el('p', '', 'เพื่อนจะลุยต่อโดยไม่มีคุณ'), el('div', 'row', [button('ghost', 'เล่นต่อ', () => { ask.hidden = true; }), button('gold', 'ออก', () => o.leave())])])]); ask.hidden = true;
-    const talk = button('mini', [glyph(ICON.chat)], () => { sfx('tap'); says.hidden = !says.hidden; }, { 'aria-label': 'ข้อความด่วนและท่าทาง' });
     this.bossBox = el('div', 'bossbox', [el('div', 'bn', [this.bossN, this.phaseN]), this.boss.e]); this.bossBox.hidden = true;
-    this.downBox = el('div', 'downbox', [el('h2', '', 'คุณล้มแล้ว'), this.downT]); this.downBox.hidden = true; this.net.hidden = true;
-    this.root = el('div', 'hud', [this.pad, this.tags, this.glow, this.vig, this.combo, el('div', 'mebox', [el('img', '', [], { src: portraits[cls], alt: '' }), el('div', '', [el('div', 'nm', [myName]), this.me.e])]), this.party, el('div', 'quest', [el('h3', '', ['ภารกิจ', this.clock]), this.task]), this.bossBox, el('div', 'tools', [talk, snd, quit]), says, this.stick, cluster, this.autoB, this.help, this.banner, this.toastBox, this.downBox, this.net, ask]);
+    this.downBox = el('div', 'downbox', [el('h2', '', 'คุณล้มแล้ว'), this.downT]); this.downBox.hidden = true;
+    this.root = el('div', 'hud', [this.pad, this.tags, this.glow, this.vig, this.combo, el('div', 'mebox', [el('img', '', [], { src: portraits[cls], alt: '' }), el('div', '', [el('div', 'nm', [myName]), this.me.e])]), this.party, el('div', 'quest', [el('h3', '', ['ภารกิจ', this.clock]), this.task]), this.bossBox, tools, says, this.stick, cluster, this.autoB, this.help, this.banner, this.toastBox, this.downBox, this.net, ask]);
   }
   sync(s: Snap, you: number, names: Map<number, string>, on: Map<number, boolean>, cd: (k: string) => number, canHelp: boolean, helping: boolean) {
     const p = s.ps.find((x) => x.id === you); this.clock.textContent = mmss(s.left); if (!p) return;
@@ -48,10 +59,7 @@ export class Hud {
   count(n: number, left: number, word: string) { this.combo.hidden = n < 3; if (n < 3) { this.shown = 0; return; } this.comboT.style.transform = `scaleX(${left.toFixed(3)})`; if (n === this.shown) return; this.shown = n; this.comboN.textContent = String(n); this.comboW.textContent = word; this.combo.classList.remove('hit'); void this.combo.offsetWidth; this.combo.classList.add('hit'); }
   private shown = 0;
   private row(p: SnapPlayer, name: string, on: boolean) { let r = this.rows.get(p.id); if (!r) { const b = bar('mini-hp'); r = { b, e: el('div', 'mate', [el('img', '', [], { src: this.portraits[p.cls], alt: '' }), el('div', '', [el('span', 'nm', name), b.e, el('span', 'st')])]) }; this.rows.set(p.id, r); this.party.append(r.e); } r.b.set(p.hp, p.max, false); r.e.classList.toggle('dead', p.st !== 'ok'); r.e.querySelector('.st')!.textContent = p.st === 'down' ? 'ล้ม! ไปชุบ' : p.st === 'gone' ? 'ออกไปแล้ว' : on ? '' : 'เน็ตหลุด'; }
-  say(t: string, sub = '', ms = 2200) { this.banner.replaceChildren(el('strong', '', t), sub && el('span', '', sub)); this.banner.classList.remove('go'); void this.banner.offsetWidth; this.banner.classList.add('go'); clearTimeout(this.bt); this.bt = window.setTimeout(() => this.banner.classList.remove('go'), ms); }
-  toast(t: string) { const e = el('div', '', t); this.toastBox.append(e); while (this.toastBox.childElementCount > 3) this.toastBox.firstChild!.remove(); setTimeout(() => e.remove(), 3200); }
   hurt() { this.vig.classList.remove('hit'); void this.vig.offsetWidth; this.vig.classList.add('hit'); }
-  retry(v: boolean, t = 'กำลังเชื่อมต่อใหม่…') { this.net.hidden = !v; this.net.textContent = t; }
   /** ปุ่มที่กำลังสอนให้กด */
   light(k: string | null) { for (const e of [this.stick, ...Object.values(this.btn).map((b) => b.b)]) e.classList.remove('teach'); const l = k === 'move' ? [this.stick] : k === 'skill' ? ['s1', 's2', 's3'].map((x) => this.btn[x].b) : k ? [this.btn[k].b] : []; l.forEach((e) => e.classList.add('teach')); }
 }

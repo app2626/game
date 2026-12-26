@@ -19,6 +19,7 @@ export const ICON: Record<string, string> = {
   'qin.s2': s('<path d="M24 5 9 11v12c0 10 6 16 15 20 9-4 15-10 15-20V11z"/><path d="M21 31V17l9-3v13"/>', f('M18 28a3.5 3 0 1 0 .1 6 3.5 3 0 0 0-.1-6zM27 24a3.5 3 0 1 0 .1 6 3.5 3 0 0 0-.1-6z')),
   'qin.s3': s('<circle cx="24" cy="24" r="18"/><path d="M19 16v16M29 16v16" stroke-width="4"/><path d="M4 8c4 1 7 3 9 6M44 8c-4 1-7 3-9 6M4 40c4-1 7-3 9-6M44 40c-4-1-7-3-9-6" opacity=".6"/>'),
   form: s('<path d="M24 40V20M24 24C20 12 12 7 4 7c0 10 5 17 13 19M24 24C28 12 36 7 44 7c0 10-5 17-13 19M17 26c-4 1-7 1-10 0 2 6 7 9 13 8M31 26c4 1 7 1 10 0-2 6-7 9-13 8"/><circle cx="24" cy="14" r="3.4"/>'),
+  dash: s('<path d="M20 10l14 14-14 14M31 10l14 14-14 14"/><path d="M4 15h13M8 24h15M4 33h13" opacity=".65"/>'),
   dodge: s('<circle cx="31" cy="9" r="4"/><path d="m29 17-9 5 8 7-3 12M20 22l-7 1M28 29l8 3 3 7M29 17l7 6 6-1M6 12h9M4 19h7M8 35h8" />'),
   chat: s('<path d="M7 9h34v24H23l-9 8v-8H7z"/><path d="M15 18h18M15 25h11" opacity=".7"/>'), sound: s('<path d="M7 19v10h8l10 9V10l-10 9zM32 18c3 4 3 8 0 12M37 12c7 8 7 16 0 24"/>'), mute: s('<path d="M7 19v10h8l10 9V10l-10 9zM32 19l10 10M42 19 32 29"/>'),
   armor: s('<path d="M16 7 6 13l3 10 5-2v17c3 3 17 3 20 0V21l5 2 3-10-10-6c-2 5-14 5-16 0z"/><path d="M14 29h20" opacity=".7"/><circle cx="24" cy="21" r="4"/>'),
