@@ -1,5 +1,5 @@
-/** โหมดประลอง: 1 ต่อ 1 หรือ 2 ต่อ 2 ชนะ 2 ใน 3 ยก ค่าพลังเท่ากันทุกคน เลเวลกับอุปกรณ์ไม่มีผล ใช้ลานบอสของทุกด่าน */
-import { ATK_CD, CLASSES, CRACK, CRACK_TIME, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, GRACE, LEAP, SHIELD, SHIELD_TIME, SPEED, SWEEP, TIERS, type ActKey, type ClassId, type SkillKey } from './data';
+/** โหมดประลอง: 1 ต่อ 1 ถึง 4 ต่อ 4 ชนะ 2 ใน 3 ยก ค่าพลังเท่ากันทุกคน เลเวลกับอุปกรณ์ไม่มีผล ใช้ลานบอสของทุกด่าน */
+import { ATK_CD, CLASSES, CRACK, CRACK_TIME, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, GRACE, LEAP, MAX_PARTY, SHIELD, SHIELD_TIME, SPEED, SWEEP, TIERS, type ActKey, type ClassId, type SkillKey } from './data';
 import { tierMax, type Reward } from './progress';
 import { inside, type Ev, type Shape, type Snap } from './sim';
 import { ARENA } from './world';
@@ -20,13 +20,13 @@ export function clampDuel(x: number, z: number): [number, number] {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return [ARENA.x, ARENA.z];
   const dx = x - ARENA.x, dz = z - ARENA.z, d = Math.hypot(dx, dz); return d <= DUEL.r ? [x, z] : [ARENA.x + (dx / d) * DUEL.r, ARENA.z + (dz / d) * DUEL.r];
 }
-/** แบ่งข้างตามลำดับที่นั่ง pair = คู่หูของคนแรก (มีผลเมื่อครบ 4) */
+/** แบ่งข้างตามลำดับที่นั่ง pair = คู่หูของคนแรกเมื่อมี 4 คน มากกว่านั้นคือแบบการแบ่ง: สลับกัน ครึ่งหน้าเจอครึ่งหลัง หรือทีละสองคน */
 export const PAIRS = 3;
-export const sidesOf = (n: number, pair: number): Side[] => Array.from({ length: n }, (_, i): Side => (n < 4 ? (i % 2 ? 1 : 0) : i === 0 || i === 1 + (pair % PAIRS) ? 0 : 1));
+export const sidesOf = (n: number, pair: number): Side[] => Array.from({ length: n }, (_, i): Side => (n > 4 ? ([i % 2, +(i >= n / 2), i < n - (n % 4) ? (i >> 1) % 2 : i % 2][pair % PAIRS] ? 1 : 0) : n < 4 ? (i % 2 ? 1 : 0) : i === 0 || i === 1 + (pair % PAIRS) ? 0 : 1));
 /** AI เก่งขึ้นตามเลเวลหัวหน้าห้อง ส่วนเลือดกับพลังโจมตีเท่าคน */
 export const wits = (lv: number) => 0.3 + 0.5 * Math.min(1, lv / 40);
 /** ต้องลงครบคู่เสมอ: คืนจำนวน AI ที่ต้องเติม */
-export const fillOf = (humans: number, bots: number) => { const n = Math.min(4, humans + bots); return Math.max(2, n + (n % 2)) - humans; };
+export const fillOf = (humans: number, bots: number) => { const n = Math.min(MAX_PARTY, humans + bots); return Math.max(2, n + (n % 2)) - humans; };
 
 export interface DuelRow { id: number; side: Side; slow: 0 | 1; /** ชะงัก ขยับไม่ได้ */ hold: 0 | 1 }
 export interface DuelInfo { /** นับถอยหลังก่อนเริ่มยก 0 = สู้ได้แล้ว */ go: number; n: number; wins: [number, number]; /** รัศมีวงปลอดภัย */ zone: number; /** กำลังสู้อยู่ */ on: 0 | 1; ps: DuelRow[] }
@@ -40,7 +40,7 @@ export function duelReward(won: boolean | null, time: number, lv: number): Rewar
 /** ตรวจผลที่มาจากเครื่องหัวหน้าห้อง */
 export function cleanDuelEnd(v: unknown): DuelEnd | null {
   const e = v as DuelEnd | null, int = (n: unknown, hi: number) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= hi;
-  if (!e || typeof e !== 'object' || !Array.isArray(e.wins) || e.wins.length !== 2 || !e.wins.every((n) => int(n, DUEL.max)) || !Array.isArray(e.rows) || e.rows.length > 4) return null;
+  if (!e || typeof e !== 'object' || !Array.isArray(e.wins) || e.wins.length !== 2 || !e.wins.every((n) => int(n, DUEL.max)) || !Array.isArray(e.rows) || e.rows.length > MAX_PARTY) return null;
   if (!e.rows.every((r) => r && int(r.id, 99) && int(r.side, 1) && int(r.kos, 99) && int(r.downs, 99))) return null;
   return { wins: [e.wins[0], e.wins[1]], rows: e.rows.map(({ id, side, kos, downs }) => ({ id, side, kos, downs })) };
 }

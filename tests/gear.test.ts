@@ -15,7 +15,7 @@ describe('ของรางวัล', () => {
     const full = win(s, [1, 1]); expect(dropOf(full.bag, 1, 1)).toBeNull(); expect(take(full, 1, 1).save).toBe(full);
   });
   it('ระดับสูงขึ้นเพิ่มดาว และดาวไม่มีวันลด', () => { let s = win(S(), ...farm(3, 5, 1)); s = win(s, [5, 3]); expect(starOf(s.bag, 3, 0)).toBe(3); s = win(s, ...farm(5, 5, 2)); expect([0, 1, 2].map((l) => starOf(s.bag, 3, l))).toEqual([3, 2, 2]); });
-  it('ด่านสองอสูรให้ทั้งสองชุด ทุกชิ้นเก็บได้ครบ', () => { const two = win(S(), ...farm(6, 3, 1)); expect(bagCount(two.bag)).toBe(6); const all = win(S(), ...farm(6, 3, 6), ...farm(3, 4, 6), ...farm(3, 5, 6), ...farm(3, 6, 6)); expect(bagCount(all.bag)).toBe(PIECES); expect(all.bag).toBe(BAG_MAX); expect(cleanBag(all.bag)).toBe(BAG_MAX); });
+  it('ด่านสองอสูรให้ทั้งสองชุด ทุกชิ้นเก็บได้ครบ', () => { const two = win(S(), ...farm(6, 3, 1)); expect(bagCount(two.bag)).toBe(6); const all = win(S(), ...farm(6, 3, 6), ...farm(3, 4, 6), ...farm(3, 5, 6), ...farm(3, 6, 6), ...farm(3, 7, 6)); expect(bagCount(all.bag)).toBe(PIECES); expect(Number.isSafeInteger(all.bag)).toBe(true); expect(decodeSave(encodeSave(cleanSave({ ...all, lv: 40, st: 5 })))!.bag).toBe(all.bag); expect(all.bag).toBe(BAG_MAX); expect(cleanBag(all.bag)).toBe(BAG_MAX); });
   it('ใส่ให้เองเฉพาะช่องที่ว่าง', () => { const s = win(S(), [1, 1], [2, 1]); expect(gearOf(s.wear, 0)).toBe(1); expect(starOf(s.bag, 1, 0)).toBe(1); });
   it('ให้ย้อนหลังจากสถิติ ด่านกับระดับละหนึ่งชิ้น', () => { const r = { t: 100, who: ['ก'], ai: 0 } as never, s = pastGear(S(), { '1-1': r, '1-2': r, '4-1': r }); expect(bagCount(s.bag)).toBe(3); });
 });
@@ -51,7 +51,7 @@ describe('การใส่และพลัง', () => {
   });
   it('คนที่ชนะระดับ 5–6 ไปก่อนหน้านี้ได้ดาวย้อนหลัง', () => { const r = { t: 100, who: ['ก'], ai: 0 } as never, s = pastGear(win(S(), [1, 4]), { '1-4': r, '1-5': r, '1-6': r }, 5); expect(SLOTS.map((_, l) => starOf(s.bag, 0, l))).toEqual([4, 5, 6]); });
   it('โบนัสชุดมีผลในการต่อสู้จริง', () => {
-    const make = (set: number) => new Sim({ players: [{ id: 1, cls: 'sword', grow: { lv: 5, st: 1, w: 0, gear: set < 0 ? 0 : SLOTS.reduce((v, _, l) => v + (set * 6 + 1) * 31 ** l, 0) } }], tier: 1, stage: 1, seed: 7 });
+    const make = (set: number) => new Sim({ players: [{ id: 1, cls: 'sword', grow: { lv: 5, st: 1, w: 0, gear: set < 0 ? 0 : SLOTS.reduce((v, _, l) => v + (set * 6 + 1) * 37 ** l, 0) } }], tier: 1, stage: 1, seed: 7 });
     const cd = (n: number) => { const s = make(n); s.act(1, 's1', 0); return s.snapshot().ps[0].cd.s1; }; expect(cd(1)).toBeCloseTo(cd(-1) * 0.92, 1); expect(cd(0)).toBe(cd(-1));
     const run = (n: number) => { const s = make(n); s.setAuto(1, true); for (let i = 0; i < 60 && !s.result; i++) s.step(0.1); return s; }; expect(run(2).snapshot().ps[0].qi).toBeGreaterThan(run(-1).snapshot().ps[0].qi);
     const crits = (n: number) => { let c = 0, all = 0; const s = make(n); s.setAuto(1, true); s.debug.ps[0].hp = s.debug.ps[0].max = 1e7; for (let i = 0; i < 2500 && !s.result; i++) { s.step(0.1); for (const e of s.drain()) if (e.e === 'hit' && e.p === 1) { all++; if (e.crit) c++; } } return c / all; }; expect(crits(0)).toBeGreaterThan(crits(-1));

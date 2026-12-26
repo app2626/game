@@ -5,13 +5,13 @@ import { setFlash, toon } from './toon';
 
 /** ขุนพลศิลา: หินทั้งก้อนต่อกันด้วยแกนลาวา สวมเกราะทอง มงกุฎเขา และธงศึกสี่ผืนที่หลัง รวมเป็นผิวเดียว วาดครั้งเดียว */
 type P3 = [number, number, number];
-const BN = ['hip', 'chest', 'head', 'armR', 'foreR', 'armL', 'foreL', 'legR', 'shinR', 'legL', 'shinL'] as const;
-type Bn = (typeof BN)[number];
+export const BN = ['hip', 'chest', 'head', 'armR', 'foreR', 'armL', 'foreL', 'legR', 'shinR', 'legL', 'shinL'] as const;
+export type Bn = (typeof BN)[number];
 const UP: Partial<Record<Bn, Bn>> = { chest: 'hip', head: 'chest', armR: 'chest', foreR: 'armR', armL: 'chest', foreL: 'armL', legR: 'hip', shinR: 'legR', legL: 'hip', shinL: 'legL' };
 /** ขวาของตัวละครอยู่ฝั่ง -x เพราะหันหน้าไป +z */
 const J: Record<Bn, P3> = { hip: [0, 2.15, 0], chest: [0, 2.6, 0], head: [0, 4.45, 0.18], armR: [-1.42, 4.05, 0], foreR: [-1.78, 2.85, 0.05], armL: [1.42, 4.05, 0], foreL: [1.78, 2.85, 0.05], legR: [-0.62, 2.1, 0], shinR: [-0.72, 1.15, 0.05], legL: [0.62, 2.1, 0], shinL: [0.72, 1.15, 0.05] };
 const ROCK = ['#3b3644', '#2f2b38', '#4a4352', '#38303c'], CORE = '#ff7a1a', GOLD = '#c98f2e', RED = '#8f1f24', IRON = '#23202a', PALE = '#d9c3a0';
-interface Part { g: T.BufferGeometry; m: T.Matrix4; c: string; b: Bn }
+export interface Part { g: T.BufferGeometry; m: T.Matrix4; c: string; b: Bn }
 
 function parts(d: number): Part[] {
   const L: Part[] = [], r = rng(77), det = d ? 2 : 1, rocks = [0, 1, 2, 3].map((i) => rockGeo(i * 3 + 2, det));
@@ -53,7 +53,7 @@ function parts(d: number): Part[] {
 }
 /** ท่อเรียวไปทางปลาย */
 export function taper(g: T.TubeGeometry, n: number, m: number) { const a = g.attributes.position, c = new T.Vector3(), v = new T.Vector3(); for (let i = 0; i <= n; i++) { const k = 1 - 0.85 * (i / n); c.set(0, 0, 0); for (let j = 0; j < m; j++) c.add(v.fromBufferAttribute(a, i * (m + 1) + j)); c.divideScalar(m); for (let j = 0; j <= m; j++) { v.fromBufferAttribute(a, i * (m + 1) + j).sub(c).multiplyScalar(k).add(c); a.setXYZ(i * (m + 1) + j, v.x, v.y, v.z); } } g.computeVertexNormals(); }
-function build(L: Part[]) {
+export function build(L: Part[]) {
   let n = 0; const gs = L.map((p) => { const g = (p.g.index ? p.g.toNonIndexed() : p.g.clone()).applyMatrix4(p.m); n += g.attributes.position.count; return g; });
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), c = new T.Color(); let k = 0;
   gs.forEach((g, i) => { pos.set(g.attributes.position.array, k * 3); nor.set(g.attributes.normal.array, k * 3); c.set(L[i].c); const b = BN.indexOf(L[i].b); for (let j = 0; j < g.attributes.position.count; j++, k++) { col.set([c.r, c.g, c.b], k * 3); si[k * 4] = b; sw[k * 4] = 1; } });

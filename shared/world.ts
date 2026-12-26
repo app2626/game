@@ -19,7 +19,7 @@ export function clampWalk(x: number, z: number): [number, number] {
   return Math.hypot(cx - x, cz - z) <= Math.hypot(ax - x, az - z) ? [cx, cz] : [ax, az];
 }
 /** จุดเกิดของผู้เล่นคนที่ i */
-const seat = (i: number): [number, number] => [(i % 2 ? 1 : -1) * (1 + (i >> 1) * 1.8), 2 + (i >> 1) * 1.2];
+const seat = (i: number): [number, number] => { const c = (i % 4) >> 1; return [(i % 2 ? 1 : -1) * (1 + c * 1.8), 2 + c * 1.2 + (i >> 2) * 2.2]; };
 export const spawnPoint = (i: number): [number, number] => { const [x, z] = seat(i); return [pathX(z + LEAD) + x, z + LEAD]; };
 /** จุดเกิดหน้าลานบอส สำหรับด่านที่ไม่มีระลอก */
 export const bossDoor = (i: number): [number, number] => { const [x, z] = seat(i), at = ARENA.z + ARENA.r + z; return [pathX(at) + x, at]; };

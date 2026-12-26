@@ -1,4 +1,4 @@
-import { CLASS_IDS, EMOTES, SAYS, STAGES, TIERS, type ActKey, type ClassId } from './data';
+import { CLASS_IDS, EMOTES, MAX_BOTS, SAYS, STAGES, TIERS, type ActKey, type ClassId } from './data';
 import { cleanMod } from './mods';
 import { cleanGrow, type Grow } from './progress';
 import { PAIRS, type DuelEnd, type Side } from './duel';
@@ -7,7 +7,7 @@ import { cleanWear } from './shop';
 import type { Ev, Snap } from './sim';
 import { cleanTitle } from './title';
 
-export const VERSION = 19;
+export const VERSION = 20;
 export const MAX_MSG = 512;
 export const NAME_MIN = 2, NAME_MAX = 16;
 
@@ -68,7 +68,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'stage': return idx(m.n, STAGES.length + 1) && m.n > 0 ? { t: 'stage', n: m.n } : null;
     case 'mod': return { t: 'mod', n: cleanMod(m.n) };
     case 'pair': return idx(m.n, PAIRS) ? { t: 'pair', n: m.n } : null;
-    case 'bots': return idx(m.n, 4) ? { t: 'bots', n: m.n } : null;
+    case 'bots': return idx(m.n, MAX_BOTS + 1) ? { t: 'bots', n: m.n } : null;
     case 'start': case 'bye': case 'ping': return { t: m.t };
     case 'mv': return num(m.x) && num(m.z) && num(m.r) ? { t: 'mv', x: m.x, z: m.z, r: m.r } : null;
     case 'act': return ACTS.includes(m.k) && num(m.r) ? { t: 'act', k: m.k as ActKey, r: m.r } : null;

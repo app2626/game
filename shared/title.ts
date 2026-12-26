@@ -36,6 +36,8 @@ export const TITLES: Title[] = [
   boss(6, 'ผู้พิชิตบาดาล'),
   { name: 'เจ้าลานประลอง', how: 'ชนะประลองโดยไม่เสียยกเลย', dueled: (r) => r.clean },
   { name: 'หนึ่งในใต้หล้า', how: 'ชนะประลองที่มีเพื่อนจริงอยู่ฝั่งตรงข้าม', top: true, dueled: (r) => r.rivals > 0 },
+  boss(7, 'ผู้ปลดนามเงา'),
+  { name: 'แปดเซียนเมฆา', how: 'ชนะพร้อมเพื่อนจริงครบ 8 คน', top: true, won: (r) => r.friends >= 7 },
 ];
 const ALL = 2 ** TITLES.length - 1;
 

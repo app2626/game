@@ -17,7 +17,8 @@ const face = (a: ClassId[], b: ClassId[], gap = 2) => { const d = open(a, b); d.
 describe('กติกาประลอง', () => {
   it('แบ่งข้างและเติม AI ให้ครบคู่เสมอ', () => {
     expect(sidesOf(2, 2)).toEqual([0, 1]); expect(sidesOf(4, 0)).toEqual([0, 0, 1, 1]); expect(sidesOf(4, 1)).toEqual([0, 1, 0, 1]); expect(sidesOf(4, 2)).toEqual([0, 1, 1, 0]);
-    expect([fillOf(1, 0), fillOf(1, 1), fillOf(1, 3), fillOf(2, 0), fillOf(2, 3), fillOf(3, 0), fillOf(4, 3)]).toEqual([1, 1, 3, 0, 2, 1, 0]);
+    expect([fillOf(1, 0), fillOf(1, 1), fillOf(1, 3), fillOf(2, 0), fillOf(2, 3), fillOf(3, 0), fillOf(4, 3), fillOf(8, 4)]).toEqual([1, 1, 3, 0, 4, 1, 4, 0]);
+    for (const n of [6, 8]) for (const k of [0, 1, 2]) { const s = sidesOf(n, k); expect(s).toHaveLength(n); expect(s.filter((x) => x)).toHaveLength(n / 2); } expect(new Set([0, 1, 2].map((k) => sidesOf(8, k).join())).size).toBe(3);
   });
   it('นับถอยหลังก่อน ขยับหรือตีไม่ได้จนกว่าจะเริ่ม', () => {
     const d = open(['sword'], ['bow']), [p] = d.debug.ps, z = p.z; run(d, 1); d.move(1, p.x, z - 1, 0); d.act(1, 's1', 0); expect(p.z).toBe(z); expect(d.snapshot().duel!.go).toBeGreaterThan(2); expect(d.drain()).toEqual([]);
@@ -84,8 +85,12 @@ describe('ห้องโหมดประลอง', () => {
     for (const c of ['1', '2']) g.say(c, { t: 'auto', on: true }); for (let i = 0; i < 60 && !g.last('1', 'end'); i++) g.wait(10_000); const e = g.last('1', 'end')!; expect(Math.max(...e.duel!.wins)).toBe(2); expect(e.stats).toHaveLength(2); expect(g.last('1', 'room')).toMatchObject({ phase: 'lobby', duel: true });
   });
   it('2 ต่อ 2 เติม AI และสลับคู่ได้ สามคนได้ AI หนึ่งตัว', () => {
-    const g = setup(); g.say('1', { t: 'duel', on: true }); g.say('1', { t: 'bots', n: 3 }); const sides = () => g.last('2', 'room')!.members.map((m) => m.side); expect(sides()).toEqual([0, 0, 1, 1]); g.say('1', { t: 'pair', n: 1 }); expect(sides()).toEqual([0, 1, 0, 1]); g.go(); g.wait(300); expect(g.last('1', 's')!.s.duel!.ps.map((p) => p.side)).toEqual([0, 1, 0, 1]); expect(sides()).toEqual([0, 1, 0, 1]);
+    const g = setup(); g.say('1', { t: 'duel', on: true }); g.say('1', { t: 'bots', n: 2 }); const sides = () => g.last('2', 'room')!.members.map((m) => m.side); expect(sides()).toEqual([0, 0, 1, 1]); g.say('1', { t: 'pair', n: 1 }); expect(sides()).toEqual([0, 1, 0, 1]); g.go(); g.wait(300); expect(g.last('1', 's')!.s.duel!.ps.map((p) => p.side)).toEqual([0, 1, 0, 1]); expect(sides()).toEqual([0, 1, 0, 1]);
     const h = setup(3); h.say('1', { t: 'duel', on: true }); expect(h.last('1', 'room')!.members.filter((m) => m.bot)).toHaveLength(1);
+  });
+  it('แปดคนสู้กัน 4 ต่อ 4 จนรู้ผล ไม่มีใครเกิดทับกัน', () => {
+    const g = setup(8); g.say('1', { t: 'duel', on: true }); expect(g.last('8', 'room')!.members.filter((m) => m.side)).toHaveLength(4); g.go(); g.wait(300); const ps = g.last('1', 's')!.s.ps; expect(ps).toHaveLength(8); for (const a of ps) for (const b of ps) if (a.id < b.id) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(1.5);
+    for (let i = 1; i <= 8; i++) g.say(String(i), { t: 'auto', on: true }); for (let i = 0; i < 80 && !g.last('1', 'end'); i++) g.wait(10_000); const e = g.last('1', 'end')!; expect(cleanDuelEnd(e.duel)).toEqual(e.duel); expect(e.duel!.rows).toHaveLength(8);
   });
   it('เพื่อนในห้องเน็ตหลุดก่อนเริ่ม ก็ยังลงครบคู่', () => { const g = setup(3); g.say('1', { t: 'duel', on: true }); g.room.drop('3'); g.go(); g.wait(300); expect(g.last('1', 's')!.s.ps).toHaveLength(2); });
   it('เน็ตหลุดกลางประลอง AI สู้แทน กลับมาคุมต่อได้ ออกเลยอีกฝั่งชนะ', () => {

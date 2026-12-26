@@ -1,6 +1,6 @@
 /** โหมดแข่งควบ: ขี่สัตว์วนเสาสองต้น 2 รอบ เก็บดวงปราณมาเร่ง ใช้สนามเดียวกับทุกด่าน ไม่มีการต่อสู้ */
 import type { ActKey, ClassId } from './data';
-import { TIERS } from './data';
+import { MAX_PARTY, TIERS } from './data';
 import { tierMax, type Reward } from './progress';
 import type { Ev, Shape, Snap } from './sim';
 import { ARENA, clampWalk, pathHalf, pathX } from './world';
@@ -64,8 +64,8 @@ export function raceReward(place: number, people: number, time: number, lv: numb
 }
 
 /** ถ้วยแข่ง: แข่งต่อกันสามสนาม คะแนนตามอันดับ เริ่มจากสนามที่หัวหน้าห้องเลือก แล้วไปฉากที่หน้าตาต่างกัน */
-export const CUP = { rounds: 3, pts: [10, 7, 5, 3], rest: 12 } as const;
-const ROUTES = [[1, 2, 5], [2, 5, 4], [3, 4, 2], [4, 1, 5], [5, 4, 1], [6, 1, 4]] as const;
+export const CUP = { rounds: 3, pts: [10, 7, 5, 3, 2, 1, 1, 1], rest: 12 } as const;
+const ROUTES = [[1, 2, 5], [2, 5, 4], [3, 4, 2], [4, 1, 5], [5, 4, 1], [6, 1, 4], [7, 5, 2]] as const;
 export const cupRoute = (stage: number): number[] => [...(ROUTES[stage - 1] ?? ROUTES[0])];
 /** places = อันดับในแต่ละสนามที่จบแล้ว 0 คือไม่ถึงเส้นชัยหรือไม่ได้ลง */
 export interface CupRow { id: number; places: number[] }
@@ -82,8 +82,8 @@ export function cupReward(place: number, people: number, total: number, lv: numb
 /** ตรวจข้อมูลถ้วยที่มาจากเครื่องหัวหน้าห้อง */
 export function cleanCup(v: unknown): Cup | null {
   const c = v as Cup | null, int = (n: unknown, lo: number, hi: number) => typeof n === 'number' && Number.isInteger(n) && n >= lo && n <= hi;
-  if (!c || typeof c !== 'object' || !int(c.n, 0, CUP.rounds) || !Array.isArray(c.route) || c.route.length !== CUP.rounds || !c.route.every((s) => int(s, 1, ROUTES.length)) || typeof c.next !== 'number' || !(c.next >= 0 && c.next <= 60_000) || !Array.isArray(c.rows) || c.rows.length > 8) return null;
-  if (!c.rows.every((r) => r && int(r.id, 1, 99) && Array.isArray(r.places) && r.places.length === c.n && r.places.every((p) => int(p, 0, 8)))) return null;
+  if (!c || typeof c !== 'object' || !int(c.n, 0, CUP.rounds) || !Array.isArray(c.route) || c.route.length !== CUP.rounds || !c.route.every((s) => int(s, 1, ROUTES.length)) || typeof c.next !== 'number' || !(c.next >= 0 && c.next <= 60_000) || !Array.isArray(c.rows) || c.rows.length > MAX_PARTY) return null;
+  if (!c.rows.every((r) => r && int(r.id, 1, 99) && Array.isArray(r.places) && r.places.length === c.n && r.places.every((p) => int(p, 0, MAX_PARTY)))) return null;
   return { n: c.n, route: [...c.route], rows: c.rows.map((r) => ({ id: r.id, places: [...r.places] })), next: c.next };
 }
 
@@ -99,9 +99,9 @@ export class Race {
   private strikes: { x: number; z: number; r: number; at: number; k: number }[] = []; private strikeAt: number; private firstAt = 0; private seed: number; private done: Racer[] = [];
 
   constructor(o: { players: { id: number; cls: ClassId; bot?: boolean }[]; seed: number }) {
-    this.seed = o.seed >>> 0; this.strikeAt = COUNT + 4; const n = o.players.length;
+    this.seed = o.seed >>> 0; this.strikeAt = COUNT + 4; const n = o.players.length, wide = n > 4 ? Math.ceil(n / 2) : n; // เกินสี่คนตั้งแถวสองแถว ทางหน้าด่านกว้างไม่พอ
     this.ps = o.players.map((p, i) => ({
-      id: p.id, cls: p.cls, bot: !!p.bot, auto: false, x: pathX(GRID) + (i - (n - 1) / 2) * 2.8, z: GRID, r: Math.PI, leg: 0, qi: DASH.start, dashUntil: 0, tripUntil: 0, tripAt: -9, safeUntil: 0, pace: PACE.ride,
+      id: p.id, cls: p.cls, bot: !!p.bot, auto: false, x: pathX(GRID) + ((i % wide) - ((i < wide ? wide : n - wide) - 1) / 2) * 2.8, z: GRID + (i < wide ? 0 : 2.4), r: Math.PI, leg: 0, qi: DASH.start, dashUntil: 0, tripUntil: 0, tripAt: -9, safeUntil: 0, pace: PACE.ride,
       budget: 1, fix: 0, time: 0, gone: false, moving: -9, mood: COUNT + 1 + i * 0.9,
     }));
   }

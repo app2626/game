@@ -116,9 +116,13 @@ export class HostLink implements Link {
     const t = this.now(); this.sentAt = t; this.dirty = false;
     const low = Math.min(Infinity, ...[...this.live.values()].map((l) => l.ack)), rooms = this.log.filter((i) => i.m.t === 'room').at(-1), snap = this.log.filter((i) => i.s).at(-1);
     this.log = this.log.filter((i) => i === rooms || (i.n > low || i.m.t === 'close') && t - i.at < (i.s || i.ev ? KEEP_SNAP : KEEP));
+    // รายชื่อห้องก้อนใหม่แทนก้อนเก่าได้ทั้งก้อน แปดคนกดพร้อมไล่กันจะได้ไม่ล้น
+    const told = new Set<string>(); this.log = this.log.reverse().filter((i) => { if (i.m.t !== 'room') return true; const fresh = i.to.some((c) => !told.has(c)); i.to.forEach((c) => told.add(c)); return fresh; }).reverse();
     /** lean = ก้อนเก่ากี่ก้อนที่เหลือแค่เหตุการณ์สำคัญ (วงเตือน ล้ม ชนะ), skip = กี่ก้อนที่ทิ้งทั้งก้อน */
-    const wire = (lean: number, skip = 0) => { let k = 0, j = 0; return this.log.filter((i) => !(i.ev && i !== snap && k++ < skip)).map((i) => (i.ev && i !== snap && j++ < lean ? { ...i, ev: i.ev.filter((e) => !MINOR.has(e.e)) } : i)).map((i) => [i.n, i.to.join(), i.ev ? (i.n === snap?.n ? { t: 's', s: i.s, ev: i.ev } : { t: 's', ev: i.ev }) : i.m]); };
+    let lone = false; const wire = (lean: number, skip = 0) => { let k = 0, j = 0; return this.log.filter((i) => !(lone && i === rooms) && !(i.ev && i !== snap && k++ < skip)).map((i) => (i.ev && i !== snap && j++ < lean ? { ...i, ev: i.ev.filter((e) => !MINOR.has(e.e)) } : i)).map((i) => [i.n, i.to.join(), i.ev ? (i.n === snap?.n ? { t: 's', s: i.s, ev: i.ev } : { t: 's', ev: i.ev }) : i.m]); };
     const v: Bag = { k: 'h', v: VERSION, r: this.code, b: ++this.beat, z: this.away ? 1 : 0, o: this.room && { name: this.me.name, n: this.room.members.filter((m) => !m.bot).length, run: this.room.phase === 'run' }, ack: Object.fromEntries([...this.live.values()].map((l) => [l.c, l.last])), log: wire(0) };
+    // ห้องแปดคน รายชื่ออย่างเดียวก็เกินพันไบต์ ทุกคนรับแล้วไม่ต้องส่งซ้ำ คนมาใหม่ได้ก้อนใหม่ของตัวเองอยู่แล้ว
+    if (bytes({ mekha: v }) > LIMIT && rooms && rooms.n <= low) { lone = true; v.log = wire(0); }
     // ใหญ่เกินให้ทิ้งเอฟเฟกต์เก่าก่อน ตำแหน่งกับเลือดล่าสุดยังอยู่ครบ
     for (let lean = 1; bytes({ mekha: v }) > LIMIT && lean < 20; lean++) v.log = wire(lean);
     for (let skip = 1; bytes({ mekha: v }) > LIMIT && skip < 20; skip++) v.log = wire(20, skip);

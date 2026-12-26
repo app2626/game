@@ -63,12 +63,12 @@ export class Court {
     this.trophy('');
     const keep = new Set(list.map((l) => l.key)), n = list.length; for (const [k, v] of this.hs) if (!keep.has(k)) { v.m?.dispose(); v.h.dispose(); this.hs.delete(k); }
     list.forEach((l, i) => {
-      let v = this.hs.get(l.key); const x = (i - (n - 1) / 2) * 1.32, z = n > 2 && (i === 0 || i === n - 1) ? -0.35 : 0.25;
+      let v = this.hs.get(l.key); const front = Math.ceil(n / 2), rear = n > 4 && i >= front, k = rear ? n - front : n > 4 ? front : n, j = rear ? i - front : i, x = (j - (k - 1) / 2) * (n > 4 ? 1.4 : 1.32) + (rear ? 0.2 : n > 4 ? -0.2 : 0), z = rear ? -1.9 : n > 4 ? 0.5 : n > 2 && (i === 0 || i === n - 1) ? -0.35 : 0.25;
       if (v && (v.cls !== l.cls || v.wear !== l.wear || !!v.m !== !!l.ride)) { v.m?.dispose(); v.h.dispose(); this.hs.delete(l.key); v = undefined; }
       if (!v) { const h = new Hero(l.cls, asset(l.cls), this.q ? 1 : 0, l.wear); h.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = this.q > 0; }); h.pos.set(x, 0, z); this.scene.add(h.group); const m = l.ride ? new Steed(mountOf(l.wear), this.q ? 1 : 0) : null; if (m) { m.pos.copy(h.pos); this.scene.add(m.group); } v = { h, m, cls: l.cls, wear: l.wear, x, z }; this.hs.set(l.key, v); }
       v.x = x; v.z = z;
     });
-    this.wantBack = list.some((l) => l.ride) ? 10.6 : n > 2 ? 10.2 : n > 1 ? 8.6 : 7.4; if (n !== 1) this.spin = 0;
+    this.wantBack = list.some((l) => l.ride) ? 10.6 : n > 4 ? 11.4 : n > 2 ? 10.2 : n > 1 ? 8.6 : 7.4; if (n !== 1) this.spin = 0;
   }
   private fx: { m: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>; t: number; beam: boolean }[] = [];
   /** แสงทะลวงขั้น: วงพลังแผ่ออกและลำแสงพุ่งขึ้นรอบตัวละคร ถ้าใส่ tint มีแค่วงพลังสีนั้น */
@@ -87,6 +87,6 @@ export class Court {
     for (const v of this.hs.values()) { const k = 1 - Math.exp(-7 * dt); v.h.pos.x += (v.x - v.h.pos.x) * k; v.h.pos.z += (v.z - v.h.pos.z) * k; v.h.yaw = this.spin + (this.hs.size > 1 ? -v.x * 0.07 : v.m ? 0.75 : 0.12); if (v.m) { v.m.pos.copy(v.h.pos); v.m.yaw = v.h.yaw; v.m.update(dt); v.h.seat = { y: v.m.seat.y, tilt: v.m.seat.tilt, girth: v.m.girth }; } v.h.update(dt); }
     const champ = this.cupOn && this.hs.get(this.cupOn); if (champ && this.cup) { this.cup.position.set(champ.h.pos.x, champ.h.height + 0.16 + Math.sin(this.t * 1.8) * 0.035, champ.h.pos.z); this.cup.rotation.y = this.t * 1.1; }
     this.fx = this.fx.filter((f) => { f.t += dt / (f.beam ? 2.2 : 1.3); if (f.t >= 1) { f.m.removeFromParent(); f.m.geometry.dispose(); f.m.material.dispose(); return false; } const k = Math.max(0, f.t); f.m.material.opacity = f.t < 0 ? 0 : f.beam ? Math.min(1, k * 6) * (1 - k) : 1 - k; if (f.beam) f.m.scale.set(1 + k * 0.25, 1, 1 + k * 0.25); else f.m.scale.setScalar(0.4 + (1 - (1 - k) ** 3) * 2.9); return true; });
-    this.cam.aspect = w / h; this.cam.fov = 2 * Math.atan(Math.tan((30 * Math.PI) / 360) * (h / fh)) * (180 / Math.PI); const b = this.back * (this.hs.size > 1 ? Math.max(1, tall) * Math.max(1, (0.5 * this.hs.size) / (fw / fh)) : 1); this.cam.position.set(Math.sin(this.t * 0.11) * 0.35, 1.75 + b * 0.05, b); this.cam.lookAt(0, 1.02, 0); this.cam.setViewOffset(w, h, px / 2, py / 2, w, h); this.cam.updateMatrixWorld(); this.stage.update(dt, this.cam, this.o.set(0, 0, 0));
+    this.cam.aspect = w / h; this.cam.fov = 2 * Math.atan(Math.tan((30 * Math.PI) / 360) * (h / fh)) * (180 / Math.PI); const crowd = this.hs.size > 4, b = crowd ? Math.max(this.back, 2.95 / (0.268 * (fw / fh))) : this.back * (this.hs.size > 1 ? Math.max(1, tall) * Math.max(1, (0.5 * this.hs.size) / (fw / fh)) : 1), tier = crowd ? 1.5 : 0; this.cam.position.set(Math.sin(this.t * 0.11) * 0.35, 1.75 + b * 0.05 + tier, b); this.cam.lookAt(0, tier ? (fw > fh * 1.2 ? 2.05 : 1.15) : 1.02, tier ? -0.8 : 0); this.cam.setViewOffset(w, h, px / 2, py / 2, w, h); this.cam.updateMatrixWorld(); this.stage.update(dt, this.cam, this.o.set(0, 0, 0));
   }
 }

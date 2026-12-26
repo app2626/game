@@ -12,6 +12,10 @@ export interface ClassDef {
   skills: Record<SkillKey, SkillDef>;
 }
 
+/** คนต่อห้อง รวมเพื่อน AI: จำกัดจากขนาดข้อมูลของห้องบน claude.ai และจำนวนตัวละครที่มือถือวาดไหว */
+export const MAX_PARTY = 8;
+/** เพื่อน AI สูงสุดที่ขอได้ มีสายละหนึ่งคน จึงไม่ซ้ำหน้ากัน */
+export const MAX_BOTS = 4;
 export const CLASS_IDS: ClassId[] = ['sword', 'bow', 'fan', 'qin', 'spear'];
 export const CLASSES: Record<ClassId, ClassDef> = {
   sword: {
@@ -146,10 +150,24 @@ export const TORTOISE = {
   /** หดเข้ากระดองตอนเปลี่ยนช่วง: เหลือไข่มุกเมื่อหมดเวลาโดนทั้งลานตามจำนวนลูก ทุบครบบอสมึน */
   shell: { time: 15, warn: 3, dmg: 100, soak: 0.12, stun: 4.5, at: 12 },
 };
+/** จอมดาบเงา เน้นช่วยกันยืน: ฟันหน้าแล้วย้อนหลัง ดาบบินกากบาท แถวดาบเดินข้ามลาน และผนึกที่ต้องมีคนยืนให้ครบทุกวง */
+export const SHADE = {
+  name: 'จอมดาบเงาไร้นาม', hp: 25000, speed: 4.4,
+  /** ฟันกว้างข้างหน้า ช่วง 2 ขึ้นไปตวัดกลับไปข้างหลังทันที */
+  cleave: { warn: 1.3, again: 1, dmg: 195, r: 10, half: 1.3 },
+  /** ดาบสองเล่มไขว้กันที่เท้าคนส่วน share ของทีม */
+  cross: { warn: 1.35, dmg: 190, len: 18, w: 2.4, share: 0.75 },
+  /** แถวดาบไล่จากขอบหนึ่งไปอีกขอบ ก้าวเข้าแถวที่เพิ่งปักแล้วปลอดภัย */
+  march: { warn: 1.5, dmg: 190, rows: 6, gap: 0.8 },
+  /** วงผนึก: ต้องมีคนยืนอย่างน้อยวงละคนตอนหมดเวลา ครบแล้วบอสถูกตรึง ขาดวงไหนโดนทั้งลาน */
+  seal: { time: 5.5, dmg: 260, r: 2.6, at: 9, stun: 4.5 },
+};
+/** จำนวนวงผนึกตามคนที่ยังยืนอยู่: คนเดียว 1 วง แปดคน 5 วง เหลือคนไว้ตีบอสเสมอเมื่อเล่นสามคนขึ้นไป */
+export const sealCount = (n: number) => 1 + Math.floor(Math.max(1, n) / 2);
 /** ด่านให้เลือก ทุกด่านใช้เส้นทางและลานบอสรูปเดียวกัน ต่างที่ฉาก ลำดับศัตรู และบอส */
-export type Foe = 1 | 2 | 3 | 4 | 5;
+export type Foe = 1 | 2 | 3 | 4 | 5 | 6;
 export const FOES: Record<Foe, { name: string; task: string }> = {
-  1: { name: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี' }, 2: { name: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง' }, 3: { name: DRAGON.name, task: 'ปราบมังกรเมฆาอัสนี' }, 4: { name: GOLEM.name, task: 'ปราบขุนพลศิลาอเวจี' }, 5: { name: TORTOISE.name, task: 'ปราบเต่าทมิฬเจ้าบาดาล' },
+  1: { name: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี' }, 2: { name: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง' }, 3: { name: DRAGON.name, task: 'ปราบมังกรเมฆาอัสนี' }, 4: { name: GOLEM.name, task: 'ปราบขุนพลศิลาอเวจี' }, 5: { name: TORTOISE.name, task: 'ปราบเต่าทมิฬเจ้าบาดาล' }, 6: { name: SHADE.name, task: 'ปราบจอมดาบเงาไร้นาม' },
 };
 /** foes = บอสที่ต้องสู้ตามลำดับ bonus = ตัวคูณ EXP และหยก ด่านที่ไม่มีระลอกเริ่มหน้าลานบอสเลย */
 export interface StageDef { name: string; boss: string; blurb: string; foes: Foe[]; bonus: number; waves: MobKind[][]; /** ศัตรูมาเป็นฝูง: ตัวคูณจำนวน HP และดาเมจต่อตัว */ horde?: { n: number; hp: number; dmg: number } }
@@ -160,6 +178,7 @@ export const STAGES: StageDef[] = [
   { name: 'ยอดเขาเหนือเมฆ', boss: DRAGON.name, blurb: 'สายฟ้าไล่ตามและพายุทั้งลาน ขยับตลอดและวิ่งเข้าตาพายุ', foes: [3], bonus: 1, waves: [['lantern', 'leaf', 'leaf'], ['wolf', 'lantern', 'leaf'], ['wolf', 'lantern', 'wolf', 'leaf']] },
   { name: 'หุบเหวลาวาราตรี', boss: GOLEM.name, blurb: 'ศัตรูมาเป็นฝูงใหญ่ บอสทิ้งบ่อลาวาไว้บนลาน อย่ายืนแช่', foes: [4], bonus: 1, waves: [['leaf', 'leaf', 'leaf', 'lantern'], ['leaf', 'leaf', 'wolf', 'leaf', 'lantern'], ['wolf', 'leaf', 'leaf', 'lantern', 'leaf']], horde: { n: 1.7, hp: 0.5, dmg: 0.6 } },
   { name: 'วังบาดาลมรกต', boss: TORTOISE.name, blurb: 'บอสหดเข้ากระดอง แยกกันทุบไข่มุกให้ครบก่อนหมดเวลา', foes: [5], bonus: 1, waves: [['leaf', 'lantern', 'leaf'], ['wolf', 'leaf', 'lantern'], ['wolf', 'lantern', 'wolf', 'leaf']] },
+  { name: 'ป่าไผ่จันทร์ดับ', boss: SHADE.name, blurb: 'บอสกางวงผนึก แบ่งกันไปยืนให้ครบทุกวงก่อนหมดเวลา', foes: [6], bonus: 1, waves: [['leaf', 'leaf', 'lantern'], ['wolf', 'lantern', 'leaf'], ['wolf', 'leaf', 'lantern', 'wolf']] },
 ];
 /** ความยาก 4 ระดับ: เลเวลที่ปลดล็อก ตัวคูณศัตรู และรางวัลเมื่อชนะ */
 export const TIERS = [
@@ -168,12 +187,18 @@ export const TIERS = [
   { lv: 21, boss: 8.8, mob: 7.3, xp: 6500, jade: 480, core: 3 }, { lv: 31, boss: 14.5, mob: 13, xp: 10000, jade: 650, core: 3 },
 ];
 /** HP ศัตรูตามจำนวนคน ปาร์ตี้ใหญ่มีคนรักษาและเสริมพลังกัน จึงเพิ่มมากกว่าจำนวนหัวนิดหน่อย */
-export const partyScale = (n: number) => 1 + 0.95 * (Math.max(1, Math.min(4, n)) - 1);
-/** ดาเมจศัตรูตามจำนวนคน มาน้อยไม่มีใครช่วยชุบหรือรักษา จึงโดนเบาลง */
-export const hurtScale = (n: number) => [0.65, 0.8, 1, 1][Math.max(1, Math.min(4, n)) - 1];
+export const partyScale = (n: number) => 1 + 0.95 * (Math.max(1, Math.min(MAX_PARTY, n)) - 1);
+/** HP ลูกน้องต่อตัว: เกินสี่คนจำนวนตัวเพิ่มช้าลง จึงเพิ่มให้พอดีกับจำนวนคนแทน */
+export const mobScale = (n: number) => (n <= 4 ? partyScale(n) : (partyScale(4) * waveSize(4) * Math.min(MAX_PARTY, n)) / 4 / waveSize(n));
+/** ดาเมจศัตรูตามจำนวนคน มาน้อยไม่มีใครช่วยชุบหรือรักษา จึงโดนเบาลง มาเกินสี่มีคนรักษาหลายคนช่วยกัน จึงโดนหนักขึ้น */
+export const hurtScale = (n: number) => [0.65, 0.8, 1, 1, 1.25, 1.45, 1.65, 1.8][Math.max(1, Math.min(MAX_PARTY, n)) - 1];
 /** เวลาพักระหว่างบอสสองตัว */
 export const BREAK = 6;
-export const waveSize = (n: number) => 6 + 2 * (n - 1);
+/** ห้าคนขึ้นไปเพิ่มทีละตัว มือถือจะได้ไม่ต้องวาดศัตรูเต็มจอ */
+export const waveSize = (n: number) => (n <= 4 ? 6 + 2 * (n - 1) : 8 + n);
+export const HORDE_MAX = 24;
+/** ท่าที่เล็งใส่ทุกคน เล็งพร้อมกันได้ไม่เกินเท่านี้ ลานจะได้ยังเหลือที่ยืน */
+export const AIMED = 5;
 
 export const SAYS = ['ช่วยด้วย!', 'หลบ!', 'รวมกัน', 'เก่งมาก!', 'รอแป๊บ', 'ลุยเลย!', 'ขอโทษที', 'ขอบคุณนะ'];
 export const EMOTES = ['โบกมือ', 'คารวะ', 'ดีใจ', 'รำกระบี่'];

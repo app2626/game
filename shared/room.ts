@@ -1,4 +1,4 @@
-import { CLASS_IDS, type ClassId } from './data';
+import { CLASS_IDS, MAX_PARTY, type ClassId } from './data';
 import { Pal } from './pal';
 import { VERSION, parseClientMsg, type ClientMsg, type CloseWhy, type Member, type ServerMsg } from './protocol';
 import { tierMax, type Grow } from './progress';
@@ -11,7 +11,7 @@ import { Sim } from './sim';
 export const TICK = 100;
 export const GONE_AFTER = 60_000;
 export const IDLE_AFTER = 15 * 60_000;
-export const MAX_PLAYERS = 4;
+export const MAX_PLAYERS = MAX_PARTY;
 
 interface M {
   id: number; key: string; conn: string | null; name: string; cls: ClassId; g: Grow; wear: number; title: number; ready: boolean; seq: number;

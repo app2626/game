@@ -1,7 +1,7 @@
 import { ALL_ORBS, HEAD_START, ORB, ORBS, REMOUNT, RIDE, RIDE_END, RIDE_FEAR, trailX } from './mount';
 import {
-  ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRACK, CRACK_TIME, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GOLEM, GRACE, LEAP, MOBS, POOL, REGEN, REGEN_WAIT, REVIVE_HP,
-  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, SWEEP, TIERS, TORTOISE, hurtScale, partyScale, waveSize,
+  ATK_CD, AIMED, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRACK, CRACK_TIME, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GOLEM, GRACE, HORDE_MAX, LEAP, MOBS, POOL, REGEN, REGEN_WAIT, REVIVE_HP,
+  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHADE, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, SWEEP, TIERS, TORTOISE, hurtScale, mobScale, partyScale, sealCount, waveSize,
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
 import { PLAIN, SKY, modOf, type Mod } from './mods';
@@ -38,6 +38,10 @@ export type Ev =
   | { e: 'kill'; id: number; k: EnemyKind }
   /** เต่าทมิฬหดเข้ากระดอง (dur = เวลาที่มี) หรือโผล่ออกมา (dur = เวลาที่มึน) */
   | { e: 'shell'; on: boolean; dur: number }
+  /** จอมดาบเงากางวงผนึก ต้องมีคนยืนครบทุกวงภายใน dur วินาที */
+  | { e: 'seal'; at: [number, number][]; r: number; dur: number }
+  /** หมดเวลาวงผนึก: ยืนครบกี่วงจากทั้งหมด */
+  | { e: 'sealed'; ok: number; n: number }
   | { e: 'down' | 'gone' | 'back'; p: number; /** ใครทำให้ล้ม มีเฉพาะโหมดประลอง */ by?: number }
   /** โหมดประลอง ดู duel.ts: เริ่มยก และจบยก (-1 = เสมอ) ในโหมดนี้ hit bind crack ใช้เลขผู้เล่นเป็นเป้า */
   | { e: 'round'; n: number }
@@ -397,8 +401,9 @@ export class Sim {
       return;
     }
     const want = Math.max(1.2, c.range * 0.75), a = Math.atan2(e.x - p.x, e.z - p.z);
-    const out = this.wayOut(p, e, want);
-    if (out !== null) { p.r = out; this.shift(p, out, SPEED * 0.92 * dt); p.moving = this.t; }
+    const out = this.wayOut(p, e, want), post = this.post(p);
+    if (post) { const q = Math.hypot(post.x - p.x, post.z - p.z); if (q > 0.6) { p.r = Math.atan2(post.x - p.x, post.z - p.z); this.shift(p, p.r, Math.min(q - 0.4, SPEED * 0.92 * dt)); p.moving = this.t; } }
+    else if (out !== null) { p.r = out; this.shift(p, out, SPEED * 0.92 * dt); p.moving = this.t; }
     else if (d > want) { const to = this.around(p, a); p.r = to; this.shift(p, to, Math.min(d - want, SPEED * 0.92 * dt)); p.moving = this.t; }
     if (d > c.range) return;
     const on = (k: ActKey) => this.t >= p.ready[k];
@@ -435,8 +440,7 @@ export class Sim {
     }, e.id);
   }
   private spawn(k: EnemyKind, x: number, z: number): Enemy {
-    const scale = partyScale(this.size);
-    const hp = Math.round((k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON, 4: GOLEM, 5: TORTOISE }[this.foe].hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale * (this.def.horde?.hp ?? 1)) * this.mod.foe);
+    const hp = Math.round((k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON, 4: GOLEM, 5: TORTOISE, 6: SHADE }[this.foe].hp * this.tier.boss * partyScale(this.size) : MOBS[k].hp * this.tier.mob * mobScale(this.size) * (this.def.horde?.hp ?? 1)) * this.mod.foe);
     const e: Enemy = {
       id: this.nextId++, k, x, z, r: 0, hp, max: hp, dmg: this.tier.mob * (k === 'boss' ? 1 : this.def.horde?.dmg ?? 1), busyUntil: this.t + (k === 'boss' ? 2.6 : 0.8 + this.rnd()),
       target: -1, retarget: 0, mv: false, lastMove: '', slowUntil: 0, crackUntil: 0,
@@ -450,7 +454,7 @@ export class Sim {
     if (this.skyAt === Infinity) this.skyAt = this.t + this.mod.sky;
     if (this.t < this.skyAt) return;
     this.skyAt = this.t + this.mod.sky;
-    const all = this.alive().map((p): Shape => ({ s: 'circle', x: r2(p.x), z: r2(p.z), r: SKY.r }));
+    const all = this.aimed().map((p): Shape => ({ s: 'circle', x: r2(p.x), z: r2(p.z), r: SKY.r }));
     for (const s of all) this.evs.push({ e: 'warn', id: 0, shape: s, dur: SKY.warn, move: 'bolts' });
     this.later(SKY.warn + GRACE, () => {
       if (!this.es.length) return;
@@ -486,7 +490,7 @@ export class Sim {
       const s = Math.min(v * (this.t < e.slowUntil ? BOSS_SLOW : 1) * dt, d - stop);
       e.x += Math.sin(rot) * s; e.z += Math.cos(rot) * s; e.mv = true;
     };
-    if (e.k === 'boss') return (this.foe === 5 ? this.tortoiseThink : this.foe === 4 ? this.golemThink : this.foe === 3 ? this.dragonThink : this.foe === 2 ? this.foxThink : this.bossThink).call(this, e, d, rot, walk);
+    if (e.k === 'boss') return (this.foe === 6 ? this.shadeThink : this.foe === 5 ? this.tortoiseThink : this.foe === 4 ? this.golemThink : this.foe === 3 ? this.dragonThink : this.foe === 2 ? this.foxThink : this.bossThink).call(this, e, d, rot, walk);
     const def = MOBS[e.k], dmg = def.dmg * e.dmg, rest = (s: number) => { e.busyUntil += s + this.rnd() * 0.8; };
     if (e.k === 'leaf') {
       if (d < 2.4) { this.warn(e, { s: 'fan', x: e.x, z: e.z, r: 3, rot, half: 0.9 }, 0.8, dmg, 'claw'); rest(0.9); } else walk(def.speed, 1.8);
@@ -546,7 +550,7 @@ export class Sim {
       const { n, gap, len, w } = FOX.spikes;
       this.warn(e, Array.from({ length: n }, (_, i): Shape => ({ s: 'line', x, z, rot: wrap(rot + (i - (n - 1) / 2) * gap), len, w })), FOX.spikes.warn, FOX.spikes.dmg * m, 'spikes');
     } else if (k === 'blink') return this.blink(e, this.get(e.target)!, this.phase >= 2 ? 1 : 0, rest);
-    else if (k === 'moon') this.warn(e, this.alive().map((p): Shape => ({ s: 'circle', x: p.x, z: p.z, r: FOX.moon.r })), FOX.moon.warn, FOX.moon.dmg * m, 'moon');
+    else if (k === 'moon') this.warn(e, this.aimed().map((p): Shape => ({ s: 'circle', x: p.x, z: p.z, r: FOX.moon.r })), FOX.moon.warn, FOX.moon.dmg * m, 'moon');
     else {
       this.warn(e, { s: 'circle', x, z, r: FOX.tideIn.r }, FOX.tideIn.warn, FOX.tideIn.dmg * m, 'tideIn', hold(() => {
         this.warn(e, { s: 'ring', x, z, r0: FOX.tideOut.r0, r: FOX.tideOut.r1 }, FOX.tideOut.warn, FOX.tideOut.dmg * m, 'tideOut'); e.busyUntil += rest;
@@ -581,7 +585,7 @@ export class Sim {
       const { r, half, warn, dmg } = DRAGON.lash;
       this.warn(e, [0, Math.PI].map((a): Shape => ({ s: 'fan', x, z, r, rot: wrap(rot + a), half })), warn, dmg * m, 'lash');
     } else if (k === 'bolts') {
-      const { n, gap, warn, dmg, r } = DRAGON.bolts, strike = () => this.warn(e, this.alive().map((p): Shape => ({ s: 'circle', x: r2(p.x), z: r2(p.z), r })), warn, dmg * m, 'bolts');
+      const { n, gap, warn, dmg, r } = DRAGON.bolts, strike = () => this.warn(e, this.aimed().map((p): Shape => ({ s: 'circle', x: r2(p.x), z: r2(p.z), r })), warn, dmg * m, 'bolts');
       strike(); for (let i = 1; i < n; i++) this.later(i * gap, strike, e.id);
       e.busyUntil = this.t + (n - 1) * gap + warn + 0.5;
     } else if (k === 'dive') return this.dive(e, this.get(e.target)!, this.phase >= 2 ? 1 : 0, rest);
@@ -638,12 +642,12 @@ export class Sim {
     e.lastMove = k;
     if (k === 'slam') { const { ahead, r, warn, dmg } = GOLEM.slam; this.warn(e, { s: 'circle', x: r2(x + Math.sin(rot) * ahead), z: r2(z + Math.cos(rot) * ahead), r }, warn, dmg * m, 'slam'); }
     else if (k === 'meteor') {
-      const { r, more, warn, dmg } = GOLEM.meteor, at = this.alive().map((p) => [p.x, p.z]);
+      const { r, more, warn, dmg } = GOLEM.meteor, at = this.aimed().map((p) => [p.x, p.z]);
       for (let i = 0; i < more; i++) { const a = this.rnd() * TAU, q = Math.sqrt(this.rnd()) * (ARENA.r - 3); at.push([ARENA.x + Math.sin(a) * q, ARENA.z + Math.cos(a) * q]); }
       const all = at.map(([x, z]): Shape => ({ s: 'circle', x: r2(x), z: r2(z), r }));
       this.warn(e, all, warn, dmg * m, 'meteor', () => { for (const s of all) this.spill(s.x, s.z); });
     } else if (k === 'rift') {
-      const { n, gap, warn, dmg, len, w } = GOLEM.rift, crack = () => this.warn(e, this.alive().map((p): Shape => ({ s: 'line', x, z, rot: r2(Math.atan2(p.x - x, p.z - z)), len, w })), warn, dmg * m, 'rift');
+      const { n, gap, warn, dmg, len, w } = GOLEM.rift, crack = () => this.warn(e, this.aimed().map((p): Shape => ({ s: 'line', x, z, rot: r2(Math.atan2(p.x - x, p.z - z)), len, w })), warn, dmg * m, 'rift');
       crack(); for (let i = 1; i < n; i++) this.later(i * gap, crack, e.id);
       e.busyUntil = this.t + (n - 1) * gap + warn + 0.5;
     } else {
@@ -683,10 +687,63 @@ export class Sim {
     const mid = al.reduce((s, p) => s + (p.x - ARENA.x) * cx + (p.z - ARENA.z) * cz, 0) / Math.max(1, al.length), o = Math.max(half - 14, Math.min(14 - half, mid + (this.rnd() * 2 - 1) * 6));
     return [[-R, o - half], [o + half, R]].map(([a, b]): Shape => { const c = (a + b) / 2; return { s: 'line', x: r2(ARENA.x + cx * c - Math.sin(rot) * R), z: r2(ARENA.z + cz * c - Math.cos(rot) * R), rot, len: R * 2, w: r2(b - a) }; });
   }
+  /** จอมดาบเงา: ฟันกว้าง ดาบกากบาท แถวดาบเดินข้ามลาน และวงผนึกที่ต้องแบ่งกันยืน เปลี่ยนช่วงเมื่อไรกางผนึกก่อนเสมอ */
+  private shadeThink(e: Enemy, d: number, rot: number, walk: (v: number, stop: number) => void) {
+    if (this.sealDue) return this.enseal(e);
+    const m = this.tier.mob, rest = this.phase === 3 ? 0.9 : 1.1, { x, z } = e, bored = this.t - e.busyUntil > 2;
+    if (!bored && d > 15) return walk(SHADE.speed * 1.5, 8);
+    if (!bored && d > 8) { walk(SHADE.speed, 7); if (this.rnd() < 0.94) return; }
+    const opts: [string, number][] = [['cleave', d < 9 ? 3 : 0], ['cross', 2.2]]; if (this.phase >= 2) opts.push(['seal', 1.6]); if (this.phase >= 3) opts.push(['march', 2.4]);
+    const pool = opts.filter(([k, w]) => w > 0 && k !== e.lastMove); if (!pool.length) { if (bored) e.lastMove = ''; return walk(SHADE.speed * 1.5, 7); }
+    let roll = this.rnd() * pool.reduce((s, o) => s + o[1], 0); const k = pool.find((o) => (roll -= o[1]) <= 0)?.[0] ?? pool[0][0]; e.lastMove = k;
+    if (k === 'seal') return this.enseal(e);
+    if (k === 'cleave') {
+      const { warn, again, dmg, r, half } = SHADE.cleave, fan = (a: number): Shape => ({ s: 'fan', x: r2(x), z: r2(z), r, rot: r2(wrap(a)), half });
+      if (this.phase < 2) this.warn(e, fan(rot), warn, dmg * m, 'cleave');
+      else { this.warn(e, fan(rot), warn, dmg * m, 'cleave', () => { e.r = wrap(rot + Math.PI); this.warn(e, fan(rot + Math.PI), again, dmg * m, 'cleave'); e.busyUntil += rest; }); e.busyUntil += 0.5; return; }
+    } else if (k === 'cross') {
+      const { warn, dmg, len, w, share } = SHADE.cross, at = this.aimed(Math.min(AIMED, Math.ceil(this.alive().length * share))).map((p) => [p.x, p.z]);
+      while (at.length < 2) { const a = this.rnd() * TAU, q = 5 + this.rnd() * 9; at.push([ARENA.x + Math.sin(a) * q, ARENA.z + Math.cos(a) * q]); }
+      this.warn(e, at.flatMap(([px, pz]) => { const a = this.rnd() * Math.PI; return [a, a + Math.PI / 2].map((q): Shape => ({ s: 'line', x: r2(px - Math.sin(q) * len / 2), z: r2(pz - Math.cos(q) * len / 2), rot: r2(wrap(q)), len, w })); }), warn, dmg * m, 'cross');
+    } else {
+      // แถวแรกอยู่ขอบลาน แต่ละแถวขวางทางเดินของคลื่น rot ชี้ให้ฝั่งที่ปักไปแล้วอยู่ทาง rot + 90 องศาเสมอ
+      const { warn, dmg, rows, gap } = SHADE.march, a = this.rnd() * TAU, w = (ARENA.r * 2) / rows, R = ARENA.r + 0.5;
+      const row = (i: number) => { const o = -ARENA.r + (i + 0.5) * w, near = Math.max(0, Math.abs(o) - w / 2), h = Math.sqrt(Math.max(1, R * R - near * near)), q = a + Math.PI / 2; this.warn(e, { s: 'line', x: r2(ARENA.x + Math.sin(a) * o - Math.sin(q) * h), z: r2(ARENA.z + Math.cos(a) * o - Math.cos(q) * h), rot: r2(wrap(q)), len: r2(h * 2), w: r2(w) }, warn, dmg * m, 'march'); };
+      row(0); for (let i = 1; i < rows; i++) this.later(i * gap, () => row(i), e.id);
+      e.busyUntil = this.t + (rows - 1) * gap + warn + 0.5;
+    }
+    e.busyUntil += rest;
+  }
+  private sealDue = false; private seals: { x: number; z: number }[] = [];
+  private enseal(e: Enemy) {
+    const { time, dmg, r, at, stun } = SHADE.seal, al = this.alive(), n = sealCount(al.length); this.sealDue = false; e.lastMove = 'seal';
+    // วงแรกอยู่ทางที่มีคนยืน เล่นคนเดียวจะได้วิ่งถึงแน่นอน
+    const p = al[Math.floor(this.rnd() * al.length)], a0 = Math.atan2(p.x - ARENA.x, p.z - ARENA.z);
+    this.seals = Array.from({ length: n }, (_, i) => ({ x: r2(ARENA.x + Math.sin(a0 + (i * TAU) / n) * at), z: r2(ARENA.z + Math.cos(a0 + (i * TAU) / n) * at) }));
+    this.evs.push({ e: 'seal', at: this.seals.map((s) => [s.x, s.z]), r, dur: time }); e.busyUntil = this.t + time + 1;
+    this.later(time + GRACE, () => {
+      const ok = this.seals.filter((s) => this.alive().some((q) => Math.hypot(q.x - s.x, q.z - s.z) <= r + 0.2)).length; this.seals = []; this.evs.push({ e: 'sealed', ok, n });
+      if (ok === n) { e.busyUntil = this.t + stun; return; }
+      const all: Shape = { s: 'circle', x: ARENA.x, z: ARENA.z, r: ARENA.r + 1 }; this.evs.push({ e: 'boom', shape: all, move: 'void' });
+      for (const q of this.alive()) this.hurt(q, dmg * (0.4 + (0.6 * (n - ok)) / n) * this.tier.mob); e.busyUntil = this.t + 1;
+    }, e.id);
+  }
+  /** วงผนึกที่คนเปิด Auto หรือเพื่อน AI ควรไปยืน: วงที่คนคุมเองยืนอยู่แล้วไม่ต้องไปซ้ำ ที่เหลือจับคู่จากคนใกล้สุด */
+  private post(p: Player) {
+    if (!this.seals.length) return null; const al = this.alive(), here = (q: Player, s: { x: number; z: number }) => Math.hypot(q.x - s.x, q.z - s.z);
+    let open = this.seals.filter((s) => !al.some((q) => !this.isAuto(q) && here(q, s) < SHADE.seal.r)), free = al.filter((q) => this.isAuto(q));
+    while (open.length && free.length) {
+      let best: [Player, { x: number; z: number }] = [free[0], open[0]], low = Infinity; for (const q of free) for (const s of open) { const d = here(q, s); if (d < low) { low = d; best = [q, s]; } }
+      if (best[0] === p) return best[1]; free = free.filter((q) => q !== best[0]); open = open.filter((s) => s !== best[1]);
+    }
+    return null;
+  }
+  /** คนที่ท่าเล็งใส่ทุกคนจะเล็งในครั้งนี้ คนน้อยได้ครบทุกคนตามเดิม */
+  private aimed(max = AIMED) { const al = this.alive(); while (al.length > max) al.splice(Math.floor(this.rnd() * al.length), 1); return al; }
   private shellDue = false;
   /** ยิ่งคนมากไข่มุกยิ่งมาก ต้องแยกกันไป */
   private enshell(e: Enemy) {
-    const { time, warn, dmg, at } = TORTOISE.shell, n = Math.min(4, this.size + 1); this.shellDue = false;
+    const { time, warn, dmg, at } = TORTOISE.shell, n = this.size < 5 ? Math.min(4, this.size + 1) : 2 + (this.size >> 1); this.shellDue = false;
     // เลือกมุมที่ไม่มีลูกไหนซ้อนกับตัวบอส
     let a0 = 0, far = -1; for (let i = 0; i < 6; i++) { const a = this.rnd() * TAU, d = Math.min(...Array.from({ length: n }, (_, k) => Math.hypot(ARENA.x + Math.sin(a + (k * TAU) / n) * at - e.x, ARENA.z + Math.cos(a + (k * TAU) / n) * at - e.z))); if (d > far) { far = d; a0 = a; } }
     for (let i = 0; i < n; i++) this.spawn('pearl', ARENA.x + Math.sin(a0 + (i * TAU) / n) * at, ARENA.z + Math.cos(a0 + (i * TAU) / n) * at);
@@ -725,6 +782,7 @@ export class Sim {
     const f = b.hp / b.max, want = f <= BOSS.phases[1] ? 3 : f <= BOSS.phases[0] ? 2 : 1;
     if (want > this.phase) {
       this.phase = want; this.evs.push({ e: 'phase', n: want });
+      if (this.foe === 6) this.sealDue = true;
       if (this.foe === 5) { this.shellDue = true; this.nextSummon = this.t + TORTOISE.shell.time + 9; } // ไข่มุกมาก่อน ลูกน้องตามมาทีหลัง
       else if (this.nextSummon === Infinity) this.nextSummon = this.t + 0.5;
     }
@@ -769,7 +827,7 @@ export class Sim {
       const w = WAVES[this.wave];
       if (al.some((p) => p.z < w.z + 13)) {
         const kinds = this.def.waves[this.wave];
-        const n = Math.round(waveSize(this.size) * (this.def.horde?.n ?? 1));
+        const n = Math.min(HORDE_MAX, Math.round(waveSize(this.size) * (this.def.horde?.n ?? 1)));
         for (let i = 0; i < n; i++) {
           const a = (i / n) * TAU, [x, z] = clampWalk(w.x + Math.sin(a) * (n > 12 && i % 2 ? 2.6 : 5), w.z - 3 + Math.cos(a) * (n > 12 && i % 2 ? 2.2 : 4));
           this.spawn(kinds[i % kinds.length], x, z);

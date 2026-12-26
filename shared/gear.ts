@@ -13,6 +13,7 @@ export const SETS: { name: string; short: string; stage: number; text: string; b
   { name: 'มังกรอัสนี', short: 'มังกร', stage: 4, text: 'ปราณร่างเซียนเต็มเร็วขึ้น 20%', bonus: { ...NO_BONUS, qi: 1.2 } },
   { name: 'ศิลาอเวจี', short: 'ศิลา', stage: 5, text: 'รับดาเมจน้อยลง 8%', bonus: { ...NO_BONUS, hurt: 0.92 } },
   { name: 'เต่าทมิฬบาดาล', short: 'บาดาล', stage: 6, text: 'ฟื้นเลือดเองตลอดแม้กำลังสู้ 3% ทุก 10 วินาที', bonus: { ...NO_BONUS, regen: 0.003 } },
+  { name: 'จอมดาบเงา', short: 'เงา', stage: 7, text: 'คริติคอล +3% และทักษะฟื้นเร็วขึ้น 4%', bonus: { ...NO_BONUS, crit: 0.03, cd: 0.96 } },
 ];
 /** ต่อหนึ่งดาว */
 export const SLOTS = [{ name: 'หมวก', hp: 0.02, atk: 0 }, { name: 'เกราะ', hp: 0.03, atk: 0 }, { name: 'อาวุธ', hp: 0, atk: 0.025 }];
@@ -51,7 +52,7 @@ export function shine(bag: number, wear: number) { const top = Math.floor(wear /
 /** ถอดชิ้นที่ไม่มีในถุง */
 export function honestGear(bag: number, wear: number) { for (let l = 0; l < LN; l++) { const s = gearOf(wear, l); if (s && !starOf(bag, s - 1, l)) wear = withGear(wear, l, 0); } return shine(bag, wear); }
 
-// ---------- พลัง: เลขเดียวที่ส่งให้ห้อง ช่องละ 0–30 ----------
+// ---------- พลัง: เลขเดียวที่ส่งให้ห้อง ช่องละ 0–36 ----------
 const C = SN * MAX_STAR + 1;
 export const POWER_MAX = C ** LN - 1;
 export function powerOf(bag: number, wear: number) { let v = 0; for (let l = 0; l < LN; l++) { const s = gearOf(wear, l), n = s ? starOf(bag, s - 1, l) : 0; if (n) v += ((s - 1) * MAX_STAR + n) * C ** l; } return v; }

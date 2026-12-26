@@ -2,6 +2,7 @@ import * as T from 'three';
 import type { EnemyKind, Foe } from '../../../shared/data';
 import { Dragon } from './dragon';
 import { Golem, Imp } from './golem';
+import { Shade, Wisp } from './shade';
 import { Crab, Jelly, Pearl, Turtle } from './turtle';
 import { GLSL_N3, fbm, mat4, merge, rng, softDot } from './env';
 import { setFlash, toon } from './toon';
@@ -200,5 +201,5 @@ class Spirit implements Actor {
   dispose() { this.group.removeFromParent(); this.mats.forEach((m) => m.dispose()); }
 }
 /** f = บอสของช่วงนั้น ลูกน้องของจิ้งจอกเป็นร่างน้ำแข็ง */
-export function beast(k: EnemyKind, detail: number, f: Foe = 1): Actor { const cold = f === 2; if (k === 'pearl') return new Pearl(); if (f === 5) return k === 'boss' ? new Turtle(detail) : k === 'wolf' ? new Crab() : new Jelly(k === 'lantern'); if (f === 4) { if (k === 'boss') return new Golem(detail); if (k === 'leaf') return new Imp(); if (k === 'wolf') return new Quad('wolf', 1.0, detail, false, true); } return k === 'boss' && f === 3 ? new Dragon(detail) : k === 'boss' ? new Quad(cold ? 'fox' : 'tiger', cold ? 2.6 : 2.75, detail) : k === 'wolf' ? new Quad('wolf', 1.0, detail, cold) : new Spirit(k === 'lantern', cold); }
+export function beast(k: EnemyKind, detail: number, f: Foe = 1): Actor { const cold = f === 2; if (k === 'pearl') return new Pearl(); if (f === 6) return k === 'boss' ? new Shade(detail) : k === 'wolf' ? new Quad('wolf', 1.0, detail, true) : new Wisp(k === 'lantern'); if (f === 5) return k === 'boss' ? new Turtle(detail) : k === 'wolf' ? new Crab() : new Jelly(k === 'lantern'); if (f === 4) { if (k === 'boss') return new Golem(detail); if (k === 'leaf') return new Imp(); if (k === 'wolf') return new Quad('wolf', 1.0, detail, false, true); } return k === 'boss' && f === 3 ? new Dragon(detail) : k === 'boss' ? new Quad(cold ? 'fox' : 'tiger', cold ? 2.6 : 2.75, detail) : k === 'wolf' ? new Quad('wolf', 1.0, detail, cold) : new Spirit(k === 'lantern', cold); }
 export const isTiger = (a: Actor): a is Actor & { mouth(o: T.Vector3): T.Vector3 } => 'mouth' in a;

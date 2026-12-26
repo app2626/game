@@ -6,7 +6,7 @@ import { cleanGrow } from '../shared/progress';
 // ระดับความยากกับเลเวลที่คาดว่าคนเล่นจะมี: TIER=3 LV=11 W=5
 const tier = Number(process.env.TIER ?? 1), lv = Number(process.env.LV ?? 1), grow = cleanGrow({ lv, st: 3, w: Number(process.env.W ?? 0),
   // G = ชุดอุปกรณ์กับดาว เช่น G=3x6 คือครบชุดมังกร 6 ดาว
-  gear: process.env.G ? ((([a, n]) => [0, 1, 2].reduce((v, l) => v + ((a - 1) * 6 + n) * 31 ** l, 0))(process.env.G.split('x').map(Number))) : 0 });
+  gear: process.env.G ? ((([a, n]) => [0, 1, 2].reduce((v, l) => v + ((a - 1) * 6 + n) * 37 ** l, 0))(process.env.G.split('x').map(Number))) : 0 });
 it('balance', () => {
   const parties = (process.env.P ?? 'sword bow fan').split(' ').map((p) => p.split('+') as ClassId[]);
   for (const cls of parties) for (const skill of (process.env.S ?? '0 0.6 0.72 0.85').split(' ').map(Number)) {

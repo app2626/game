@@ -6,15 +6,17 @@ import { ARENA } from './world';
 
 /** เพื่อน AI: ตีเอง หลบวงแดงเป็นส่วนใหญ่ และวิ่งไปชุบคนล้ม */
 export class Pal {
-  id = 0; private warns: { s: Shape; at: number; dodge: boolean; move: string }[] = []; private busy = false; private x = 0; private z = 0;
+  id = 0; private warns: { s: Shape; at: number; dodge: boolean; move: string }[] = []; private busy = false; private guard = 0; private x = 0; private z = 0;
   constructor(private say: (m: ClientMsg) => void, /** เดินตามผู้เล่นคนนี้เมื่อยังไม่มีศัตรูใกล้ๆ จะได้ไม่วิ่งไปตีหมดก่อน */ public follow = 0) {}
   on(m: ServerMsg) {
-    if (m.t === 'room') { this.id = m.you; return; } if (m.t === 'start') { this.say({ t: 'auto', on: true }); this.warns = []; this.busy = false; return; }
+    if (m.t === 'room') { this.id = m.you; return; } if (m.t === 'start') { this.say({ t: 'auto', on: true }); this.warns = []; this.busy = false; this.guard = 0; return; }
     if (m.t !== 's') return; const t = m.s.t, me = m.s.ps.find((p) => p.id === this.id); if (!me) return;
-    for (const e of m.ev) { if (e.e === 'warn') this.warns.push({ s: e.shape, at: t + e.dur, dodge: Math.random() < 0.72, move: e.move }); if (e.e === 'end') this.busy = false; }
+    for (const e of m.ev) { if (e.e === 'warn') this.warns.push({ s: e.shape, at: t + e.dur, dodge: Math.random() < 0.72, move: e.move }); if (e.e === 'end') this.busy = false; if (e.e === 'seal') this.guard = t + e.dur; }
     this.warns = this.warns.filter((w) => w.at > t - 0.1); if (me.st !== 'ok') return;
     if (!this.busy) { this.x = me.x; this.z = me.z; }
-    for (const w of this.warns) if (w.dodge && w.at - t < 0.38 && w.at - t > 0.02 && me.cd.dodge <= 0.05 && inside(w.s, me.x, me.z, 0.3)) { w.dodge = false; const r = w.s.s === 'line' || w.s.s === 'fan' ? w.s.rot + (Math.random() < 0.5 ? 1.5 : -1.5) : w.s.s === 'ring' ? Math.atan2(w.s.x - me.x, w.s.z - me.z) : Math.atan2(me.x - w.s.x, me.z - w.s.z); this.say({ t: 'act', k: 'dodge', r }); return; }
+    for (const w of this.warns) if (w.dodge && w.at - t < 0.38 && w.at - t > 0.02 && me.cd.dodge <= 0.05 && inside(w.s, me.x, me.z, 0.3)) { w.dodge = false; const r = w.move === 'march' && w.s.s === 'line' ? w.s.rot + Math.PI / 2 /* แถวดาบ: กลิ้งข้ามไปฝั่งที่ปักไปแล้ว */ : w.s.s === 'line' || w.s.s === 'fan' ? w.s.rot + (Math.random() < 0.5 ? 1.5 : -1.5) : w.s.s === 'ring' ? Math.atan2(w.s.x - me.x, w.s.z - me.z) : Math.atan2(me.x - w.s.x, me.z - w.s.z); this.say({ t: 'act', k: 'dodge', r }); return; }
+    // กางวงผนึกอยู่: ปล่อยให้ Auto พาไปยืนวงที่ยังว่าง ไม่วิ่งไปชุบใครก่อน
+    if (t < this.guard) { if (this.busy) { this.busy = false; this.say({ t: 'help', on: false }); this.say({ t: 'auto', on: true }); } return; }
     if (!this.shelter(t, me.x, me.z) && !this.lane(t, me.x, me.z) && !this.stepOut(t, me.x, me.z)) this.rescue(m.s, me.x, me.z);
   }
   /** พายุทั้งลาน กลิ้งทีเดียวไม่ถึง ต้องวิ่งเข้าตาพายุ */

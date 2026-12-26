@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Hits, MOVES } from '../client/src/hits';
 import { Sim, type Ev } from '../shared/sim';
+import { ARENA } from '../shared/world';
 
 const circle = { s: 'circle', x: 0, z: 0, r: 1 } as const, boom = (move: string): Ev => ({ e: 'boom', shape: circle, move }), hurt = (p: number, v = 10): Ev => ({ e: 'hurt', p, v });
 describe('ท่าที่โดนบ่อย', () => {
@@ -14,10 +15,10 @@ describe('ท่าที่โดนบ่อย', () => {
   });
   it('ทุกท่าที่ศัตรูใช้จริงมีชื่อและวิธีหลบ และทุกครั้งที่เจ็บมีท่ากำกับ', () => {
     const seen = new Set<string>();
-    for (const stage of [1, 2, 4, 5, 6]) for (let seed = 1; seed < 4; seed++) {
-      const s = new Sim({ players: [{ id: 1, cls: 'sword' }, { id: 2, cls: 'fan' }], tier: 1, stage, seed }); s.setAuto(1, true); s.setAuto(2, true); let after = '';
+    for (const stage of [1, 2, 4, 5, 6, 7]) for (let seed = 1; seed < 4; seed++) {
+      const s = new Sim({ players: [{ id: 1, cls: 'sword' }, { id: 2, cls: 'fan' }], tier: 1, stage, seed }); if (stage !== 7 || seed > 1) { s.setAuto(1, true); s.setAuto(2, true); } /* ไม่มีใครไปยืนวงผนึก */ else { s.debug.setCleared(3); s.debug.ps.forEach((p, i) => { p.x = ARENA.x + i * 2; p.z = ARENA.z + 5; }); } let after = '';
       const run = (until: () => boolean) => { for (let i = 0; i < 4000 && !s.result && !until(); i++) { s.step(0.05); s.debug.ps.forEach((p) => { p.hp = p.max; }); let first = true; for (const e of s.drain()) { if (e.e === 'boom') { seen.add(e.move); after = e.move; first = false; } if (e.e === 'hurt') { expect(first).toBe(false); expect(MOVES[after]).toBeTruthy(); } } } };
-      run(() => s.debug.es.some((e) => e.k === 'boss')); let k = 0; run(() => { const b = s.debug.es.find((e) => e.k === 'boss'); if (b) b.hp = b.max * (k++ < 500 ? 0.9 : k < 1300 ? 0.6 : 0.3); return k > 3000; });
+      run(() => s.debug.es.some((e) => e.k === 'boss')); let k = 0; run(() => { const b = s.debug.es.find((e) => e.k === 'boss'); if (b) b.hp = b.max * (k++ < 500 ? 0.9 : k < 1300 ? 0.6 : 0.3); return k > 3000; }); if (stage === 7 && seed === 1) expect(seen.has('void')).toBe(true);
     }
     expect([...seen].filter((m) => !MOVES[m])).toEqual([]); expect(Object.keys(MOVES).filter((m) => !seen.has(m))).toEqual([]);
   });
