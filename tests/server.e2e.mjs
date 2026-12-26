@@ -12,7 +12,7 @@ function open(code, n, headers) {
 }
 const { code } = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json();
 assert.match(code, /^[A-Z2-9]{6}$/);
-const ps = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => open(code, n)); await sleep(700);
+const ps = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => open(code, n)); for (let i = 0; i < 25 && ps.some((p) => p.last('room')?.members.length !== 8); i++) await sleep(200);
 assert.equal(ps[0].last('room').members.length, 8);
 const ninth = open(code, 9); await sleep(300); assert.equal(ninth.last('close').why, 'full');
 const none = open('ZZZZZZ', 10); await sleep(300); assert.equal(none.last('close').why, 'gone');
