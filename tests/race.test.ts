@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { COUNT, COURSE, DASH, LAPS, LEGS, LINE, PACE, POSTS, POST_R, RACE_ORBS, Race, ahead, clampRace, covered, raceReward } from '../shared/race';
+import { CUP, cleanCup, cupPts, cupReward, cupRoute, cupSort, cupTotal, COUNT, COURSE, DASH, LAPS, LEGS, LINE, PACE, POSTS, POST_R, RACE_ORBS, Race, ahead, clampRace, covered, raceReward } from '../shared/race';
+import { rewardOf, tierMax } from '../shared/progress';
 import type { Ev } from '../shared/sim';
 import { RoomCore } from '../shared/room';
 import { VERSION, parseClientMsg, type ServerMsg } from '../shared/protocol';
@@ -78,4 +79,48 @@ describe('ห้องโหมดแข่ง', () => {
     room.open('2'); say('2', { t: 'hi', v: VERSION, key: '2'.repeat(32), name: 'เพื่อน2', cls: 'bow' }); wait(200); expect(last('2', 's')!.s.ps[1].auto).toBe(0);
   });
   it('รับเฉพาะเปิดหรือปิด', () => { expect(parseClientMsg('{"t":"race","on":true}')).toEqual({ t: 'race', on: true }); expect(parseClientMsg('{"t":"race","on":1}')).toBeNull(); });
+});
+
+describe('ถ้วยแข่ง 3 สนาม', () => {
+  const setup = (n = 2, bots = 2) => {
+    let now = 1000; const box: Record<string, ServerMsg[]> = {}, room = new RoomCore({ send: (c, m) => (box[c] ??= []).push(structuredClone(m)), close: () => {}, now: () => now, seed: () => now });
+    const say = (c: string, m: object) => room.message(c, JSON.stringify(m)), all = <T extends ServerMsg['t']>(c: string, t: T) => box[c].filter((m): m is Extract<ServerMsg, { t: T }> => m.t === t), last = <T extends ServerMsg['t']>(c: string, t: T) => all(c, t).at(-1)!;
+    const enter = (c: string) => { room.open(c); say(c, { t: 'hi', v: VERSION, key: c.repeat(32), name: `เพื่อน${c}`, cls: 'bow' }); }, wait = (ms: number) => { for (let i = 0; i < ms / 100; i++) { now += 100; room.tick(); } };
+    for (let i = 1; i <= n; i++) enter(String(i)); say('1', { t: 'race', on: true }); say('1', { t: 'cup', on: true }); say('1', { t: 'stage', n: 4 }); say('1', { t: 'bots', n: bots });
+    const go = () => { for (let i = 2; i <= n; i++) say(String(i), { t: 'ready', on: true }); say('1', { t: 'start' }); for (let i = 1; i <= n; i++) say(String(i), { t: 'auto', on: true }); };
+    /** รอจนสนามที่ k ของถ้วยจบ */
+    const finish = (k: number) => { for (let i = 0; i < 1700 && all('1', 'end').length < k; i++) wait(100); return all('1', 'end')[k - 1]; };
+    return { room, say, all, last, enter, wait, go, finish };
+  };
+  it('แข่งครบสามสนามโดยหัวหน้าห้องกดเริ่มครั้งเดียว คะแนนตรงกับอันดับทุกสนาม', () => {
+    const g = setup(); g.go(); expect(g.last('2', 'room')).toMatchObject({ phase: 'run', stage: 4, cup: true, tour: { n: 0, route: [4, 1, 5] } }); const sum = new Map<number, number>();
+    for (let k = 1; k <= 3; k++) {
+      const e = g.finish(k); expect(g.all('2', 'end')[k - 1]).toEqual(e); e.rank!.forEach((f, i) => sum.set(f.id, (sum.get(f.id) ?? 0) + (f.time ? cupPts(i + 1) : 0)));
+      const t = e.tour!; expect(t.n).toBe(k); expect(t.rows).toHaveLength(4); for (const r of t.rows) { expect(cupTotal(r)).toBe(sum.get(r.id)); expect(r.places).toHaveLength(k); } expect(t.rows.map(cupTotal)).toEqual(t.rows.map(cupTotal).sort((a, b) => b - a));
+      if (k < 3) { expect(t.next).toBe(CUP.rest * 1000); expect(g.last('1', 'room')).toMatchObject({ phase: 'lobby', stage: [4, 1, 5][k] }); g.wait(CUP.rest * 1000 - 200); expect(g.last('1', 'room').phase).toBe('lobby'); g.wait(400); expect(g.last('1', 'room').phase).toBe('run'); for (const c of ['1', '2']) g.say(c, { t: 'auto', on: true }); } else expect(t.next).toBe(0);
+    }
+    g.wait(20_000); expect(g.last('1', 'room')).toMatchObject({ phase: 'lobby', stage: 4, tour: { n: 3 } }); expect(g.room.busy).toBe(false); g.go(); expect(g.last('1', 'room')).toMatchObject({ phase: 'run', tour: { n: 0, rows: [] } });
+  });
+  it('ระหว่างพัก หัวหน้าห้องข้ามเวลาได้คนเดียว และเปลี่ยนการตั้งค่าไม่ได้', () => {
+    const g = setup(); g.go(); g.finish(1); expect(g.room.busy).toBe(true); g.say('2', { t: 'start' }); expect(g.last('1', 'room').phase).toBe('lobby');
+    for (const m of [{ t: 'race', on: false }, { t: 'cup', on: false }, { t: 'stage', n: 2 }, { t: 'bots', n: 0 }]) g.say('1', m); g.wait(200); expect(g.last('1', 'room')).toMatchObject({ race: true, cup: true, stage: 1 }); expect(g.last('1', 'room').members).toHaveLength(4);
+    g.say('1', { t: 'start' }); expect(g.last('2', 'room')).toMatchObject({ phase: 'run', stage: 1 });
+  });
+  it('เน็ตหลุดตอนพักแล้วกลับมา คะแนนยังอยู่และได้ลงสนามต่อไป', () => {
+    const g = setup(); g.go(); const e = g.finish(1), id = g.last('2', 'room').you, had = cupTotal(e.tour!.rows.find((r) => r.id === id)!); g.room.drop('2'); g.wait(CUP.rest * 1000 + 300); expect(g.last('1', 's').s.ps.find((p) => p.id === id)!.auto).toBe(1);
+    g.enter('2'); g.wait(200); expect(g.last('2', 's').s.ps.find((p) => p.id === id)!.auto).toBe(0); expect(cupTotal(g.last('2', 'room').tour!.rows.find((r) => r.id === id)!)).toBe(had);
+  });
+  it('คนออกจากห้องกับคนมาใหม่ระหว่างถ้วย ไม่ได้คะแนนของกันและกัน', () => {
+    const g = setup(2, 1); g.go(); g.finish(1); g.say('2', { t: 'bye' }); g.enter('3'); const r = g.last('3', 'room'); expect(r.members.filter((m) => m.bot)).toHaveLength(1); expect(new Set(r.members.map((m) => m.id)).size).toBe(3); expect(r.tour!.rows.some((x) => x.id === r.you)).toBe(false);
+    g.wait(CUP.rest * 1000 + 200); g.say('1', { t: 'auto', on: true }); g.say('3', { t: 'auto', on: true }); const t = g.finish(2).tour!; expect(t.rows.find((x) => x.id === r.you)!.places[0]).toBe(0);
+  });
+  it('ทุกคนหลุดหมดตอนพัก กลับมาแล้วมีเวลาตั้งตัวก่อนออก', () => {
+    const g = setup(1, 3); g.go(); g.finish(1); g.room.drop('1'); g.wait(30_000); expect(g.last('1', 'room').phase).toBe('lobby'); g.enter('1'); expect(g.last('1', 'room').tour!.next).toBeGreaterThan(4000); g.wait(5200); expect(g.last('1', 'room').phase).toBe('run');
+  });
+  it('คะแนนเท่ากันดูสนามล่าสุด รางวัลรวมไม่เกินล้มบอส และไม่รับข้อมูลเพี้ยน', () => {
+    expect(cupSort([{ id: 1, places: [1, 2] }, { id: 2, places: [2, 1] }, { id: 3, places: [3, 0] }]).map((r) => r.id)).toEqual([2, 1, 3]);
+    for (const lv of [1, 20, 40]) { const b = cupReward(1, 4, 30, lv), one = raceReward(1, 4, 50, lv), boss = rewardOf(true, tierMax(lv), 1, 0); expect(b.xp + one.xp * 3).toBeLessThanOrEqual(boss.xp + 2); expect(b.core).toBe(0); } expect(cupReward(1, 4, 0, 1).xp).toBe(0);
+    for (let s = 1; s <= 5; s++) { expect(cupRoute(s)[0]).toBe(s); expect(new Set(cupRoute(s)).size).toBe(3); }
+    const ok = { n: 1, route: [1, 2, 5], rows: [{ id: 1, places: [2] }], next: 12000 }; expect(cleanCup(ok)).toEqual(ok); for (const bad of [null, 3, { ...ok, n: 9 }, { ...ok, route: [1, 2, 9] }, { ...ok, rows: [{ id: 1, places: [] }] }, { ...ok, next: NaN }, { ...ok, rows: [null] }]) expect(cleanCup(bad)).toBeNull();
+  });
 });

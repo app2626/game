@@ -7,7 +7,7 @@ const key = (n) => String(n).repeat(32);
 function open(code, n, headers) {
   const s = new WebSocket(`${ws}/api/rooms/${code}/ws`, { headers }), box = [];
   s.on('message', (d) => box.push(JSON.parse(d))); s.on('error', () => box.push({ t: 'neterr' }));
-  s.on('open', () => s.send(JSON.stringify({ t: 'hi', v: 15, key: key(n), name: `เพื่อน${n}`, cls: ['sword', 'bow', 'fan', 'qin'][n % 4] })));
+  s.on('open', () => s.send(JSON.stringify({ t: 'hi', v: 16, key: key(n), name: `เพื่อน${n}`, cls: ['sword', 'bow', 'fan', 'qin'][n % 4] })));
   return { s, box, say: (m) => s.send(JSON.stringify(m)), last: (t) => box.filter((m) => m.t === t).at(-1) };
 }
 const { code } = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json();
@@ -34,8 +34,8 @@ const bare = lava.last('room'); lava.say({ t: 'grow', g: { lv: 1, st: 0, w: 0, g
 lava.say({ t: 'auto', on: true }); await sleep(9500); const rode = lava.last('s').s; assert.ok(rode.orb < 4095, 'ต้องเก็บดวงปราณได้'); assert.ok(rode.ps.every((p) => p.qi > 0), 'ทั้งทีมต้องได้ปราณ'); assert.ok(rode.ps.some((p) => !p.ride), 'ถึงเขตศัตรูแล้วต้องลง');
 // แข่งควบ: หัวหน้าห้องเท่านั้นที่เปลี่ยนโหมดได้ ทุกคนเห็นลำดับเดียวกัน และเร่งได้จริง
 const four = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json(), r1 = open(four.code, 1); await sleep(400); const r2 = open(four.code, 2); await sleep(400);
-r2.say({ t: 'race', on: true }); await sleep(200); assert.equal(r1.last('room').race, false); r1.say({ t: 'race', on: true }); r1.say({ t: 'bots', n: 2 }); await sleep(250); assert.equal(r2.last('room').race, true);
-r2.say({ t: 'ready', on: true }); await sleep(150); r1.say({ t: 'start' }); await sleep(600); const grid = r2.last('s').s; assert.equal(grid.race.ps.length, 4); assert.ok(grid.race.go > 2); assert.equal(grid.es.length, 0);
+r2.say({ t: 'race', on: true }); await sleep(200); assert.equal(r1.last('room').race, false); r1.say({ t: 'race', on: true }); r2.say({ t: 'cup', on: true }); r1.say({ t: 'bots', n: 2 }); await sleep(250); assert.equal(r2.last('room').race, true); assert.equal(r2.last('room').cup, false); r1.say({ t: 'cup', on: true });
+r2.say({ t: 'ready', on: true }); await sleep(150); r1.say({ t: 'start' }); await sleep(600); assert.equal(r2.last('room').tour.n, 0); assert.equal(new Set(r2.last('room').tour.route).size, 3); const grid = r2.last('s').s; assert.equal(grid.race.ps.length, 4); assert.ok(grid.race.go > 2); assert.equal(grid.es.length, 0);
 await sleep(4200); r1.say({ t: 'act', k: 'form', r: Math.PI }); await sleep(500); const run = r2.last('s').s; assert.ok(run.ps.find((p) => p.id === r1.last('room').you).form, 'ต้องเร่งได้'); assert.deepEqual(run.race.ps.map((p) => p.place).sort(), [1, 2, 3, 4]); assert.ok(run.ps.some((p) => p.z < 38), 'AI ต้องออกวิ่ง');
 // ไฟล์ที่ไม่มีต้องเป็น 404 ที่ไม่ถูกจำ ถ้าส่งหน้าแรกแทน เครื่องผู้เล่นจะจำของผิดไปเป็นปี
 const cc = (r) => r.headers.get('cache-control') ?? '', gone = await fetch(`${base}/assets/index-gone.js`), page = await fetch(`${base}/`), js = /assets\/index-[^"]+\.js/.exec(await page.text())[0], code_ = await fetch(`${base}/${js}`);

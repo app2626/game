@@ -4,9 +4,11 @@ import type { Round } from './quest';
 import type { Rec, Book } from './record';
 
 /** ผลของรอบที่เพิ่งจบ พร้อมรายละเอียดที่ฉายาใช้ */
-export interface Feat extends Round { tier: number; ai: number; /** ครั้งที่เจ็บตัว Infinity = เห็นไม่ครบทั้งรอบ */ hurts: number; /** ครั้งที่ชุบเพื่อนลุก */ revives: number; /** กติกาพิเศษที่เปิด 0 = ปกติ */ mod: number; /** มีเมื่อเป็นรอบแข่งควบ ฉายาล้มบอสจะไม่นับรอบแบบนี้ */ race?: { place: number; people: number } }
+export interface Feat extends Round { tier: number; ai: number; /** ครั้งที่เจ็บตัว Infinity = เห็นไม่ครบทั้งรอบ */ hurts: number; /** ครั้งที่ชุบเพื่อนลุก */ revives: number; /** กติกาพิเศษที่เปิด 0 = ปกติ */ mod: number; /** มีเมื่อเป็นรอบแข่งควบ ฉายาล้มบอสจะไม่นับรอบแบบนี้ */ race?: Raced }
+/** cup = อันดับรวมตอนจบถ้วย */
+export interface Raced { place: number; people: number; cup?: number }
 interface Has { lv: number; w: number; tt: number }
-export interface Title { name: string; how: string; /** ฉายาชั้นสูง ใช้สีทอง */ top?: boolean; won?: (r: Feat) => boolean; raced?: (r: { place: number; people: number }) => boolean; has?: (s: Has) => boolean }
+export interface Title { name: string; how: string; /** ฉายาชั้นสูง ใช้สีทอง */ top?: boolean; won?: (r: Feat) => boolean; raced?: (r: Raced) => boolean; has?: (s: Has) => boolean }
 
 /** จำลองแล้ว ทีมเลเวล 1 ใช้ราว 5 นาทีและโดน 1–20 ครั้ง ถ้าตั้งหลวมกว่านี้ เลเวล 12 กลับไปเล่นระดับ 1 จะได้แทบทุกรอบ */
 export const WIND = 180, SHADOW = 2, MEDIC = 3;
@@ -28,6 +30,7 @@ export const TITLES: Title[] = [
   { name: 'เทพเหนือเมฆา', how: 'ถึงเลเวล 40', top: true, has: (s) => s.lv >= 40 },
   { name: 'ผู้พิชิตเก้าชั้นฟ้า', how: 'ชนะความยากระดับ 6', top: true, won: (r) => r.tier >= 6 },
   { name: 'อาชาไร้เงา', how: 'เข้าเส้นชัยที่ 1 ในโหมดแข่งควบ', raced: (r) => r.place === 1 && r.people > 1 },
+  { name: 'แชมป์ถ้วยเมฆา', how: 'ได้คะแนนรวมที่ 1 ในถ้วยแข่ง 3 สนาม', top: true, raced: (r) => r.cup === 1 && r.people > 1 },
 ];
 const ALL = 2 ** TITLES.length - 1;
 

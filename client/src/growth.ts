@@ -7,7 +7,7 @@ import { sfx } from './audio';
 import { ICON } from './icons';
 import { MOD_BONUS, modNow, modOf } from '../../shared/mods';
 import { bestText, lapText } from './records';
-import { LAPS } from '../../shared/race';
+import { CUP, LAPS, cupRoute } from '../../shared/race';
 import { store } from './store';
 
 /** อ่านใหม่ทุกครั้ง เพราะอาจเปิดเกมไว้หลายแท็บ */
@@ -48,17 +48,17 @@ export function growDialog(cls: ClassId, changed: (rankUp: boolean) => void) {
 /** เปิดกติกาพิเศษของสัปดาห์นี้ไว้ไหม พอเปลี่ยนสัปดาห์จะปิดเอง ผู้เล่นได้เห็นกติกาใหม่ก่อนเปิด */
 export const wantMod = () => { const n = modNow(Date.now()); return store.get('mod') === String(n) ? n : 0; };
 /** mod = กติกาที่ห้องเปิดอยู่ ซึ่งอาจค้างมาจากสัปดาห์ก่อนถ้าห้องเปิดข้ามวันจันทร์ */
-export const wantRace = () => store.get('race') === '1';
-export interface Pick { stage: number; tier: number; mod: number; race: boolean }
-export function questDialog({ stage, tier, mod, race }: Pick, go: string, pick: (p: Pick) => void) {
-  let run = race; const mode = (on: boolean, t: string, sub: string) => button(`mode${run === on ? ' on' : ''}`, [el('b', '', t), el('small', '', sub)], () => { run = on; sfx('tap'); draw(); }, { role: 'radio', 'aria-checked': String(run === on) }), tabs = el('div', 'modes', [], { role: 'radiogroup', 'aria-label': 'เลือกโหมด' });
-  const how = el('ul', 'how', [`วิ่ง ${LAPS} รอบ อ้อมเสาที่มีลำแสงสีเขียว`, 'เก็บดวงสีเขียวสะสมปราณ แล้วกดเร่ง', 'โดนวงแดงจะสะดุด แต่เร่งอยู่ทะลุได้', 'สัตว์ทุกตัวเร็วเท่ากัน เลเวลไม่มีผล'].map((t) => el('li', '', t)));
+export const wantRace = () => store.get('race') === '1', wantCup = () => store.get('cup') === '1';
+export interface Pick { stage: number; tier: number; mod: number; race: boolean; /** แข่งต่อกันสามสนาม */ cup: boolean }
+export function questDialog({ stage, tier, mod, race, cup }: Pick, go: string, pick: (p: Pick) => void) {
+  let run = race, tour = race && cup; const mode = (r: boolean, c: boolean, t: string, sub: string) => { const on = run === r && tour === c; return button(`mode${on ? ' on' : ''}`, [el('b', '', t), el('small', '', sub)], () => { run = r; tour = c; sfx('tap'); draw(); }, { role: 'radio', 'aria-checked': String(on) }); }, tabs = el('div', 'modes', [], { role: 'radiogroup', 'aria-label': 'เลือกโหมด' });
+  const how = el('ul', 'how'), RULES = [`วิ่ง ${LAPS} รอบ อ้อมเสาที่มีลำแสงสีเขียว`, 'เก็บดวงสีเขียวสะสมปราณ แล้วกดเร่ง', 'โดนวงแดงจะสะดุด แต่เร่งอยู่ทะลุได้', 'สัตว์ทุกตัวเร็วเท่ากัน เลเวลไม่มีผล'], CUP_RULES = [`แข่งต่อกัน ${CUP.rounds} สนาม เก็บคะแนนรวมหาแชมป์`, `ที่ 1–4 ได้ ${CUP.pts.join(', ')} คะแนน`, `พัก ${CUP.rest} วินาที แล้วสนามต่อไปเริ่มเอง`, 'คะแนนเท่ากัน ดูอันดับสนามล่าสุด'];
   const week = modNow(Date.now()), def = modOf(week)!; let sp = mod > 0; const rule = button('rule', [], () => { sp = !sp; sfx('tap'); draw(); }, { role: 'switch' });
   const max = tierMax(loadSave().lv); let at = stage, cur = Math.min(tier, max); const maps = el('div', 'maps', [], { role: 'radiogroup', 'aria-label': 'เลือกด่าน' }), list = el('div', 'tlist', [], { role: 'radiogroup', 'aria-label': 'เลือกระดับความยาก' });
-  const best = el('p', 'note best', '', { role: 'status' }); const draw = () => { tabs.replaceChildren(mode(false, 'ปราบบอส', 'ลุยด่านล้มอสูร'), mode(true, 'แข่งควบ', 'ใครถึงก่อนชนะ')); rule.hidden = list.hidden = run; how.hidden = !run; b.classList.toggle('racing', run); ok.textContent = run ? go.replace('ลุย', 'แข่ง') : go; rule.classList.toggle('on', sp); rule.setAttribute('aria-checked', String(sp)); rule.replaceChildren(el('b', '', `กติกาพิเศษสัปดาห์นี้: ${def.name}`), el('i', '', sp ? 'เปิดอยู่' : 'ปิดอยู่'), el('small', '', `${def.text} · ชนะได้ EXP และหยก ×${MOD_BONUS}`)); best.textContent = run ? lapText(at) : `${dropText(at, cur)} · ${sp ? 'กติกาพิเศษไม่นับสถิติเวลา' : bestText(at, cur)}`; maps.replaceChildren(...STAGES.map((s, i) => button(`map m${i + 1}${at === i + 1 ? ' on' : ''}`, [el('b', '', s.name), el('span', '', s.boss), el('small', '', s.blurb)], () => { at = i + 1; sfx('tap'); draw(); }, { role: 'radio', 'aria-checked': String(at === i + 1) }))); list.replaceChildren(...TIERS.map((t, i) => {
+  const best = el('p', 'note best', '', { role: 'status' }); const draw = () => { tabs.replaceChildren(mode(false, false, 'ปราบบอส', 'ลุยด่านล้มอสูร'), mode(true, false, 'แข่งควบ', 'ใครถึงก่อนชนะ'), mode(true, true, 'ถ้วยแข่ง', `${CUP.rounds} สนามหาแชมป์`)); how.replaceChildren(...(tour ? CUP_RULES : RULES).map((t) => el('li', '', t))); rule.hidden = list.hidden = run; how.hidden = !run; b.classList.toggle('racing', run); ok.textContent = run ? go.replace('ลุย', 'แข่ง') : go; rule.classList.toggle('on', sp); rule.setAttribute('aria-checked', String(sp)); rule.replaceChildren(el('b', '', `กติกาพิเศษสัปดาห์นี้: ${def.name}`), el('i', '', sp ? 'เปิดอยู่' : 'ปิดอยู่'), el('small', '', `${def.text} · ชนะได้ EXP และหยก ×${MOD_BONUS}`)); best.textContent = tour ? `เส้นทาง: ${cupRoute(at).map((s) => STAGES[s - 1].name).join(' → ')}` : run ? lapText(at) : `${dropText(at, cur)} · ${sp ? 'กติกาพิเศษไม่นับสถิติเวลา' : bestText(at, cur)}`; maps.replaceChildren(...STAGES.map((s, i) => button(`map m${i + 1}${at === i + 1 ? ' on' : ''}`, [el('b', '', s.name), el('span', '', s.boss), el('small', '', s.blurb)], () => { at = i + 1; sfx('tap'); draw(); }, { role: 'radio', 'aria-checked': String(at === i + 1) }))); list.replaceChildren(...TIERS.map((t, i) => {
     const n = i + 1, open = n <= max, w = rewardOf(true, n, at, sp ? week : 0), k = button(`tier${n === cur ? ' on' : ''}`, [el('b', '', `ระดับ ${n}`), el('span', '', !open ? `เปิดเมื่อถึงเลเวล ${t.lv}` : n === 1 ? 'ศัตรูปกติ' : `ศัตรูแกร่ง ${t.mob} เท่า`), open && el('small', '', `${fmt(w.xp)} EXP · ${w.jade} หยก · ${w.core} แก่น`)], () => { cur = n; sfx('tap'); draw(); }, { role: 'radio', 'aria-checked': String(n === cur) }); k.disabled = !open; return k;
   })); };
-  const ok = button('gold', go, () => { b.remove(); sfx('tap'); pick({ stage: at, tier: cur, mod: sp ? week : 0, race: run }); }), b = box('tiers', [el('h2', '', 'เลือกด่าน'), el('div', 'top2', [tabs, rule]), maps, how, list, el('div', 'row foot', [best, button('ghost', 'ปิด', () => b.remove()), ok])]); draw();
+  const ok = button('gold', go, () => { b.remove(); sfx('tap'); pick({ stage: at, tier: cur, mod: sp ? week : 0, race: run, cup: tour }); }), b = box('tiers', [el('h2', '', 'เลือกด่าน'), el('div', 'top2', [tabs, rule]), maps, how, list, el('div', 'row foot', [best, button('ghost', 'ปิด', () => b.remove()), ok])]); draw();
 }
 
 /** กล่องรางวัลหลังจบรอบ */

@@ -6,7 +6,7 @@ import { Hero } from './gfx/hero';
 import { Steed } from './gfx/mount';
 import { mountOf } from '../../shared/shop';
 import { buildTerrace } from './gfx/terrace';
-import type { Quality, Stage } from './gfx/env';
+import { merge, type Quality, type Stage } from './gfx/env';
 
 const BACK: Record<ClassId, string> = { sword: '#7d74b8', bow: '#4d9484', fan: '#5a8fc0', qin: '#8c9a5a' };
 /** ภาพใบหน้าสำหรับปุ่มและแถบเลือด วาดจากโมเดลจริงครั้งเดียว */
@@ -46,7 +46,15 @@ export class Court {
   pad: [number, number] = [0, 0];
   constructor(r: T.WebGLRenderer, private q: Quality) { this.stage = buildTerrace(r, q); this.scene.add(this.stage.group); this.scene.fog = this.stage.fog; }
   drag(dx: number) { this.spin += dx * 0.011; }
+  private cup: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial> | null = null; private cupOn = '';
+  /** ถ้วยทองลอยเหนือหัวแชมป์ */
+  trophy(key: string) {
+    this.cupOn = key; if (this.cup) this.cup.visible = !!key; if (!key || this.cup) return;
+    const P = [[0, 0], [0.13, 0], [0.13, 0.035], [0.05, 0.06], [0.028, 0.1], [0.028, 0.15], [0.09, 0.19], [0.145, 0.27], [0.165, 0.38], [0.15, 0.385], [0.13, 0.28], [0, 0.22]].map(([x, y]) => new T.Vector2(x, y)), ear = (s: number) => new T.TorusGeometry(0.075, 0.014, 8, 20, Math.PI * 1.25).rotateZ(s > 0 ? -Math.PI * 0.62 : Math.PI * 0.38).translate(s * 0.165, 0.29, 0);
+    this.cup = new T.Mesh(merge([{ g: new T.LatheGeometry(P, 32) }, { g: ear(1) }, { g: ear(-1) }]), new T.MeshStandardMaterial({ color: '#ffc94d', metalness: 0.35, roughness: 0.28, emissive: '#8a5200', emissiveIntensity: 0.55, side: T.DoubleSide })); this.cup.castShadow = this.q > 0; this.scene.add(this.cup);
+  }
   set(list: Stand[]) {
+    this.trophy('');
     const keep = new Set(list.map((l) => l.key)), n = list.length; for (const [k, v] of this.hs) if (!keep.has(k)) { v.m?.dispose(); v.h.dispose(); this.hs.delete(k); }
     list.forEach((l, i) => {
       let v = this.hs.get(l.key); const x = (i - (n - 1) / 2) * 1.32, z = n > 2 && (i === 0 || i === n - 1) ? -0.35 : 0.25;
@@ -71,6 +79,7 @@ export class Court {
   frame(dt: number, w: number, h: number) {
     this.t += dt; this.back += (this.wantBack - this.back) * (1 - Math.exp(-5 * dt)); const [px, py] = this.pad, fw = w - px, fh = h - py, tall = fw / fh < 0.9 ? 0.9 / (fw / fh) : 1;
     for (const v of this.hs.values()) { const k = 1 - Math.exp(-7 * dt); v.h.pos.x += (v.x - v.h.pos.x) * k; v.h.pos.z += (v.z - v.h.pos.z) * k; v.h.yaw = this.spin + (this.hs.size > 1 ? -v.x * 0.07 : v.m ? 0.75 : 0.12); if (v.m) { v.m.pos.copy(v.h.pos); v.m.yaw = v.h.yaw; v.m.update(dt); v.h.seat = { y: v.m.seat.y, tilt: v.m.seat.tilt, girth: v.m.girth }; } v.h.update(dt); }
+    const champ = this.cupOn && this.hs.get(this.cupOn); if (champ && this.cup) { this.cup.position.set(champ.h.pos.x, champ.h.height + 0.16 + Math.sin(this.t * 1.8) * 0.035, champ.h.pos.z); this.cup.rotation.y = this.t * 1.1; }
     this.fx = this.fx.filter((f) => { f.t += dt / (f.beam ? 2.2 : 1.3); if (f.t >= 1) { f.m.removeFromParent(); f.m.geometry.dispose(); f.m.material.dispose(); return false; } const k = Math.max(0, f.t); f.m.material.opacity = f.t < 0 ? 0 : f.beam ? Math.min(1, k * 6) * (1 - k) : 1 - k; if (f.beam) f.m.scale.set(1 + k * 0.25, 1, 1 + k * 0.25); else f.m.scale.setScalar(0.4 + (1 - (1 - k) ** 3) * 2.9); return true; });
     this.cam.aspect = w / h; this.cam.fov = 2 * Math.atan(Math.tan((30 * Math.PI) / 360) * (h / fh)) * (180 / Math.PI); const b = this.back * (this.hs.size > 1 ? Math.max(1, tall) * Math.max(1, (0.5 * this.hs.size) / (fw / fh)) : 1); this.cam.position.set(Math.sin(this.t * 0.11) * 0.35, 1.75 + b * 0.05, b); this.cam.lookAt(0, 1.02, 0); this.cam.setViewOffset(w, h, px / 2, py / 2, w, h); this.cam.updateMatrixWorld(); this.stage.update(dt, this.cam, this.o.set(0, 0, 0));
   }

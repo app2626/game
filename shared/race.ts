@@ -63,6 +63,30 @@ export function raceReward(place: number, people: number, time: number, lv: numb
   return { xp: Math.round(t.xp * k), jade: Math.round(t.jade * k), core: 0 };
 }
 
+/** ถ้วยแข่ง: แข่งต่อกันสามสนาม คะแนนตามอันดับ เริ่มจากสนามที่หัวหน้าห้องเลือก แล้วไปฉากที่หน้าตาต่างกัน */
+export const CUP = { rounds: 3, pts: [10, 7, 5, 3], rest: 12 } as const;
+const ROUTES = [[1, 2, 5], [2, 5, 4], [3, 4, 2], [4, 1, 5], [5, 4, 1]] as const;
+export const cupRoute = (stage: number): number[] => [...(ROUTES[stage - 1] ?? ROUTES[0])];
+/** places = อันดับในแต่ละสนามที่จบแล้ว 0 คือไม่ถึงเส้นชัยหรือไม่ได้ลง */
+export interface CupRow { id: number; places: number[] }
+/** n = จำนวนสนามที่จบแล้ว, rows เรียงจากคะแนนรวมสูงสุด, next = อีกกี่มิลลิวินาทีจะเริ่มสนามต่อไป (0 = ไม่ได้นับอยู่) */
+export interface Cup { n: number; route: number[]; rows: CupRow[]; next: number }
+export const cupPts = (place: number) => CUP.pts[place - 1] ?? 0;
+export const cupTotal = (r: CupRow) => r.places.reduce((a, p) => a + cupPts(p), 0);
+/** คะแนนเท่ากัน ใครเข้าก่อนในสนามล่าสุดได้อันดับดีกว่า */
+export const cupSort = (rows: CupRow[]): CupRow[] => { const late = (r: CupRow) => r.places.at(-1) || 99; return [...rows].sort((a, b) => cupTotal(b) - cupTotal(a) || late(a) - late(b) || a.id - b.id); };
+/** โบนัสตอนจบถ้วย รวมสามสนามแล้วแชมป์ได้เท่าล้มบอสหนึ่งรอบ แต่ไม่มีแก่น */
+export function cupReward(place: number, people: number, total: number, lv: number): Reward {
+  const t = TIERS[tierMax(lv) - 1], k = !total ? 0 : people < 2 ? 0.1 : [0.34, 0.22, 0.14, 0.08][Math.max(0, Math.min(3, place - 1))]; return { xp: Math.round(t.xp * k), jade: Math.round(t.jade * k), core: 0 };
+}
+/** ตรวจข้อมูลถ้วยที่มาจากเครื่องหัวหน้าห้อง */
+export function cleanCup(v: unknown): Cup | null {
+  const c = v as Cup | null, int = (n: unknown, lo: number, hi: number) => typeof n === 'number' && Number.isInteger(n) && n >= lo && n <= hi;
+  if (!c || typeof c !== 'object' || !int(c.n, 0, CUP.rounds) || !Array.isArray(c.route) || c.route.length !== CUP.rounds || !c.route.every((s) => int(s, 1, ROUTES.length)) || typeof c.next !== 'number' || !(c.next >= 0 && c.next <= 60_000) || !Array.isArray(c.rows) || c.rows.length > 8) return null;
+  if (!c.rows.every((r) => r && int(r.id, 1, 99) && Array.isArray(r.places) && r.places.length === c.n && r.places.every((p) => int(p, 0, 8)))) return null;
+  return { n: c.n, route: [...c.route], rows: c.rows.map((r) => ({ id: r.id, places: [...r.places] })), next: c.next };
+}
+
 interface Racer {
   id: number; cls: ClassId; bot: boolean; auto: boolean; x: number; z: number; r: number; leg: number; qi: number; dashUntil: number; tripUntil: number; tripAt: number; safeUntil: number; pace: number;
   budget: number; fix: number; time: number; gone: boolean; moving: number; /** AI จะเร่งครั้งถัดไปได้เมื่อไร */ mood: number;
