@@ -5,6 +5,7 @@ import { bakeSky, disposeAll, fbm, horizon, mat4, merge, noise, puff, rng, rockG
 import { mason } from './mason';
 import { cloudTex } from './peak';
 import { edge, gateMesh, seeThrough, type Valley } from './valley';
+import { groundMist } from './atmos';
 
 const dummy = new T.Object3D(), col = new T.Color(), LAVA = -1.35;
 /** ค่ายริมทาง: ฝั่ง และตำแหน่งตามทาง ตลิ่งตรงนั้นกว้างพอวางเต็นท์ */
@@ -36,7 +37,7 @@ function dead(seed: number) {
 /** หุบเหวลาวายามค่ำคืน: ทางหินดำกลางทะเลลาวา มีค่ายทหารอสูรริมทาง ภูเขาไฟ และน้ำตกลาวา */
 export function buildLava(r: T.WebGLRenderer, q: Quality): Valley {
   const focusD = { value: 9 }, group = new T.Group(), rnd = rng(613), u = { t: { value: 0 } }, sunDir = new T.Vector3(-0.42, 0.72, -0.36);
-  group.add(bakeSky(r, { top: '#0c0b24', mid: '#33183c', low: '#a2432a', sun: new T.Vector3(0.42, 0.42, -0.8), sunColor: '#ff7a3a', cloud: '#5a2434', mountFar: '#5c2a38', mountNear: '#20131f', sea: '#ff6a1e', stars: 0.7, moon: 0, peaks: 0.8 }, q));
+  group.add(bakeSky(r, { top: '#120d3c', mid: '#4a1c58', low: '#c2502e', sun: new T.Vector3(0.42, 0.42, -0.8), sunColor: '#ff7a3a', cloud: '#5a2434', mountFar: '#5c2a38', mountNear: '#20131f', sea: '#ff6a1e', stars: 0.7, moon: 0, peaks: 0.8 }, q));
   const fog = new T.Fog('#48222f', 30, 150), hemi = new T.HemisphereLight('#a9a2ea', '#d2623a', 2), sun = new T.DirectionalLight('#cfd2ff', 1.9); sun.position.copy(sunDir).multiplyScalar(40); group.add(hemi, sun, sun.target);
   if (q) { sun.castShadow = true; sun.shadow.mapSize.setScalar(q === 2 ? 2048 : 1024); const c = sun.shadow.camera; c.left = c.bottom = -17; c.right = c.top = 17; c.near = 5; c.far = 85; sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; sun.shadow.radius = 3; }
   // ---- ทะเลลาวา: แผ่นเปลือกดำลอยบนของเหลวร้อน ----
@@ -104,6 +105,7 @@ export function buildLava(r: T.WebGLRenderer, q: Quality): Valley {
   // ---- ถ่านไฟลอยขึ้น ----
   const N = [90, 200, 320][q], fl = new T.InstancedBufferGeometry(); fl.index = pl.index; fl.attributes.position = pl.attributes.position; const sd = new Float32Array(N * 4); for (let i = 0; i < sd.length; i++) sd[i] = rnd(); fl.setAttribute('s', new T.InstancedBufferAttribute(sd, 4)); fl.instanceCount = N;
   const fu = { t: u.t, c: { value: new T.Vector3() } }, ember = new T.Mesh(fl, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: fu, vertexShader: 'attribute vec4 s; uniform float t; uniform vec3 c; varying float a; varying vec2 u; void main(){ u = position.xy * 2.; vec3 b = vec3(28., 13., 28.); vec3 p = s.xyz * b + vec3(sin(t * .8 + s.w * 40.) * .9 + t * .4, t * (.7 + s.w * 1.1), cos(t * .6 + s.x * 30.) * .8); p = mod(p - c, b) - b * vec3(.5, .2, .5) + c; a = smoothstep(1.5, 4., distance(p, c)) * (.55 + .45 * sin(t * (3. + s.w * 5.) + s.y * 40.)); vec4 v = viewMatrix * vec4(p, 1.); v.xy += position.xy * (.035 + s.w * .055); gl_Position = projectionMatrix * v; }', fragmentShader: 'varying float a; varying vec2 u; void main(){ float d = smoothstep(1., .1, length(u)); gl_FragColor = vec4(mix(vec3(1., .3, .05), vec3(1., .8, .4), d * d) * a * d, 1.); }' })); ember.frustumCulled = false; ember.renderOrder = 6; group.add(ember);
+  group.add(groundMist(u, q, { y: shore, at: () => ['#8a3f6a', 0.34] }));
   const gate = gateMesh(u); group.add(gate); let gz = NaN, ga = 0; const v = new T.Vector3();
   const sight = horizon(group);
   return {

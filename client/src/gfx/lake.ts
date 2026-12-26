@@ -4,7 +4,8 @@ import { wind } from './cloth';
 import { bakeSky, disposeAll, fbm, horizon, mat4, merge, noise, puff, rng, rockGeo, sstep, type Quality } from './env';
 import { mason } from './mason';
 import { toon } from './toon';
-import { edge, gateMesh, leafTex, maple, seeThrough, windy, type Valley } from './valley';
+import { blossomTex, groundMist, meadow } from './atmos';
+import { edge, gateMesh, maple, seeThrough, windy, type Valley } from './valley';
 
 const dummy = new T.Object3D(), col = new T.Color();
 /** ความสูงของกองหิมะ ตรงทางเดินอยู่ใต้ผิวน้ำแข็ง (y = 0) */
@@ -43,9 +44,9 @@ function pine() {
 /** ทะเลสาบจันทร์เยือกแข็ง: ทางเดินน้ำแข็งสะท้อนฟ้า กองหิมะ ต้นเหมยหิมะ และผลึกน้ำแข็ง */
 export function buildLake(r: T.WebGLRenderer, q: Quality): Valley {
   const focusD = { value: 9 }, group = new T.Group(), rnd = rng(131), u = { t: { value: 0 } }, sunDir = new T.Vector3(-0.5, 0.72, -0.32), moon = new T.Vector3(0.1, 0.36, -0.93);
-  const dome = bakeSky(r, { top: '#0a1238', mid: '#274a92', low: '#86aee6', sun: moon, sunColor: '#8fb8ff', cloud: '#7f9fd8', mountFar: '#7698d2', mountNear: '#27396f', sea: '#5478b8', stars: 1, moon: 2.1, peaks: 0.62 }, q); group.add(dome); const sky = (dome.material as T.ShaderMaterial).uniforms.m.value as T.Texture;
-  const fog = new T.Fog('#7b9fd8', 30, 150);
-  group.add(new T.HemisphereLight('#d3e2ff', '#7d8cc4', 2.35)); const sun = new T.DirectionalLight('#e6eeff', 2.1); sun.position.copy(sunDir).multiplyScalar(40); group.add(sun, sun.target); const warm = new T.DirectionalLight('#ffd9c4', 0.55); warm.position.set(8, 6, 14); group.add(warm);
+  const dome = bakeSky(r, { top: '#0a1550', mid: '#2c56b8', low: '#b9a8ee', sun: moon, sunColor: '#8fb8ff', cloud: '#7f9fd8', mountFar: '#7698d2', mountNear: '#27396f', sea: '#5478b8', stars: 1, moon: 2.1, peaks: 0.62 }, q); group.add(dome); const sky = (dome.material as T.ShaderMaterial).uniforms.m.value as T.Texture;
+  const fog = new T.Fog('#8f9fe0', 28, 145);
+  group.add(new T.HemisphereLight('#d3e2ff', '#6f7fc4', 1.8)); const sun = new T.DirectionalLight('#dfe6ff', 1.75); sun.position.copy(sunDir).multiplyScalar(40); group.add(sun, sun.target); const warm = new T.DirectionalLight('#ffd9c4', 0.55); warm.position.set(8, 6, 14); group.add(warm);
   if (q) { sun.castShadow = true; sun.shadow.mapSize.setScalar(q === 2 ? 2048 : 1024); const c = sun.shadow.camera; c.left = c.bottom = -17; c.right = c.top = 17; c.near = 5; c.far = 85; sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; sun.shadow.radius = 3; }
   // ---- ผิวน้ำแข็ง ----
   const iceM = new T.MeshLambertMaterial(); iceM.onBeforeCompile = (s) => {
@@ -68,10 +69,11 @@ export function buildLake(r: T.WebGLRenderer, q: Quality): Valley {
   /** ด้านหลังลานเปิดโล่งให้เห็นจันทร์ */
   const view = (x: number, z: number) => z < ARENA.z - 8 && Math.abs(x - ARENA.x) < 13 + (ARENA.z - z) * 0.5, center = (z: number) => pathX(Math.max(ARENA.z, Math.min(START_Z, z)));
   // ---- ต้นเหมยหิมะและต้นสน ----
-  const lt = leafTex(), leafM = seeThrough(windy(new T.MeshLambertMaterial({ map: lt, alphaTest: 0.45, side: T.DoubleSide, vertexColors: true, emissive: '#22335c', emissiveMap: lt }), 0.012, 'leaf', u), focusD), barkM = seeThrough(new T.MeshLambertMaterial({ vertexColors: true }), focusD), tints = ['#f3f7ff', '#cfe0ff', '#ffd9ea', '#e6dcff', '#ffc4de', '#dcecff'].map((c) => new T.Color(c)), spots: [number, number][] = [];
+  const lt = blossomTex(), leafM = seeThrough(windy(new T.MeshLambertMaterial({ map: lt, alphaTest: 0.4, side: T.DoubleSide, vertexColors: true, emissive: '#4a3a78', emissiveMap: lt }), 0.012, 'leaf', u), focusD), barkM = seeThrough(new T.MeshLambertMaterial({ vertexColors: true }), focusD), tints = ['#ffb3dc', '#d9b8ff', '#ff9fd0', '#e6dcff', '#ffc4de', '#b9c8ff'].map((c) => new T.Color(c)), spots: [number, number][] = [];
   for (let i = 0; i < 1240 && spots.length < (q ? 108 : 66); i++) { const z = 24 + LEAD - rnd() * (158 + LEAD), sd = rnd() < 0.5 ? -1 : 1, x = center(z) + sd * (8.5 + Math.pow(rnd(), 1.4) * 26 + (Math.abs(z - ARENA.z) < 21 ? 12 : 0)), d = edge(x, z); if (d < 2 || snow(x, z) < 0.35 || view(x, z) || spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < 4)) continue; spots.push([x, z]); }
   for (let v = 0; v < 2; v++) { const t = maple(31 + v * 7, q === 2 ? 34 : q ? 26 : 17), ms: T.Matrix4[] = [], cs: T.Color[] = []; spots.forEach(([x, z], i) => { if (i % 3 !== v) return; ms.push(mat4(x, snow(x, z) - 0.1, z, 0, rnd() * 6.28, 0, 0.95 + rnd() * 0.65)); cs.push(tints[(rnd() * tints.length) | 0]); }); place(t.trunk, barkM, ms); const l = place(t.leaves, leafM, ms, cs); if (q) l.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: lt, alphaTest: 0.45, side: T.DoubleSide }); l.receiveShadow = false; }
   place(pine(), barkM, spots.filter((_, i) => i % 3 === 2).map(([x, z]) => mat4(x, snow(x, z) - 0.2, z, 0, rnd() * 6.28, 0, 1 + rnd() * 0.75)));
+  { const f = meadow({ n: [170, 420, 700][q], y: snow, edge, where: () => 0.8, seed: 47, size: 0.85, low: 0.05, tip: '#ffffff', base: '#8fd0ff', stem: '#6f93d8', glow: '#2c4684', u, focus: focusD, tints: ['#e9f3ff', '#cfe0ff', '#ffd4f0', '#d9ccff'] }); group.add(f, groundMist(u, q, { y: (x, z) => Math.max(0, snow(x, z)), at: () => ['#a9baf4', 0.3] })); }
   // ---- ผลึกและหิน ----
   const gem = seeThrough(toon({ color: '#fff', flat: true, rim: '#dff4ff', rimGain: 0.8, rimPower: 1.8, paint: 'diffuseColor.rgb = mix(vec3(.10,.26,.62), vec3(.50,.80,1.), smoothstep(-.1, 2.2, p.y));', lit: 'glow = vec3(.08,.30,.62) * smoothstep(-.2, 1.6, p.y);' }), focusD), gems: T.Matrix4[][] = [[], []], rocks: T.Matrix4[] = [];
   for (let i = 0; i < 360 && gems[0].length + gems[1].length < (q ? 82 : 50); i++) { const z = 14 + LEAD - rnd() * (134 + LEAD), sd = rnd() < 0.5 ? -1 : 1, x = center(z) + sd * (7 + rnd() * 13 + (Math.abs(z - ARENA.z) < 20 ? 11 : 0)), d = edge(x, z); if (d < 0.7 || d > 14 || view(x, z)) continue; gems[i % 2].push(mat4(x, Math.max(-0.1, snow(x, z)), z, (rnd() - 0.5) * 0.3, rnd() * 6, (rnd() - 0.5) * 0.3, 0.3 + rnd() * (d > 3 ? 1.1 : 0.4))); }

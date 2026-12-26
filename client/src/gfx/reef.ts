@@ -3,6 +3,7 @@ import { ARENA, LEAD, START_Z, pathHalf, pathX } from '../../../shared/world';
 import { bakeSky, disposeAll, fbm, horizon, mat4, merge, noise, puff, rng, rockGeo, sstep, type Quality } from './env';
 import { mason } from './mason';
 import { edge, gateMesh, seeThrough, windy, type Valley } from './valley';
+import { groundMist } from './atmos';
 
 const dummy = new T.Object3D(), col = new T.Color();
 const center = (z: number) => pathX(Math.max(ARENA.z, Math.min(START_Z, z)));
@@ -93,6 +94,7 @@ export function buildReef(r: T.WebGLRenderer, q: Quality): Valley {
   const N = [80, 170, 260][q], bg = quad(N, 's', 4), sd = new Float32Array(N * 4); for (let i = 0; i < sd.length; i++) sd[i] = rnd(); bg.a(sd); const bu = { t: u.t, c: { value: new T.Vector3() } }, bubble = new T.Mesh(bg.g, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: bu, vertexShader: 'attribute vec4 s; uniform float t; uniform vec3 c; varying float a; varying vec2 u; void main(){ u = position.xy * 2.; vec3 b = vec3(28., 13., 28.); vec3 p = s.xyz * b + vec3(sin(t * 1.3 + s.w * 40.) * .35, t * (.5 + s.w * .9), cos(t * 1.1 + s.x * 30.) * .35); p = mod(p - c, b) - b * vec3(.5, .2, .5) + c; a = smoothstep(1.5, 4., distance(p, c)) * smoothstep(14., 8., distance(p, c)); vec4 v = viewMatrix * vec4(p, 1.); v.xy += position.xy * (.05 + s.w * s.w * .2); gl_Position = projectionMatrix * v; }', fragmentShader: 'varying float a; varying vec2 u; void main(){ float r = length(u); if (r > 1.) discard; float e = smoothstep(.62, .95, r) * smoothstep(1., .95, r), h = smoothstep(.28, 0., length(u - vec2(-.35, .4))); gl_FragColor = vec4(vec3(.55, .95, .9) * (e * .7 + h * .8 + .05) * a, 1.); }' })); bubble.frustumCulled = false; bubble.renderOrder = 6; group.add(bubble);
   // ---- หมอกน้ำไกลๆ ----
   const n = [10, 16, 22][q], mp: [number, number, number, number][] = [], mist = new T.InstancedMesh(new T.PlaneGeometry(1, 1), add(0.2, '#58c4c0'), n); for (let i = 0; i < n; i++) { const z = 6 - (i / n) * 140; mp.push([center(z) + (i % 2 ? 1 : -1) * (17 + rnd() * 16), 2.5 + rnd() * 4, z, 16 + rnd() * 14]); } mist.frustumCulled = false; mist.renderOrder = 1; group.add(mist);
+  group.add(groundMist(u, q, { y: bed, at: () => ['#7fe6d8', 0.3] }));
   const gate = gateMesh(u); group.add(gate); let gz = NaN, ga = 0; const v = new T.Vector3(); const sight = horizon(group);
   return {
     group, fog, sun,

@@ -1,4 +1,5 @@
 /** หน้าจอการเติบโต: แถบเลเวล กล่องอัปเกรด เลือกระดับ รางวัล และรหัสเซฟ */
+import { power } from './flair';
 import { STAGES, TIERS, type ClassId } from '../../shared/data';
 import { GATES, GATE_COST, MAX_LV, MAX_W, NEW_SAVE, RANKS, atGate, breakthrough, canGrow, cleanSave, decodeSave, encodeSave, growOf, need, rewardOf, statsOf, tierMax, upgradeWeapon, weaponCost, type Reward, type Save } from '../../shared/progress';
 import { dropText } from './armory';
@@ -64,9 +65,10 @@ export function questDialog({ stage, tier, mod, race, cup, duel, duo }: Pick, go
 }
 
 /** กล่องรางวัลหลังจบรอบ */
-export function rewardBox(r: Reward, before: Save, after: Save, extra: string[] = []) {
+export function rewardBox(r: Reward, before: Save, after: Save, extra: string[] = [], cls: ClassId = 'sword') {
+  const [a, b] = [before, loadSave()].map((s) => statsOf(cls, growOf(s)).power), up = b > a && power(a, b);
   const news = [...extra, after.lv > before.lv && `เลื่อนเป็นเลเวล ${after.lv}`, tierMax(after.lv) > tierMax(before.lv) && `ปลดล็อกความยากระดับ ${tierMax(after.lv)}`, atGate(after) && 'ถึงคอขวดแล้ว ทะลวงขั้นเพื่อขึ้นเลเวลต่อ'].filter((x): x is string => !!x);
-  return el('div', 'reward', [el('div', 'purse', [before.lv < MAX_LV && el('span', 'coin', [el('b', '', `+${fmt(r.xp)}`), ' EXP']), r.jade > 0 && coin('jade', r.jade, 'ได้หยก'), r.core > 0 && coin('core', r.core, 'ได้แก่นอัคคี')]), el('div', 'lvl', [el('span', 'lv', String(after.lv)), xpBar(after)]), ...news.map((t) => el('p', 'news', t))]);
+  return el('div', 'reward', [el('div', 'purse', [before.lv < MAX_LV && el('span', 'coin', [el('b', '', `+${fmt(r.xp)}`), ' EXP']), r.jade > 0 && coin('jade', r.jade, 'ได้หยก'), r.core > 0 && coin('core', r.core, 'ได้แก่นอัคคี')]), el('div', 'lvl', [el('span', 'lv', String(after.lv)), xpBar(after)]), up, ...news.map((t) => el('p', 'news', t))]);
 }
 
 /** ส่วนรหัสเซฟในหน้าตั้งค่า */

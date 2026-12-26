@@ -4,6 +4,7 @@ import { CLASS_IDS, type ClassId } from '../../shared/data';
 import { asset } from './game';
 import { Hero } from './gfx/hero';
 import { Steed } from './gfx/mount';
+import type { Actor } from './gfx/beasts';
 import { mountOf } from '../../shared/shop';
 import { buildTerrace } from './gfx/terrace';
 import { merge, type Quality, type Stage } from './gfx/env';
@@ -37,6 +38,11 @@ export function shootGear(r: T.WebGLRenderer, cls: ClassId, set: number, up = fa
 export function shootMount(r: T.WebGLRenderer, n: number) {
   const size = r.getSize(new T.Vector2()), pr = r.getPixelRatio(), s = new T.Scene(), m = new Steed(n, 1), cam = new T.PerspectiveCamera(20, 1.25, 0.1, 20), sun = new T.DirectionalLight('#fff3df', 2.4); s.background = new T.Color(['#5d6bb0', '#8a5a6c', '#5f8f8a', '#6a5a9c'][n]); sun.position.set(1.2, 2, 3); s.add(m.group, sun, new T.HemisphereLight('#dfe8ff', '#8a7fa8', 1.9)); m.yaw = 0.8; for (let i = 0; i < 12; i++) m.update(1 / 30);
   r.setPixelRatio(1); r.setSize(200, 160, false); const y = n === 3 ? 1.32 : 1.05; cam.position.set(0.1, y + 0.35, n === 3 ? 8.6 : 7.4); cam.lookAt(0.1, y, 0); r.render(s, cam); const u = r.domElement.toDataURL('image/webp', 0.86); m.dispose(); r.setPixelRatio(pr); r.setSize(size.x, size.y, false); return u;
+}
+/** หน้าบอสในวงกลมข้างหลอดเลือด ใช้ตัวที่ปั้นไว้แล้ว ผู้เรียกต้องใส่กลับเข้าฉากเอง */
+export function shootBoss(r: T.WebGLRenderer, a: Actor, cold: boolean) {
+  const size = r.getSize(new T.Vector2()), pr = r.getPixelRatio(), s = new T.Scene(), h = a.height, cam = new T.PerspectiveCamera(24, 1, 0.1, 60), sun = new T.DirectionalLight('#fff0dc', 2.8), at = a.pos.clone(), yaw = a.yaw; s.background = new T.Color(cold ? '#33508f' : '#5a2438'); sun.position.set(2, 3, 4); a.pos.set(0, 0, 0); a.yaw = 0.45; s.add(a.group, sun, new T.HemisphereLight('#dfe8ff', '#8a6a78', 1.9)); a.update(0.02);
+  r.setPixelRatio(1); r.setSize(112, 112, false); cam.position.set(0, h * 0.95, a.radius + h * 2.6); cam.lookAt(0, h * 0.66, 0); r.render(s, cam); const u = r.domElement.toDataURL('image/webp', 0.86); a.pos.copy(at); a.yaw = yaw; a.group.removeFromParent(); r.setPixelRatio(pr); r.setSize(size.x, size.y, false); return u;
 }
 export interface Stand { key: string; cls: ClassId; wear: number; /** ขึ้นขี่สัตว์ให้ดู */ ride?: boolean }
 /** ลานหินเหนือเมฆ ใช้เป็นหน้าแรก ห้องรอ และหน้าสรุปผล */
