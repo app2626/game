@@ -101,12 +101,12 @@ describe('ระดับความยากและเลเวล', () => {
     say('2', { t: 'tier', n: 2 }); expect(last('1', 'room')!.tier).toBe(1); say('1', { t: 'tier', n: 4 }); expect(last('2', 'room')!.tier).toBe(2);
     say('1', { t: 'tier', n: 9 }); say('1', { t: 'tier', n: 0 }); expect(last('2', 'room')!.tier).toBe(2);
     expect(last('2', 'room')!.stage).toBe(1); say('2', { t: 'stage', n: 2 }); expect(last('1', 'room')!.stage).toBe(1); say('1', { t: 'stage', n: 2 }); expect(last('2', 'room')!.stage).toBe(2);
-    say('1', { t: 'stage', n: 6 }); say('1', { t: 'stage', n: 0 }); expect(last('2', 'room')!.stage).toBe(2);
+    say('1', { t: 'stage', n: 7 }); say('1', { t: 'stage', n: 0 }); expect(last('2', 'room')!.stage).toBe(2);
     say('1', { t: 'bye' }); expect(last('2', 'room')).toMatchObject({ host: 2, tier: 4 });
   });
   it('เปลี่ยนชุดแล้วทุกคนเห็น ไม่ต้องกดพร้อมใหม่ และค่าเพี้ยนเป็นชุดเริ่มต้น', () => {
     hi('1', {}); hi('2', {}); say('2', { t: 'ready', on: true }); say('2', { t: 'wear', n: 77 }); expect(last('1', 'room')!.members[1]).toMatchObject({ wear: 77, ready: true });
-    say('2', { t: 'wear', n: 1e7 }); expect(last('1', 'room')!.members.map((m) => m.wear)).toEqual([0, 0]);
+    say('2', { t: 'wear', n: 2e8 }); expect(last('1', 'room')!.members.map((m) => m.wear)).toEqual([0, 0]);
   });
   it('พลังและระดับถูกล็อกตอนเริ่ม อัปเกรดกลางรอบมีผลรอบหน้า', () => {
     hi('1', { lv: 6, st: 1, w: 2 }); say('1', { t: 'tier', n: 2 }); say('1', { t: 'start' }); const p = room.debug.sim!.debug.ps[0]; expect([p.max, p.atk]).toEqual([2016, 111]);

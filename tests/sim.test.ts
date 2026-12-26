@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Sim, inside, type Ev } from '../shared/sim';
-import { ATK_CD, BIND, BOSS, CLASSES, SHIELD_TIME, STILL, DRAGON, FOX, GOLEM, MOBS, POOL, SPEED, type ClassId } from '../shared/data';
+import { ATK_CD, BIND, BOSS, CLASSES, SHIELD_TIME, STILL, DRAGON, FOX, GOLEM, MOBS, POOL, SPEED, TORTOISE, type ClassId } from '../shared/data';
 import { ARENA, WAVES, clampWalk } from '../shared/world';
 
 const make = (cls: ClassId[] = ['sword'], seed = 1) => new Sim({ players: cls.map((c, i) => ({ id: i + 1, cls: c })), tier: 1, seed });
@@ -215,7 +215,34 @@ describe('วงเตือนและการหลบ', () => {
       q.st = 'ok'; q.hp = 1; go(s, 0.3); expect(s.result).toBeNull(); expect(s.debug.ps.every((x) => x.st === 'ok')).toBe(true);
     });
   });
-  it('ด่านที่ไม่รู้จักกลับไปเป็นด่านแรก', () => { for (const stage of [0, 6, NaN, undefined]) expect(new Sim({ players: [{ id: 1, cls: 'sword' }], tier: 1, stage, seed: 1 }).stage).toBe(1); });
+  describe('เต่าทมิฬ', () => {
+    const lab6 = (hp: number, n = 2, seed = 5) => { const s = new Sim({ players: Array.from({ length: n }, (_, i) => ({ id: i + 1, cls: 'sword' as const })), tier: 1, stage: 6, seed }); s.debug.setCleared(3); s.debug.ps.forEach((p, i) => { p.x = ARENA.x + i * 3; p.z = ARENA.z + 6; p.hp = p.max = 1e9; }); s.step(0.1); const b = s.debug.es.find((e) => e.k === 'boss')!; b.hp = b.max * hp; return { s, b }; };
+    const pearls = (s: Sim) => s.debug.es.filter((e) => e.k === 'pearl');
+    it('ทุกท่าเตือนอย่างน้อย 1.2 วินาที มีครบทุกท่า และไม่ออกนอกลาน', () => {
+      const seen = [1, 0.6, 0.3].map((hp) => { const { s, b } = lab6(hp), set = new Set<string>(); expect(s.snapshot().foe).toBe(5); for (let i = 0; i < 1500; i++) { s.step(0.1); expect(Math.hypot(b.x - ARENA.x, b.z - ARENA.z)).toBeLessThanOrEqual(ARENA.r); for (const e of s.drain()) if (e.e === 'warn' && e.id === b.id) { set.add(e.move); expect(e.dur).toBeGreaterThanOrEqual(1.2); } } return [...set].sort(); });
+      expect(seen).toEqual([['jet', 'stomp'], ['crash', 'jet', 'stomp', 'tide'], ['crash', 'jet', 'stomp', 'tide']]);
+    });
+    it('คลื่นท่วมลานเหลือช่องเสมอ คนที่ยืนรวมกันวิ่งถึงทัน และนอกช่องโดนหมด', () => {
+      const { warn, again } = TORTOISE.tide; let waves = 0;
+      for (let seed = 1; seed < 7; seed++) { const { s } = lab6(0.6, 1, seed); for (let i = 0; i < 1200; i++) { const p = s.debug.ps[0]; s.step(0.1); const f = s.drain().filter((e) => e.e === 'warn' && e.move === 'tide') as Extract<Ev, { e: 'warn' }>[]; if (!f.length) continue; waves++; expect(f).toHaveLength(2); const safe = (x: number, z: number) => !f.some((e) => inside(e.shape, x, z, 0.1)); let near = 99, out = 0;
+        for (let a = 0; a < 6.28; a += 0.05) for (let d = 0; d < ARENA.r - 0.3; d += 0.4) { const x = ARENA.x + Math.sin(a) * d, z = ARENA.z + Math.cos(a) * d; if (safe(x, z)) near = Math.min(near, Math.hypot(x - p.x, z - p.z)); else out++; }
+        expect(near).toBeLessThan((Math.min(warn, again) - 0.6) * SPEED); expect(out).toBeGreaterThan(500); p.x = ARENA.x + Math.sin(i) * 14; p.z = ARENA.z + Math.cos(i) * 14; } }
+      expect(waves).toBeGreaterThan(20);
+    });
+    it('หดเข้ากระดองเมื่อเปลี่ยนช่วง ไข่มุกตามจำนวนคน ไม่ซ้อนบอส และตีบอสแทบไม่เข้า', () => {
+      for (const n of [1, 2, 3, 4]) { const { s, b } = lab6(0.6, n); for (let i = 0; i < 100 && !pearls(s).length; i++) s.step(0.1); const o = pearls(s); expect(o).toHaveLength(Math.min(4, n + 1)); for (const q of o) { expect(Math.hypot(q.x - b.x, q.z - b.z)).toBeGreaterThan(3.5); expect(Math.hypot(q.x - ARENA.x, q.z - ARENA.z)).toBeLessThan(ARENA.r - 3); }
+        const at = o.map((q) => [q.x, q.z]), p = s.debug.ps[0]; p.x = b.x; p.z = b.z + 3; p.r = Math.PI; const was = b.hp; s.act(1, 's1', Math.PI); for (let i = 0; i < 10; i++) s.step(0.05); expect(pearls(s).map((q) => [q.x, q.z])).toEqual(at.slice(-pearls(s).length)); expect(was - b.hp).toBeLessThan(p.atk * 2.5 * 2 * TORTOISE.shell.soak * 1.2); }
+    });
+    it('ทุบครบ: คลื่นถูกยกเลิกและบอสมึน เหลือกี่ลูกโดนตามนั้น', () => {
+      const run = (kill: number) => { const { s, b } = lab6(0.6, 2); for (let i = 0; i < 100 && !pearls(s).length; i++) s.step(0.1); s.drain(); const t0 = s.t; for (const q of pearls(s).slice(0, kill)) { const p = s.debug.ps[0]; q.hp = 1; p.x = q.x + 2; p.z = q.z; p.r = -Math.PI / 2; p.ready.atk = 0; s.act(1, 'atk', -Math.PI / 2); for (let i = 0; i < 4; i++) s.step(0.1); } const ev: Ev[] = s.drain(); while (s.t < t0 + 15.6) { s.step(0.1); ev.push(...s.drain()); } return { s, b, ev }; };
+      const all = run(3); expect(of(all.ev, 'shell').map((e) => e.on)).toEqual([false]); expect(of(all.ev, 'shell')[0].dur).toBe(TORTOISE.shell.stun); expect(of(all.ev, 'boom').some((e) => e.move === 'crash')).toBe(false);
+      const one = run(2), two = run(1), hit = (r: typeof one) => { const i = r.ev.findIndex((e) => e.e === 'boom' && e.move === 'crash'); return (r.ev.slice(i).find((e) => e.e === 'hurt') as Extract<Ev, { e: 'hurt' }>).v; }; expect(hit(two)).toBe(hit(one) * 2); expect(pearls(one.s)).toHaveLength(0);
+    });
+    it('Auto ไปทุบไข่มุกก่อนตีบอส เล่นคนเดียวก็ทุบทันแทบทุกครั้ง', () => {
+      for (const cls of ['sword', 'bow', 'fan', 'qin'] as const) { let ok = 0, all = 0; for (let seed = 1; seed < 9; seed++) { const s = new Sim({ players: [{ id: 1, cls }], tier: 1, stage: 6, seed }); s.debug.setCleared(3); const p = s.debug.ps[0]; p.x = ARENA.x; p.z = ARENA.z + 6; p.hp = p.max = 1e9; s.setAuto(1, true); s.step(0.1); const b = s.debug.es.find((e) => e.k === 'boss')!; b.hp = b.max * 0.6; const ev = run(s, 26); all++; if (!of(ev, 'boom').some((e) => e.move === 'crash')) ok++; } expect(ok / all, cls).toBeGreaterThan(0.8); }
+    });
+  });
+  it('ด่านที่ไม่รู้จักกลับไปเป็นด่านแรก', () => { for (const stage of [0, 7, NaN, undefined]) expect(new Sim({ players: [{ id: 1, cls: 'sword' }], tier: 1, stage, seed: 1 }).stage).toBe(1); });
   it('รูปทรงพื้นที่ถูกต้อง', () => {
     expect(inside({ s: 'fan', x: 0, z: 0, r: 5, rot: 0, half: 0.5 }, 0, 4)).toBe(true);
     expect(inside({ s: 'fan', x: 0, z: 0, r: 5, rot: 0, half: 0.5 }, 0, -4)).toBe(false);

@@ -31,6 +31,7 @@ export const TITLES: Title[] = [
   { name: 'ผู้พิชิตเก้าชั้นฟ้า', how: 'ชนะความยากระดับ 6', top: true, won: (r) => r.tier >= 6 },
   { name: 'อาชาไร้เงา', how: 'เข้าเส้นชัยที่ 1 ในโหมดแข่งควบ', raced: (r) => r.place === 1 && r.people > 1 },
   { name: 'แชมป์ถ้วยเมฆา', how: 'ได้คะแนนรวมที่ 1 ในถ้วยแข่ง 3 สนาม', top: true, raced: (r) => r.cup === 1 && r.people > 1 },
+  boss(6, 'ผู้พิชิตบาดาล'),
 ];
 const ALL = 2 ** TITLES.length - 1;
 

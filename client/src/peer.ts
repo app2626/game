@@ -28,7 +28,7 @@ const bag = (v: unknown): Bag | null => (v && typeof v === 'object' && !Array.is
 const mine = (p: Peer) => bag(p.presence.mekha);
 
 // ภาพรวมสนามแบบย่อ สถานะหนึ่งครั้งส่งได้ไม่เกิน 4 KiB
-const KINDS: EnemyKind[] = ['leaf', 'lantern', 'wolf', 'boss'], STS = ['ok', 'down', 'gone'] as const;
+const KINDS: EnemyKind[] = ['leaf', 'lantern', 'wolf', 'boss', 'pearl'], STS = ['ok', 'down', 'gone'] as const;
 export const pack = (s: Snap) => [s.t, s.left, s.wave, s.gate, s.phase, s.foe, s.orb,
   s.ps.map((p) => [p.id, CLASS_IDS.indexOf(p.cls), p.x, p.z, p.r, p.hp, p.max, STS.indexOf(p.st), p.mv, p.fix, p.rev, p.helping, p.auto, p.guard, p.pow, p.sh, p.cd.s1, p.cd.s2, p.cd.s3, p.cd.dodge, p.qi, p.form, p.ride]),
   s.es.map((e) => [e.id, KINDS.indexOf(e.k), e.x, e.z, e.r, e.hp, e.max, e.mv]), s.race ? [s.race.go, s.race.ps.map((p) => [p.id, p.leg, p.place, p.slow, p.time])] : 0];

@@ -1,7 +1,7 @@
 import { ALL_ORBS, HEAD_START, ORB, ORBS, REMOUNT, RIDE, RIDE_END, RIDE_FEAR, trailX } from './mount';
 import {
   ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GOLEM, GRACE, MOBS, POOL, REGEN, REGEN_WAIT, REVIVE_HP,
-  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, TIERS, hurtScale, partyScale, waveSize,
+  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, TIERS, TORTOISE, hurtScale, partyScale, waveSize,
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
 import { PLAIN, SKY, modOf, type Mod } from './mods';
@@ -33,6 +33,8 @@ export type Ev =
   | { e: 'bind'; id: number; dur: number }
   | { e: 'dodge'; p: number }
   | { e: 'kill'; id: number; k: EnemyKind }
+  /** เต่าทมิฬหดเข้ากระดอง (dur = เวลาที่มี) หรือโผล่ออกมา (dur = เวลาที่มึน) */
+  | { e: 'shell'; on: boolean; dur: number }
   | { e: 'down' | 'gone' | 'back'; p: number }
   | { e: 'up'; p: number; /** คนที่ช่วยชุบจนลุก */ by?: number[] }
   | { e: 'wave'; n: number }
@@ -192,11 +194,13 @@ export class Sim {
     for (const e of this.es) {
       const d = Math.hypot(e.x - p.x, e.z - p.z) - this.rad(e);
       if (d > range) continue;
-      const s = d + Math.abs(wrap(Math.atan2(e.x - p.x, e.z - p.z) - p.r)) * 2;
+      const s = d + Math.abs(wrap(Math.atan2(e.x - p.x, e.z - p.z) - p.r)) * 2 + (this.shelled(e) ? 20 : 0);
       if (s < bs) { bs = s; best = e; }
     }
     return best;
   }
+  /** บอสหดอยู่ในกระดอง ตีแทบไม่เข้าจนกว่าไข่มุกจะหมด */
+  private shelled = (e: Enemy) => e.k === 'boss' && this.es.some((o) => o.k === 'pearl');
   private rad = (e: Enemy) => (e.k === 'boss' ? BOSS.radius : MOBS[e.k].radius);
 
   private strike(p: Player, mul: number, hit: (e: Enemy) => boolean) {
@@ -205,7 +209,7 @@ export class Sim {
   private damage(p: Player, e: Enemy, mul: number) {
     if (e.hp <= 0) return;
     const crit = this.rnd() < CRIT + p.set.crit;
-    const v = Math.round(p.atk * this.mod.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (this.t < p.formUntil ? FORM.atk : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL : 1));
+    const v = Math.round(p.atk * this.mod.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (this.t < p.formUntil ? FORM.atk : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL : 1) * (this.shelled(e) ? TORTOISE.shell.soak : 1));
     e.hp -= v; p.dealt += v; p.sip += v * this.mod.leech;
     if (this.t - p.qiAt >= FORM.gap) { p.qiAt = this.t; this.gather(p, FORM.hit); }
     this.evs.push({ e: 'hit', id: e.id, v, crit, p: p.id });
@@ -213,7 +217,7 @@ export class Sim {
       this.evs.push({ e: 'kill', id: e.id, k: e.k });
       this.es = this.es.filter((o) => o !== e);
       this.queue = this.queue.filter((q) => q.owner !== e.id);
-      if (e.k === 'boss') this.bossDown();
+      if (e.k === 'boss') this.bossDown(); else if (e.k === 'pearl' && !this.es.some((o) => o.k === 'pearl')) this.unshell(TORTOISE.shell.stun);
     }
   }
   /** ล้มบอสตัวสุดท้ายคือชนะ ถ้ายังมีตัวต่อไป ทุกคนฟื้นเต็มหลอดแล้วพักสั้นๆ */
@@ -296,7 +300,7 @@ export class Sim {
       case 'bow.s3': this.later(0.9, () => this.strike(p, 9, area(5))); break;
       case 'fan.s1': for (const a of this.alive()) if (Math.hypot(a.x - x, a.z - z) <= 10) this.heal(a, p, 0.2 * this.mod.heal); break;
       case 'fan.s2':
-        for (const o of this.es) if (o.k !== 'boss' && Math.hypot(o.x - tx, o.z - tz) <= 7) { o.x += (tx - o.x) * 0.75; o.z += (tz - o.z) * 0.75; }
+        for (const o of this.es) if (o.k !== 'boss' && o.k !== 'pearl' && Math.hypot(o.x - tx, o.z - tz) <= 7) { o.x += (tx - o.x) * 0.75; o.z += (tz - o.z) * 0.75; }
         this.later(0.6, () => this.strike(p, 2, area(5)));
         break;
       case 'fan.s3': for (const a of this.alive()) { this.heal(a, p, 0.5 * this.mod.heal); a.powUntil = this.t + 8; } break;
@@ -366,7 +370,7 @@ export class Sim {
   private autopilot(p: Player, dt: number) {
     const c = CLASSES[p.cls];
     let e: Enemy | undefined, d = Infinity;
-    for (const o of this.es) { const q = Math.hypot(o.x - p.x, o.z - p.z) - this.rad(o); if (q < d) { d = q; e = o; } }
+    for (const o of this.es) { const q = Math.hypot(o.x - p.x, o.z - p.z) - this.rad(o) + (this.shelled(o) ? 99 : 0); if (q < d) { d = q; e = o; } }
     if (!e || d > 24) {
       const goal = this.cleared < WAVES.length ? WAVES[this.cleared].z : ARENA.z;
       if (p.z > goal + 1) {
@@ -402,19 +406,20 @@ export class Sim {
     if (p.hp === 0) { p.formUntil = 0; p.st = 'down'; p.rev = 0; p.helping = false; p.downAt = this.t; this.evs.push({ e: 'down', p: p.id }); }
   }
   /** ส่งหลายพื้นที่ได้ในท่าเดียว คนที่ยืนซ้อนหลายพื้นที่โดนครั้งเดียว */
-  private warn(e: Enemy, shape: Shape | Shape[], dur: number, dmg: number, move: string, after?: () => void) {
+  private warn(e: Enemy, shape: Shape | Shape[], dur: number, dmg: number | (() => number), move: string, after?: () => void) {
     const all = Array.isArray(shape) ? shape : [shape];
     for (const s of all) this.evs.push({ e: 'warn', id: e.id, shape: s, dur, move });
     e.busyUntil = Math.max(e.busyUntil, this.t + dur + 0.5);
     this.later(dur + GRACE, () => {
       for (const s of all) this.evs.push({ e: 'boom', shape: s, move });
-      for (const p of this.ps) if (all.some((s) => inside(s, p.x, p.z, 0.1))) this.hurt(p, dmg);
+      const v = typeof dmg === 'number' ? dmg : dmg();
+      for (const p of this.ps) if (all.some((s) => inside(s, p.x, p.z, 0.1))) this.hurt(p, v);
       after?.();
     }, e.id);
   }
   private spawn(k: EnemyKind, x: number, z: number): Enemy {
     const scale = partyScale(this.size);
-    const hp = Math.round((k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON, 4: GOLEM }[this.foe].hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale * (this.def.horde?.hp ?? 1)) * this.mod.foe);
+    const hp = Math.round((k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON, 4: GOLEM, 5: TORTOISE }[this.foe].hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale * (this.def.horde?.hp ?? 1)) * this.mod.foe);
     const e: Enemy = {
       id: this.nextId++, k, x, z, r: 0, hp, max: hp, dmg: this.tier.mob * (k === 'boss' ? 1 : this.def.horde?.dmg ?? 1), busyUntil: this.t + (k === 'boss' ? 2.6 : 0.8 + this.rnd()),
       target: -1, retarget: 0, mv: false, lastMove: '', slowUntil: 0,
@@ -454,7 +459,7 @@ export class Sim {
 
   private think(e: Enemy, dt: number) {
     e.mv = false;
-    if (this.t < e.busyUntil) return;
+    if (this.t < e.busyUntil || e.k === 'pearl') return;
     const p = this.pickTarget(e);
     if (!p) return;
     const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz), rot = Math.atan2(dx, dz);
@@ -464,7 +469,7 @@ export class Sim {
       const s = Math.min(v * (this.t < e.slowUntil ? BOSS_SLOW : 1) * dt, d - stop);
       e.x += Math.sin(rot) * s; e.z += Math.cos(rot) * s; e.mv = true;
     };
-    if (e.k === 'boss') return (this.foe === 4 ? this.golemThink : this.foe === 3 ? this.dragonThink : this.foe === 2 ? this.foxThink : this.bossThink).call(this, e, d, rot, walk);
+    if (e.k === 'boss') return (this.foe === 5 ? this.tortoiseThink : this.foe === 4 ? this.golemThink : this.foe === 3 ? this.dragonThink : this.foe === 2 ? this.foxThink : this.bossThink).call(this, e, d, rot, walk);
     const def = MOBS[e.k], dmg = def.dmg * e.dmg, rest = (s: number) => { e.busyUntil += s + this.rnd() * 0.8; };
     if (e.k === 'leaf') {
       if (d < 2.4) { this.warn(e, { s: 'fan', x: e.x, z: e.z, r: 3, rot, half: 0.9 }, 0.8, dmg, 'claw'); rest(0.9); } else walk(def.speed, 1.8);
@@ -634,6 +639,50 @@ export class Sim {
     }
     e.busyUntil += rest;
   }
+  /** เต่าทมิฬ: กระทืบ ลำน้ำกวาดรอบ คลื่นท่วมลานที่เหลือช่องให้ยืน และหดเข้ากระดองทุกครั้งที่เปลี่ยนช่วง */
+  private tortoiseThink(e: Enemy, d: number, rot: number, walk: (v: number, stop: number) => void) {
+    if (this.shelled(e)) return; if (this.shellDue) return this.enshell(e);
+    const m = this.tier.mob, rest = this.phase === 3 ? 0.9 : 1.1, { x, z } = e, bored = this.t - e.busyUntil > 2;
+    if (!bored && d > 15) return walk(TORTOISE.speed * 1.6, 8);
+    if (!bored && d > 7) { walk(TORTOISE.speed, 6); if (this.rnd() < 0.94) return; }
+    const opts: [string, number][] = [['stomp', d < 8 ? 3 : 0], ['jet', 2.2]]; if (this.phase >= 2) opts.push(['tide', 2]);
+    const pool = opts.filter(([k, w]) => w > 0 && k !== e.lastMove); if (!pool.length) { if (bored) e.lastMove = ''; return walk(TORTOISE.speed * 1.5, 6); }
+    let roll = this.rnd() * pool.reduce((s, o) => s + o[1], 0); const k = pool.find((o) => (roll -= o[1]) <= 0)?.[0] ?? pool[0][0]; e.lastMove = k;
+    if (k === 'stomp') this.warn(e, { s: 'circle', x: r2(x), z: r2(z), r: TORTOISE.stomp.r }, TORTOISE.stomp.warn, TORTOISE.stomp.dmg * m, 'stomp');
+    else if (k === 'jet') {
+      const { n, gap, step, warn, dmg, len, w } = TORTOISE.jet, dir = this.rnd() < 0.5 ? 1 : -1, back = this.phase === 3;
+      const spit = (i: number) => { const a = r2(wrap(rot + dir * step * (i - 1.5))); e.r = a; this.warn(e, (back ? [a, r2(wrap(a + Math.PI))] : [a]).map((q): Shape => ({ s: 'line', x: r2(x), z: r2(z), rot: q, len, w })), warn, dmg * m, 'jet'); };
+      spit(0); for (let i = 1; i < n; i++) this.later(i * gap, () => spit(i), e.id);
+      e.busyUntil = this.t + (n - 1) * gap + warn + 0.5;
+    } else {
+      const { warn, again, dmg } = TORTOISE.tide, a = r2(this.rnd() * TAU);
+      this.warn(e, this.flood(a), warn, dmg * m, 'tide', () => { this.warn(e, this.flood(r2(wrap(a + Math.PI / 2))), again, dmg * m, 'tide'); e.busyUntil += rest; }); e.busyUntil += 0.5; return;
+    }
+    e.busyUntil += rest;
+  }
+  /** น้ำท่วมลานตามทิศ rot เหลือช่องเดียวใกล้ๆ ที่ทีมยืนอยู่ จะได้วิ่งถึงทันทุกคน */
+  private flood(rot: number): Shape[] {
+    const cx = Math.cos(rot), cz = -Math.sin(rot), al = this.alive(), R = ARENA.r + 1, half = TORTOISE.tide.gap / 2;
+    const mid = al.reduce((s, p) => s + (p.x - ARENA.x) * cx + (p.z - ARENA.z) * cz, 0) / Math.max(1, al.length), o = Math.max(half - 14, Math.min(14 - half, mid + (this.rnd() * 2 - 1) * 6));
+    return [[-R, o - half], [o + half, R]].map(([a, b]): Shape => { const c = (a + b) / 2; return { s: 'line', x: r2(ARENA.x + cx * c - Math.sin(rot) * R), z: r2(ARENA.z + cz * c - Math.cos(rot) * R), rot, len: R * 2, w: r2(b - a) }; });
+  }
+  private shellDue = false;
+  /** ยิ่งคนมากไข่มุกยิ่งมาก ต้องแยกกันไป */
+  private enshell(e: Enemy) {
+    const { time, warn, dmg, at } = TORTOISE.shell, n = Math.min(4, this.size + 1); this.shellDue = false;
+    // เลือกมุมที่ไม่มีลูกไหนซ้อนกับตัวบอส
+    let a0 = 0, far = -1; for (let i = 0; i < 6; i++) { const a = this.rnd() * TAU, d = Math.min(...Array.from({ length: n }, (_, k) => Math.hypot(ARENA.x + Math.sin(a + (k * TAU) / n) * at - e.x, ARENA.z + Math.cos(a + (k * TAU) / n) * at - e.z))); if (d > far) { far = d; a0 = a; } }
+    for (let i = 0; i < n; i++) this.spawn('pearl', ARENA.x + Math.sin(a0 + (i * TAU) / n) * at, ARENA.z + Math.cos(a0 + (i * TAU) / n) * at);
+    this.evs.push({ e: 'shell', on: true, dur: time });
+    this.later(time - warn, () => this.warn(e, { s: 'circle', x: ARENA.x, z: ARENA.z, r: ARENA.r + 1 }, warn, () => dmg * this.es.filter((o) => o.k === 'pearl').length * this.tier.mob, 'crash', () => {
+      this.es = this.es.filter((o) => o.k !== 'pearl'); this.unshell(1);
+    }), e.id);
+  }
+  private unshell(rest: number) {
+    const b = this.es.find((o) => o.k === 'boss'); if (!b) return;
+    // ทุบครบก่อนเวลา: คลื่นที่กำลังชาร์จถูกยกเลิก
+    this.queue = this.queue.filter((q) => q.owner !== b.id); b.busyUntil = this.t + rest; b.lastMove = ''; this.evs.push({ e: 'shell', on: false, dur: rest });
+  }
   private pools: { x: number; z: number; r: number; until: number }[] = [];
   private spill(x: number, z: number) {
     this.pools.push({ x, z, r: POOL.r, until: this.t + POOL.time }); if (this.pools.length > POOL.max) this.pools.shift();
@@ -659,7 +708,8 @@ export class Sim {
     const f = b.hp / b.max, want = f <= BOSS.phases[1] ? 3 : f <= BOSS.phases[0] ? 2 : 1;
     if (want > this.phase) {
       this.phase = want; this.evs.push({ e: 'phase', n: want });
-      if (this.nextSummon === Infinity) this.nextSummon = this.t + 0.5;
+      if (this.foe === 5) { this.shellDue = true; this.nextSummon = this.t + TORTOISE.shell.time + 9; } // ไข่มุกมาก่อน ลูกน้องตามมาทีหลัง
+      else if (this.nextSummon === Infinity) this.nextSummon = this.t + 0.5;
     }
     if (this.t >= this.nextSummon) {
       this.nextSummon = this.t + 28;
@@ -682,6 +732,7 @@ export class Sim {
     for (const p of this.ps) {
       const v = this.pace(p); p.budget = Math.min(Math.max(p.budget, v), p.budget + v * 1.15 * dt);
       if (p.st === 'ok' && !this.mod.leech && this.t - p.hurtAt > REGEN_WAIT) p.hp = Math.min(p.max, p.hp + p.max * REGEN * dt);
+      if (p.st === 'ok' && !this.mod.leech && p.set.regen) p.hp = Math.min(p.max, p.hp + p.max * p.set.regen * dt);
       if (p.st === 'ok' && this.isAuto(p)) this.autopilot(p, dt);
       if (this.result) return;
     }
@@ -719,7 +770,7 @@ export class Sim {
   }
   private separate() {
     for (const a of this.es) {
-      if (a.k === 'boss') continue;
+      if (a.k === 'boss' || a.k === 'pearl') continue;
       for (const b of this.es) {
         if (a === b) continue;
         const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz) || 0.01, min = this.rad(a) + this.rad(b) + 0.3;

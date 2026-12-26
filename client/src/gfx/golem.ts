@@ -52,7 +52,7 @@ function parts(d: number): Part[] {
   return L;
 }
 /** ท่อเรียวไปทางปลาย */
-function taper(g: T.TubeGeometry, n: number, m: number) { const a = g.attributes.position, c = new T.Vector3(), v = new T.Vector3(); for (let i = 0; i <= n; i++) { const k = 1 - 0.85 * (i / n); c.set(0, 0, 0); for (let j = 0; j < m; j++) c.add(v.fromBufferAttribute(a, i * (m + 1) + j)); c.divideScalar(m); for (let j = 0; j <= m; j++) { v.fromBufferAttribute(a, i * (m + 1) + j).sub(c).multiplyScalar(k).add(c); a.setXYZ(i * (m + 1) + j, v.x, v.y, v.z); } } g.computeVertexNormals(); }
+export function taper(g: T.TubeGeometry, n: number, m: number) { const a = g.attributes.position, c = new T.Vector3(), v = new T.Vector3(); for (let i = 0; i <= n; i++) { const k = 1 - 0.85 * (i / n); c.set(0, 0, 0); for (let j = 0; j < m; j++) c.add(v.fromBufferAttribute(a, i * (m + 1) + j)); c.divideScalar(m); for (let j = 0; j <= m; j++) { v.fromBufferAttribute(a, i * (m + 1) + j).sub(c).multiplyScalar(k).add(c); a.setXYZ(i * (m + 1) + j, v.x, v.y, v.z); } } g.computeVertexNormals(); }
 function build(L: Part[]) {
   let n = 0; const gs = L.map((p) => { const g = (p.g.index ? p.g.toNonIndexed() : p.g.clone()).applyMatrix4(p.m); n += g.attributes.position.count; return g; });
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), c = new T.Color(); let k = 0;

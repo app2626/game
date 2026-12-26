@@ -25,8 +25,8 @@ const GANG: Quest[] = [
   { text: `ชนะภายใน ${FAST / 60} นาที`, goal: 1, jade: 100, hit: (r) => r.win && r.time <= FAST },
 ];
 const at = <T>(a: T[], d: number) => a[((d % a.length) + a.length) % a.length];
-/** ก้าวทีละ 4 สายกับด่านจะได้สลับกัน ตัวเลขนี้ต้องไม่มีตัวหารร่วมกับจำนวนข้อใน TRY ไม่งั้นจะวนไม่ครบ */
-export const questsOf = (d: number): Quest[] => [at(PLAY, d), at(TRY, d * 4), at(GANG, Math.floor(d / 2))];
+/** ก้าวทีละ 3 สายกับด่านจะได้สลับกัน ตัวเลขนี้ต้องไม่มีตัวหารร่วมกับจำนวนข้อใน TRY ไม่งั้นจะวนไม่ครบ */
+export const questsOf = (d: number): Quest[] => [at(PLAY, d), at(TRY, d * 3), at(GANG, Math.floor(d / 2))];
 
 /** อ่านจากที่เก็บในเครื่อง ค่าเพี้ยนหรือของเมื่อวานถือว่าเริ่มใหม่ */
 export function cleanDay(raw: unknown, d: number): Day {

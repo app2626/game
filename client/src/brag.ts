@@ -13,7 +13,7 @@ export interface Brag { stage: number; /** ชื่อกติกาพิเ�
 /** CX = กลางกลุ่มตัวละคร ซ้ายมือเว้นไว้ให้ข้อความ */
 const W = 1200, H = 630, CX = 785, FAR = 11.4, BODY = "'Bai Jamjuree', 'Noto Sans Thai', sans-serif", BRUSH = "Charmonman, 'Bai Jamjuree', cursive";
 /** สีของแต่ละด่าน: ฟ้าบน ฟ้าล่าง ดวงกลม ภูเขาไกล ภูเขาใกล้ เมฆ */
-const SKY = [['#7c3f5e', '#f7b46a', '#fff0c4', '#a85a50', '#6d3440', '#ffd9a0'], ['#141c4d', '#5f8fd8', '#eef6ff', '#3d5fa8', '#24397a', '#bfe0ff'], ['#2a1a4a', '#e07a5c', '#ffe7c0', '#6b3a68', '#3a2350', '#ffc9b0'], ['#3f6fc4', '#d9ecff', '#ffffff', '#7fa6dc', '#5580c0', '#ffffff'], ['#130d26', '#c2491f', '#ffd08a', '#5a2434', '#2a1622', '#ff8a4a']];
+const SKY = [['#7c3f5e', '#f7b46a', '#fff0c4', '#a85a50', '#6d3440', '#ffd9a0'], ['#141c4d', '#5f8fd8', '#eef6ff', '#3d5fa8', '#24397a', '#bfe0ff'], ['#2a1a4a', '#e07a5c', '#ffe7c0', '#6b3a68', '#3a2350', '#ffc9b0'], ['#3f6fc4', '#d9ecff', '#ffffff', '#7fa6dc', '#5580c0', '#ffffff'], ['#130d26', '#c2491f', '#ffd08a', '#5a2434', '#2a1622', '#ff8a4a'], ['#0d4a5e', '#4fc9c0', '#eafff6', '#1f7488', '#0f4558', '#a8fff0']];
 
 function backdrop(stage: number) {
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, [top, low, orb, far, near, mist] = SKY[stage - 1] ?? SKY[0];

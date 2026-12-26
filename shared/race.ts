@@ -65,7 +65,7 @@ export function raceReward(place: number, people: number, time: number, lv: numb
 
 /** ถ้วยแข่ง: แข่งต่อกันสามสนาม คะแนนตามอันดับ เริ่มจากสนามที่หัวหน้าห้องเลือก แล้วไปฉากที่หน้าตาต่างกัน */
 export const CUP = { rounds: 3, pts: [10, 7, 5, 3], rest: 12 } as const;
-const ROUTES = [[1, 2, 5], [2, 5, 4], [3, 4, 2], [4, 1, 5], [5, 4, 1]] as const;
+const ROUTES = [[1, 2, 5], [2, 5, 4], [3, 4, 2], [4, 1, 5], [5, 4, 1], [6, 1, 4]] as const;
 export const cupRoute = (stage: number): number[] => [...(ROUTES[stage - 1] ?? ROUTES[0])];
 /** places = อันดับในแต่ละสนามที่จบแล้ว 0 คือไม่ถึงเส้นชัยหรือไม่ได้ลง */
 export interface CupRow { id: number; places: number[] }

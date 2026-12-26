@@ -73,7 +73,7 @@ export function encodeSave(s: Save) { const t = ['MK5', ...[s.lv, s.st, s.w, s.x
 export function decodeSave(raw: string): Save | null {
   const p = raw.toUpperCase().replace(/\s+/g, '').split('-'), n = p.length - 1;
   // MK1 คือรหัสรุ่นก่อนมีร้านค้า MK2 ก่อนมีฉายา MK3 ก่อนมีอุปกรณ์ MK4 ดาวสูงสุด 4 ยังใช้ได้ทั้งหมด
-  if (n !== ({ MK1: 7, MK2: 9, MK3: 11, MK4: 12, MK5: 12 } as Record<string, number>)[p[0]] || p.slice(1, n).some((x) => !/^[0-9A-Z]{1,7}$/.test(x)) || sum(p.slice(0, n).join('-')) !== p[n]) return null;
+  if (n !== ({ MK1: 7, MK2: 9, MK3: 11, MK4: 12, MK5: 12 } as Record<string, number>)[p[0]] || p.slice(1, n).some((x) => !/^[0-9A-Z]{1,9}$/.test(x)) || sum(p.slice(0, n).join('-')) !== p[n]) return null;
   const [lv, st, w, xp, core, jade, own, wear, tt, tw, bag] = p.slice(1, n).map((x) => parseInt(x, 36));
   return cleanSave({ lv, st, w, xp, core, jade, own, wear, tt, tw, ...(p[0] === 'MK5' ? { bag } : { gb: bag }) } as Partial<Save>);
 }

@@ -26,9 +26,9 @@ export class RaceRun {
   scene = new T.Scene(); cam = new T.PerspectiveCamera(52, 1, 0.1, 420); hud: RaceHud; input: Input; ended = false; forms = 0; chain = { best: 0 };
   private fx: FxWorld; private track = new Track(); private orbs = new Orbs(RACE_ORBS); private ps = new Map<number, P>(); private names = new Map<number, string>(); private wears = new Map<number, number>(); private titles = new Map<number, number>(); private snap: Snap | null = null;
   private t = 0; private x = 0; private z = 0; private r = Math.PI; private fix = -1; private sentAt = 0; private sent = [0, 0, 0]; private goAt = Infinity; private count = 9; private leg = 0; private home = false; private dashEnd = -9; private asked = -9; private slowEnd = -9; private lost = 0; private qi = 0; private seen = 0; private pull = new T.Vector2();
-  private yaw = 0; private pitch = 0.3; private dist = 8.8; private free = -9; private fov = 52; private wide = 52; private cx = new T.Vector3(); private wake: { release(): Promise<void> } | null = null; private dead = false; private paused = false; private lava: boolean;
+  private yaw = 0; private pitch = 0.3; private dist = 8.8; private free = -9; private fov = 52; private wide = 52; private cx = new T.Vector3(); private wake: { release(): Promise<void> } | null = null; private dead = false; private paused = false; private lava: boolean; private sea: boolean;
   constructor(private s: Shared, private stage: Valley, private link: Link, private you: number, cls: ClassId, no: number, wear: number, leave: () => void, private sub = '') {
-    this.lava = STAGES[no - 1].foes[0] === 4; stage.night?.(false, true); stage.setGate(NaN); this.scene.add(stage.group, this.track.group, this.orbs.group); this.scene.fog = stage.fog; this.fx = new FxWorld(s.quality); this.fx.foe = STAGES[no - 1].foes[0]; this.scene.add(this.fx.group);
+    this.lava = STAGES[no - 1].foes[0] === 4; this.sea = STAGES[no - 1].foes[0] === 5; stage.night?.(false, true); stage.setGate(NaN); this.scene.add(stage.group, this.track.group, this.orbs.group); this.scene.fog = stage.fog; this.fx = new FxWorld(s.quality); this.fx.foe = STAGES[no - 1].foes[0]; this.scene.add(this.fx.group);
     this.hud = new RaceHud(s.portraits, tintOf(cls, colorOf(wear))[0], { act: (k, d) => this.press(k, d), say: (i) => link.send({ t: 'say', i }), emote: (i) => link.send({ t: 'emote', i }), leave });
     this.input = new Input(this.hud.pad, this.hud.stick, this.hud.knob, (k, d) => this.press(k, d)); this.input.on = true; this.orbs.set(1); this.fx.prewarm(); s.renderer.compile(this.scene, this.cam); music('fight');
   }
@@ -61,7 +61,7 @@ export class RaceRun {
   private event(e: Ev) {
     const fx = this.fx;
     if (e.e === 'warn') { fx.warn(e.shape, e.dur); if (this.lava) fx.meteor(e.shape.x, e.shape.z, e.dur); if (Math.hypot(e.shape.x - this.x, e.shape.z - this.z) < 26) this.near(e.shape.x, e.shape.z, 'warn', 0.7); }
-    else if (e.e === 'boom') { fx.boom(e.shape, this.lava ? 'meteor' : 'bolts', this.lava ? '#ff6a1e' : '#ffe27a'); this.near(e.shape.x, e.shape.z, this.lava ? 'big' : 'zap'); }
+    else if (e.e === 'boom') { fx.boom(e.shape, this.lava ? 'meteor' : this.sea ? 'stomp' : 'bolts', this.lava ? '#ff6a1e' : this.sea ? '#4fe0d8' : '#ffe27a'); this.near(e.shape.x, e.shape.z, this.lava || this.sea ? 'big' : 'zap'); }
     else if (e.e === 'dash') { const q = this.ps.get(e.p); if (!q) return; fx.wave(q.h.pos.x, q.h.pos.z, 3.2, q.tint, 0.4); this.near(q.x, q.z, 'dodge'); if (e.p === this.you) { this.forms++; this.dashEnd = Math.max(this.dashEnd, this.t + DASH.time - 0.15); this.slowEnd = -9; } }
     else if (e.e === 'trip') { const q = this.ps.get(e.p); if (!q) return; q.h.flash(0.7, '#ff5a4a'); q.h.play('hurt'); if (e.p === this.you) { this.slowEnd = this.t + TRIP.time - 0.1; fx.shake = Math.max(fx.shake, 0.6); sfx('hurt'); navigator.vibrate?.(50); this.hud.toast('สะดุด! เร่งอยู่จะวิ่งทะลุวงได้'); } }
     else if (e.e === 'lap') { if (e.p === this.you) { this.hud.say(e.n >= LAPS ? 'รอบสุดท้าย!' : `รอบที่ ${e.n}`, '', 1600); sfx('wave'); } }

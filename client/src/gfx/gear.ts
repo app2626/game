@@ -1,4 +1,4 @@
-/** อุปกรณ์บนตัวละคร: หมวก เกราะ และลวดลายบนอาวุธ สี่ชุดตามบอส แต่ละจุดเป็นชิ้นเดียว วาดครั้งเดียว */
+/** อุปกรณ์บนตัวละคร: หมวก เกราะ และลวดลายบนอาวุธ ห้าชุดตามบอส แต่ละจุดเป็นชิ้นเดียว วาดครั้งเดียว */
 import * as T from 'three';
 import type { ClassId } from '../../../shared/data';
 import { mat4, merge, rng } from './env';
@@ -14,6 +14,7 @@ export const STYLE: (Style & { trim: string })[] = [
   { metal: '#a9b9de', dark: '#52639f', trim: '#9a86e0', hi: hot('#a8dcff', 1.35), rim: '#f0f6ff', arm: ['#8fa2d4', '#cfdcff', '#8f9cf0'], blade: '#cfe6ff' },
   { metal: '#2a8f8c', dark: '#14465a', trim: '#e6c878', hi: hot('#7ff2e2', 1.5), rim: '#c8fff4', arm: ['#17596a', '#7fd8c8', '#e6c878'], blade: '#d2fff4' },
   { metal: '#4a4556', dark: '#262230', trim: '#c8925a', hi: hot('#ff9a48', 1.7), rim: '#ffcf9a', arm: ['#322c3c', '#8a7f92', '#ffb070'], blade: '#8d879c' },
+  { metal: '#33506e', dark: '#152a44', trim: '#f3dfe6', hi: hot('#7fd4ff', 1.45), rim: '#ffe6f2', arm: ['#1b3350', '#8fb4d8', '#f3dfe6'], blade: '#c4dcf2' },
 ];
 const mat = (s: Style) => toon({ vertexColors: true, side: T.DoubleSide, rim: s.rim, rimGain: 0.55, name: 'gear' });
 
@@ -34,6 +35,10 @@ const rock = (r: number, seed: number) => { const g = new T.IcosahedronGeometry(
 const moon = (R: number, r: number, d: number) => { const s = new T.Shape(); s.absarc(0, 0, R, -2.3, 2.3, false); s.absarc(R * 0.42, 0, R * 0.78, 1.95, -1.95, true); return new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: r, bevelThickness: r, bevelSegments: 1, curveSegments: 14 }).rotateZ(-Math.PI / 2); };
 const plate = (pts: [number, number][], d: number) => { const s = new T.Shape(pts.map(([x, y]) => new T.Vector2(x, y))); return new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.003, bevelSegments: 1 }); };
 
+/** แผ่นกระดองหกเหลี่ยมซ้อนสองชั้น หน้าหันขึ้น +y */
+const scute = (r: number, h: number, c: string, c2: T.ColorRepresentation, m: T.Matrix4): Part[] => [{ g: new T.CylinderGeometry(r * 0.78, r, h, 6), c, m }, { g: new T.CylinderGeometry(r * 0.3, r * 0.56, h * 0.7, 6).translate(0, h * 0.8, 0), c: c2, m }];
+/** คลื่นม้วนสูงราว h ปลายโค้งไปทาง +x */
+const curl = (h: number, r = h * 0.14) => horn([[-h * 0.2, 0, 0], [-h * 0.12, h * 0.55, 0], [h * 0.2, h * 0.95, 0], [h * 0.46, h * 0.74, 0], [h * 0.32, h * 0.52, 0]], r, 0.0008, 11, 5);
 /** จุดยึดบนศีรษะ: คาดหน้าผากที่ y ราว 0.15 หน้าผากอยู่ทาง +z */
 function helm(set: number, s: Style): Part[] {
   const l: Part[] = [], band = (y: number, h: number, r: number, c: T.ColorRepresentation, half = 1.75) => l.push({ g: new T.CylinderGeometry(r * 0.97, r, h, 28, 1, true, -half, half * 2), c, m: mat4(0, y, -0.004, -0.16, 0, 0, 1, 1, 1.06) });
@@ -56,6 +61,11 @@ function helm(set: number, s: Style): Part[] {
     for (const [x, h] of [[0, 0.06], [0.026, 0.044], [0.05, 0.032]] as const) { const g = new T.ConeGeometry(0.011, h, 4).scale(1, 1, 0.5), z = Math.sqrt(0.0142 - x * x); l.push({ g, c: s.metal, m: mat4(x, 0.168 + h / 2, z - 0.004, -0.2, 0, -x * 4) }); if (x) l.push({ g: flip(g), c: s.metal, m: mat4(-x, 0.168 + h / 2, z - 0.004, -0.2, 0, x * 4) }); }
     brow(new T.SphereGeometry(0.0125, 12, 9), s.hi, 0, -0.01, 0.01);
     for (let i = 0; i < 3; i++) l.push(...both(new T.ConeGeometry(0.014, 0.075 - i * 0.012, 4).scale(1, 1, 0.3), i % 2 ? s.trim : s.metal, mat4(0.122 + i * 0.002, 0.165 - i * 0.026, -0.03 - i * 0.006, -0.9 - i * 0.25, 0, -0.75)));
+  } else if (set === 4) { // มงกุฎคลื่นประดับมุก ครีบปะการังหลังหู
+    for (const [x, h] of [[0.03, 0.058], [0.062, 0.074], [0.09, 0.088]] as const) { const z = Math.sqrt(Math.max(0, 0.0146 - x * x)); l.push(...both(curl(h, h * 0.13), x === 0.062 ? s.trim : s.metal, mat4(x, 0.164, z - 0.006, -0.2, x * 9, -0.25))); }
+    brow(new T.SphereGeometry(0.0165, 14, 10), s.hi, 0, 0.012, 0.008); brow(new T.TorusGeometry(0.0205, 0.0032, 5, 18), s.trim, 0, 0.012, 0.004); brow(new T.OctahedronGeometry(0.008).scale(0.8, 1.7, 0.7), s.hi, 0, -0.018, 0.01);
+    for (const [y, z, rx, h] of [[0.176, -0.028, -0.5, 0.1], [0.148, -0.034, -0.95, 0.085], [0.12, -0.036, -1.4, 0.065]] as const) l.push(...both(new T.ConeGeometry(0.017, h, 4).scale(1, 1, 0.28).translate(0, h * 0.45, 0), y === 0.148 ? s.trim : s.metal, mat4(0.119, y, z, rx, 0, -0.62)));
+    for (const [x, y] of [[0.115, 0.122], [0.119, 0.1], [0.116, 0.08]] as const) l.push(...both(new T.SphereGeometry(0.0068, 9, 7), y === 0.1 ? s.hi : s.trim, mat4(x, y, 0.034)));
   } else { // เขาหินงองุ้มมีรอยลาวา และมงกุฎหินหัก
     const g = horn([[0.088, 0.17, 0.02], [0.145, 0.195, 0.022], [0.165, 0.255, 0.034], [0.142, 0.315, 0.052]], 0.024, 0.003, 12, 6); l.push(...both(g, s.metal));
     for (const [x, y, z, r] of [[0.128, 0.183, 0.022, 0.0205], [0.157, 0.222, 0.028, 0.0165], [0.161, 0.266, 0.038, 0.0115]] as const) l.push(...both(new T.TorusGeometry(r, 0.0028, 4, 9), s.hi, mat4(x, y, z, Math.PI / 2, 0.75 - (y - 0.183) * 9, 0)));
@@ -68,6 +78,7 @@ function helm(set: number, s: Style): Part[] {
 function pauldron(set: number, s: Style): Part[] {
   const l: Part[] = [], cap = (r: number, x: number, y: number, rz: number, c: T.ColorRepresentation) => { l.push({ g: new T.SphereGeometry(r, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.43), c, m: mat4(x, y, 0, 0, 0, -rz, 1, 1, 1.12) }, { g: new T.TorusGeometry(r * Math.sin(Math.PI * 0.43), 0.0045, 5, 24).rotateX(Math.PI / 2).translate(0, r * Math.cos(Math.PI * 0.43), 0), c: s.trim, m: mat4(x, y, 0, 0, 0, -rz, 1, 1, 1.12) }); };
   if (set === 3) { const at: [number, number, number, number][] = [[0.0, 0.045, 0, 0.052], [0.038, 0.032, 0.03, 0.036], [0.038, 0.032, -0.032, 0.036], [0.078, 0.02, 0, 0.036]]; at.forEach(([x, y, z, r], i) => l.push({ g: rock(r, 31 + i), c: i % 2 ? s.dark : s.metal, m: mat4(x, y, z, i, i * 2, 0) })); cap(0.062, 0.03, 0, 0.3, s.hi); for (const [x, z, h] of [[-0.004, 0.012, 0.085], [0.03, -0.02, 0.06]] as const) l.push({ g: new T.ConeGeometry(0.013, h, 5), c: s.dark, m: mat4(x, 0.09, z, z * 6, 0, 0.35) }); return l; }
+  if (set === 4) { cap(0.076, 0.01, 0.002, 0.16, s.dark); cap(0.06, 0.066, -0.014, 0.42, s.metal); for (const [a, t, r] of [[0, 0.0, 0.034], [0.6, 0.78, 0.027], [1.65, 0.78, 0.027], [2.7, 0.78, 0.027], [3.75, 0.78, 0.027], [4.8, 0.78, 0.027], [5.7, 0.78, 0.024]] as const) l.push(...scute(r, 0.016, s.metal, t ? s.dark : s.hi, mat4(0.01, 0.002, 0, 0, 0, -0.16, 1, 1, 1.12).multiply(new T.Matrix4().makeRotationY(a)).multiply(mat4(0, 0, 0, 0, 0, -t)).multiply(mat4(0, 0.076, 0)))); l.push({ g: curl(0.07), c: s.trim, m: mat4(-0.018, 0.074, 0.02, 0, 0.5, 0.2) }, { g: curl(0.058), c: s.trim, m: mat4(-0.016, 0.074, -0.026, 0, -0.5, 0.2) }); return l; } // กระดองเต่าขอบมุก
   for (let i = 0; i < 3; i++) cap(0.074 - i * 0.007, 0.008 + i * 0.04, 0.003 - i * 0.008, 0.16 + i * 0.1, i % 2 ? s.dark : s.metal);
   if (set === 0) for (const z of [-0.03, 0, 0.03]) l.push({ g: horn([[0.0, 0.066, z], [0.012, 0.1, z * 1.25], [0.046, 0.122, z * 1.45]], 0.0105), c: s.trim }); // กรงเล็บสามซี่
   if (set === 1) { const R = rng(9); for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2; l.push({ g: new T.ConeGeometry(0.014, 0.05, 4), c: '#dbe4f8', m: mat4(-0.014 + R() * 0.01, 0.03 + Math.cos(a) * 0.042, Math.sin(a) * 0.066, Math.sin(a) * 1.5, 0, 0.75 - Math.cos(a) * 0.5) }); } l.push({ g: moon(0.026, 0.002, 0.005), c: s.hi, m: mat4(0.03, 0.086, 0, 0, Math.PI / 2, 0) }); }
@@ -77,16 +88,16 @@ function pauldron(set: number, s: Style): Part[] {
 /** กระจกพิทักษ์ใจกับสายรัด ยึดที่อก neck คือตำแหน่งคอเทียบกับอก */
 function chest(set: number, s: Style, neck: T.Vector3, front: number): Part[] {
   const l: Part[] = [], y = neck.y;
-  const my = y - 0.098, z = front; l.push({ g: new T.CylinderGeometry(0.034, 0.038, 0.012, set === 3 ? 6 : 20).rotateX(Math.PI / 2), c: s.metal, m: mat4(0, my, z, -0.12) }, { g: new T.TorusGeometry(0.035, 0.005, 5, set === 3 ? 6 : 24), c: s.trim, m: mat4(0, my, z + 0.006, -0.12) });
+  const my = y - 0.098, z = front; l.push({ g: new T.CylinderGeometry(0.034, 0.038, 0.012, set > 2 ? 6 : 20).rotateX(Math.PI / 2), c: s.metal, m: mat4(0, my, z, -0.12) }, { g: new T.TorusGeometry(0.035, 0.005, 5, set > 2 ? 6 : 24), c: s.trim, m: mat4(0, my, z + 0.006, -0.12) });
   const em = (g: T.BufferGeometry, c: T.ColorRepresentation, x = 0, dy = 0, rz = 0) => l.push({ g, c, m: mat4(x, my + dy, z + 0.009, -0.12, 0, rz) });
-  if (set === 0) for (const x of [-0.013, 0, 0.013]) em(horn([[0, 0.02, 0], [0.004, 0, 0.004], [-0.003, -0.02, 0]], 0.005), s.hi, x); else if (set === 1) em(moon(0.019, 0.001, 0.003), s.hi); else if (set === 2) em(new T.SphereGeometry(0.018, 12, 9).scale(1, 1, 0.6), s.hi); else em(rock(0.02, 5).scale(1, 1, 0.55), s.hi);
+  if (set === 0) for (const x of [-0.013, 0, 0.013]) em(horn([[0, 0.02, 0], [0.004, 0, 0.004], [-0.003, -0.02, 0]], 0.005), s.hi, x); else if (set === 1) em(moon(0.019, 0.001, 0.003), s.hi); else if (set === 2) em(new T.SphereGeometry(0.018, 12, 9).scale(1, 1, 0.6), s.hi); else if (set === 4) { em(new T.SphereGeometry(0.015, 12, 9).scale(1, 1, 0.7), s.hi); for (let i = 0; i < 6; i++) em(new T.SphereGeometry(0.0042, 7, 5), s.trim, Math.sin(i * 1.0472) * 0.0245, Math.cos(i * 1.0472) * 0.0245); } else em(rock(0.02, 5).scale(1, 1, 0.55), s.hi);
   l.push(...both(new T.BoxGeometry(0.075, 0.009, 0.006), s.dark, mat4(0.055, my + 0.03, z - 0.012, 0, 0.45, 0.62)));
   return l;
 }
 /** เข็มขัดกับแผ่นข้างเอว ยึดที่สะโพก */
 function belt(set: number, s: Style, waist: number, rx: number, rz: number): Part[] {
   const l: Part[] = [], y = waist + 0.032; l.push({ g: new T.CylinderGeometry(1, 1.04, 0.036, 30, 1, true), c: s.dark, m: mat4(0, y, 0.012, 0, 0, 0, rx, 1, rz) }); for (const d of [-0.019, 0.019]) l.push({ g: new T.TorusGeometry(1.03, 0.034, 4, 30).rotateX(Math.PI / 2), c: s.trim, m: mat4(0, y + d, 0.012, 0, 0, 0, rx, 0.13, rz) });
-  l.push({ g: new T.CylinderGeometry(0.026, 0.026, 0.014, set === 3 ? 6 : 16).rotateX(Math.PI / 2), c: s.metal, m: mat4(0, y, 0.012 + rz * 1.05) }, { g: new T.OctahedronGeometry(0.013), c: s.hi, m: mat4(0, y, 0.02 + rz * 1.05) });
+  l.push({ g: new T.CylinderGeometry(0.026, 0.026, 0.014, set > 2 ? 6 : 16).rotateX(Math.PI / 2), c: s.metal, m: mat4(0, y, 0.012 + rz * 1.05) }, { g: new T.OctahedronGeometry(0.013), c: s.hi, m: mat4(0, y, 0.02 + rz * 1.05) });
   for (let i = 0; i < 3; i++) l.push(...both(plate([[-0.036, 0], [0.036, 0], [0.042, -0.05], [0, -0.068], [-0.042, -0.05]], 0.005), i % 2 ? s.dark : s.metal, mat4(rx + 0.022 + i * 0.013, y - 0.018 - i * 0.044, 0.012, 0, Math.PI / 2, 0).multiply(mat4(0, 0, 0, -0.3)))); 
   return l;
 }
@@ -108,6 +119,7 @@ function arms(set: number, s: Style, cls: ClassId): Part[] {
     if (set === 0) put(horn([[-0.012, -0.004, 0], [0.004, 0.02, 0], [0.03, 0.036, 0]], 0.0095, 0.001, 6, 5), i % 2 ? s.trim : s.metal); // เขี้ยวโค้ง
     else if (set === 1) put(new T.OctahedronGeometry(0.012).scale(0.8, 2.2, 0.8), i % 3 ? s.metal : s.hi, mat4(0, 0.014, 0, 0, 0, (i % 2 ? 1 : -1) * 0.3)); // ผลึกน้ำแข็ง
     else if (set === 2) put(new T.ConeGeometry(0.015, 0.05, 4).scale(1, 1, 0.3), i % 2 ? s.trim : s.metal, mat4(0.006, 0.014, 0, 0, 0, -0.75)); // ครีบมังกร
+    else if (set === 4) { if (i % 2) put(new T.SphereGeometry(0.0095, 10, 7), s.trim, mat4(0, 0.006, 0)); else put(curl(0.034, 0.0068), s.metal); } // คลื่นสลับมุก
     else { put(rock(0.017, 50 + i).scale(1.3, 0.9, 0.9), i % 2 ? s.metal : s.dark); put(new T.OctahedronGeometry(0.0085), s.hi, mat4(0.012, 0.012, 0)); } // หินมีไส้ลาวา
   });
   for (const { m, k } of crest) {
@@ -115,6 +127,7 @@ function arms(set: number, s: Style, cls: ClassId): Part[] {
     if (set === 0) { put(new T.SphereGeometry(0.018, 10, 8).scale(1.15, 0.9, 0.7), s.metal); put(horn([[0.012, 0, 0], [0.034, 0.012, 0], [0.036, 0.042, 0]], 0.008, 0.001, 7, 5), s.trim, 0.002); put(new T.OctahedronGeometry(0.007), s.hi, 0, 0, 0.013); }
     else if (set === 1) { put(moon(0.026, 0.0015, 0.005), s.metal, 0, 0, -0.003); put(new T.OctahedronGeometry(0.009).scale(0.8, 1.5, 0.8), s.hi, 0, 0.006); }
     else if (set === 2) { put(new T.SphereGeometry(0.0135, 12, 9), s.hi); put(horn([[0.008, -0.004, 0], [0.032, 0.0, 0], [0.044, 0.026, 0], [0.034, 0.05, 0]], 0.007, 0.001, 9, 5), s.trim, 0.002); }
+    else if (set === 4) { put(new T.CylinderGeometry(0.021, 0.026, 0.012, 6).rotateX(Math.PI / 2), s.metal); put(new T.SphereGeometry(0.0125, 12, 9), s.hi, 0, 0, 0.007); put(curl(0.048, 0.0068), s.trim, 0.02, -0.006); }
     else { put(rock(0.023, 77), s.metal); put(rock(0.015, 78), s.dark, 0.024, 0.006); put(new T.OctahedronGeometry(0.012), s.hi, 0, 0.012, 0.008); }
   }
   return l;
@@ -122,17 +135,18 @@ function arms(set: number, s: Style, cls: ClassId): Part[] {
 
 // ---------- ชิ้นหกดาว: ขอบเรืองแสงและมีเศษพลังลอยรอบชิ้น รวมอยู่ในผืนเดียวกับชิ้นเดิม จึงไม่เพิ่มจำนวนครั้งที่วาด ----------
 const awake = (s: Style): Style => ({ ...s, trim: s.hi, metal: '#' + new T.Color(s.metal).lerp(new T.Color(s.rim), 0.22).getHexString() });
-/** เศษพลังชี้ขึ้น +y สูงราว h: เปลวไฟ ผลึก ครีบ หิน */
+/** เศษพลังชี้ขึ้น +y สูงราว h: เปลวไฟ ผลึก ครีบ หิน คลื่น */
 function spark(set: number, h: number): T.BufferGeometry {
   if (set === 0) return horn([[0, 0, 0], [h * 0.16, h * 0.4, 0], [h * 0.02, h, 0]], h * 0.15, 0.0006, 7, 5);
   if (set === 1) return new T.OctahedronGeometry(h * 0.5).scale(0.34, 1, 0.34).translate(0, h * 0.5, 0);
   if (set === 2) return new T.ConeGeometry(h * 0.2, h, 4).scale(1, 1, 0.34).translate(0, h * 0.5, 0);
+  if (set === 4) return curl(h, h * 0.13);
   return rock(h * 0.34, Math.round(h * 1000)).scale(0.8, 1.35, 0.8).translate(0, h * 0.46, 0);
 }
 /** รัศมีหลังศีรษะ */
 function crown(set: number, s: Style): Part[] {
   const l: Part[] = [], n = 9, R = 0.19, at = mat4(0, 0.13, -0.13, -0.14);
-  for (let i = 0; i < n; i++) { const t = i / (n - 1) - 0.5, a = t * 2.7, k = 1 - Math.abs(t) * 0.8, big = i % 2 === 0; const m = at.clone().multiply(mat4(0, 0, 0, 0, 0, -a)).multiply(mat4(0, R + (big ? 0 : 0.012), 0)); const g = spark(set, (big ? 0.095 : 0.055) * k); l.push({ g: t < 0 && set === 0 ? flip(g) : g, c: big ? s.hi : set === 3 ? s.dark : s.rim, m }); }
+  for (let i = 0; i < n; i++) { const t = i / (n - 1) - 0.5, a = t * 2.7, k = 1 - Math.abs(t) * 0.8, big = i % 2 === 0; const m = at.clone().multiply(mat4(0, 0, 0, 0, 0, -a)).multiply(mat4(0, R + (big ? 0 : 0.012), 0)); const g = spark(set, (big ? 0.095 : 0.055) * k); l.push({ g: t < 0 && (set === 0 || set === 4) ? flip(g) : g, c: big ? s.hi : set === 3 ? s.dark : s.rim, m }); }
   const arc = (r: number, w: number, c: T.ColorRepresentation) => l.push({ g: new T.TorusGeometry(r, w, 4, 40, 3.1).rotateZ(Math.PI / 2 - 1.55), c, m: at }); arc(R - 0.012, 0.0032, s.hi); arc(R - 0.026, 0.0016, s.rim);
   return l;
 }

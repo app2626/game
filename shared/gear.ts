@@ -4,14 +4,15 @@ import { MOUNTS } from './mount';
 import type { Book } from './record';
 
 /** ผลของการใส่ครบสามชิ้นจากชุดเดียวกัน */
-export interface SetBonus { crit: number; cd: number; qi: number; hurt: number }
-export const NO_BONUS: Readonly<SetBonus> = { crit: 0, cd: 1, qi: 1, hurt: 1 };
+export interface SetBonus { crit: number; cd: number; qi: number; hurt: number; /** ส่วนของเลือดที่ฟื้นเองต่อวินาที */ regen: number }
+export const NO_BONUS: Readonly<SetBonus> = { crit: 0, cd: 1, qi: 1, hurt: 1, regen: 0 };
 /** ลำดับห้ามสลับ เซฟเก็บเป็นตำแหน่ง */
 export const SETS: { name: string; short: string; stage: number; text: string; bonus: SetBonus }[] = [
   { name: 'พยัคฆ์เถ้าอัคคี', short: 'พยัคฆ์', stage: 1, text: 'โอกาสตีคริติคอล +6%', bonus: { ...NO_BONUS, crit: 0.06 } },
   { name: 'จิ้งจอกจันทรา', short: 'จิ้งจอก', stage: 2, text: 'ทักษะฟื้นเร็วขึ้น 8%', bonus: { ...NO_BONUS, cd: 0.92 } },
   { name: 'มังกรอัสนี', short: 'มังกร', stage: 4, text: 'ปราณร่างเซียนเต็มเร็วขึ้น 20%', bonus: { ...NO_BONUS, qi: 1.2 } },
   { name: 'ศิลาอเวจี', short: 'ศิลา', stage: 5, text: 'รับดาเมจน้อยลง 8%', bonus: { ...NO_BONUS, hurt: 0.92 } },
+  { name: 'เต่าทมิฬบาดาล', short: 'บาดาล', stage: 6, text: 'ฟื้นเลือดเองตลอดแม้กำลังสู้ 3% ทุก 10 วินาที', bonus: { ...NO_BONUS, regen: 0.003 } },
 ];
 /** ต่อหนึ่งดาว */
 export const SLOTS = [{ name: 'หมวก', hp: 0.02, atk: 0 }, { name: 'เกราะ', hp: 0.03, atk: 0 }, { name: 'อาวุธ', hp: 0, atk: 0.025 }];
@@ -27,28 +28,30 @@ const pos = (set: number, slot: number) => B ** (set * LN + slot);
 export const starOf = (bag: number, set: number, slot: number) => Math.floor(bag / pos(set, slot)) % B;
 const withStar = (bag: number, set: number, slot: number, n: number) => bag + (n - starOf(bag, set, slot)) * pos(set, slot);
 export const cleanBag = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= BAG_MAX ? v : 0);
-/** ถุงรุ่นที่ดาวสูงสุด 4 ใช้เลขฐาน 5 แปลงมาเป็นแบบปัจจุบัน */
-export function oldBag(v: unknown) { if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v >= 5 ** PIECES) return 0; let n = 0; for (let i = 0; i < PIECES; i++) n += (Math.floor(v / 5 ** i) % 5) * B ** i; return n; }
+/** ถุงรุ่นที่ดาวสูงสุด 4 มี 12 ชิ้น ใช้เลขฐาน 5 แปลงมาเป็นแบบปัจจุบัน */
+export function oldBag(v: unknown) { if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v >= 5 ** 12) return 0; let n = 0; for (let i = 0; i < 12; i++) n += (Math.floor(v / 5 ** i) % 5) * B ** i; return n; }
 export function bagCount(bag: number) { let n = 0; for (let s = 0; s < SN; s++) for (let l = 0; l < LN; l++) if (starOf(bag, s, l)) n++; return n; }
 
 // ---------- สิ่งที่ใส่อยู่: ต่อท้ายเลขชุดและสีใน shop.ts เพื่อนในห้องจึงเห็นโดยไม่ต้องส่งอะไรเพิ่ม ----------
 const BASE = 324, HIDE = BASE * 125;
+/** ชิ้นหกดาวตื่นพลัง หน้าตาเปลี่ยน จดเป็นบิตต่อท้ายสัตว์ขี่ ช่องละบิต คิดจากถุงเสมอ */
+export const LIT = HIDE * 2 * MOUNTS.length;
+/** ชุดที่ 5 ขึ้นไปล้นหลักฐาน 5 เดิม จดส่วนเกินเป็นบิตต่อท้าย ช่องละบิต เซฟเก่าจึงอ่านได้เหมือนเดิม (ใช้ได้ถึง 9 ชุด) */
+const MORE = LIT * 8, more = (wear: number, slot: number) => Math.floor(wear / MORE / 2 ** slot) % 2;
 /** ชุดที่ใส่ในช่องนี้ นับจาก 1 ส่วน 0 คือไม่ใส่ */
-export const gearOf = (wear: number, slot: number) => Math.floor(wear / (BASE * 5 ** slot)) % 5;
-export const withGear = (wear: number, slot: number, set1: number) => wear + (set1 - gearOf(wear, slot)) * BASE * 5 ** slot;
+export const gearOf = (wear: number, slot: number) => (Math.floor(wear / (BASE * 5 ** slot)) % 5) + 5 * more(wear, slot);
+export const withGear = (wear: number, slot: number, set1: number) => wear + ((set1 % 5) - (gearOf(wear, slot) % 5)) * BASE * 5 ** slot + (Math.floor(set1 / 5) - more(wear, slot)) * MORE * 2 ** slot;
 /** ซ่อนไว้ให้เห็นชุดเต็มๆ พลังยังอยู่ */
 export const hidden = (wear: number) => Math.floor(wear / HIDE) % 2 === 1;
 export const withHidden = (wear: number, on: boolean) => wear + (+on - +hidden(wear)) * HIDE;
 /** ชิ้นที่ต้องวาด */
 export const seen = (wear: number, slot: number) => (hidden(wear) ? 0 : gearOf(wear, slot));
-/** ชิ้นหกดาวตื่นพลัง หน้าตาเปลี่ยน จดเป็นบิตต่อท้ายสัตว์ขี่ ช่องละบิต คิดจากถุงเสมอ */
-export const LIT = HIDE * 2 * MOUNTS.length;
 export const lit = (wear: number, slot: number) => !!seen(wear, slot) && Math.floor(wear / LIT / 2 ** slot) % 2 === 1;
-export function shine(bag: number, wear: number) { wear %= LIT; let b = 0; for (let l = 0; l < LN; l++) { const s = gearOf(wear, l); if (s && starOf(bag, s - 1, l) >= MAX_STAR) b += 2 ** l; } return wear + b * LIT; }
+export function shine(bag: number, wear: number) { const top = Math.floor(wear / MORE) * MORE; let b = 0; for (let l = 0; l < LN; l++) { const s = gearOf(wear, l); if (s && starOf(bag, s - 1, l) >= MAX_STAR) b += 2 ** l; } return top + (wear % LIT) + b * LIT; }
 /** ถอดชิ้นที่ไม่มีในถุง */
 export function honestGear(bag: number, wear: number) { for (let l = 0; l < LN; l++) { const s = gearOf(wear, l); if (s && !starOf(bag, s - 1, l)) wear = withGear(wear, l, 0); } return shine(bag, wear); }
 
-// ---------- พลัง: เลขเดียวที่ส่งให้ห้อง ช่องละ 0–24 ----------
+// ---------- พลัง: เลขเดียวที่ส่งให้ห้อง ช่องละ 0–30 ----------
 const C = SN * MAX_STAR + 1;
 export const POWER_MAX = C ** LN - 1;
 export function powerOf(bag: number, wear: number) { let v = 0; for (let l = 0; l < LN; l++) { const s = gearOf(wear, l), n = s ? starOf(bag, s - 1, l) : 0; if (n) v += ((s - 1) * MAX_STAR + n) * C ** l; } return v; }

@@ -2,7 +2,8 @@
 export type ClassId = 'sword' | 'bow' | 'fan' | 'qin';
 export type SkillKey = 's1' | 's2' | 's3';
 export type ActKey = 'atk' | SkillKey | 'dodge' | 'form';
-export type MobKind = 'leaf' | 'lantern' | 'wolf';
+/** pearl = ไข่มุกพลังของเต่าทมิฬ อยู่กับที่และไม่โจมตี */
+export type MobKind = 'leaf' | 'lantern' | 'wolf' | 'pearl';
 export type EnemyKind = MobKind | 'boss';
 
 export interface SkillDef { name: string; cd: number; hint: string }
@@ -76,6 +77,7 @@ export const MOBS: Record<MobKind, MobDef> = {
   leaf: { name: 'ภูตใบไม้', hp: 800, dmg: 24, speed: 3.4, radius: 0.6 },
   lantern: { name: 'ภูตโคมไฟ', hp: 600, dmg: 28, speed: 2.6, radius: 0.6 },
   wolf: { name: 'หมาป่าหิน', hp: 1100, dmg: 45, speed: 4.2, radius: 0.9 },
+  pearl: { name: 'ไข่มุกพลัง', hp: 300, dmg: 0, speed: 0, radius: 1.1 },
 };
 export const BOSS = {
   name: 'พยัคฆ์เถ้าอัคคี', hp: 28600, speed: 4.2, radius: 2.4,
@@ -122,10 +124,22 @@ export const GOLEM = {
 };
 /** บ่อลาวาที่ค้างบนลาน: ยืนแช่แล้วโดนเป็นจังหวะ */
 export const POOL = { r: 2.6, time: 7, dmg: 40, every: 0.8, max: 8 };
+/** เต่าทมิฬ เน้นแยกกันทำงาน: ลำน้ำกวาดรอบตัว คลื่นใหญ่ที่เหลือช่องให้ยืน และหดเข้ากระดองจนกว่าจะทุบไข่มุกครบ */
+export const TORTOISE = {
+  name: 'เต่าทมิฬเจ้าบาดาล', hp: 23000, speed: 3.3,
+  /** กระทืบรอบตัว */
+  stomp: { warn: 1.3, dmg: 165, r: 6.8 },
+  /** ลำน้ำกวาดไปทีละก้าว n ก้าว ก้าวละ step เรเดียน ช่วงสุดท้ายงูที่หางพ่นด้านหลังด้วย ยืนใกล้โดนได้หลายก้าว */
+  jet: { warn: 1.2, dmg: 100, len: 40, w: 4, n: 6, gap: 0.5, step: 0.42 },
+  /** ท่วมทั้งลานเว้นช่องกว้าง gap แล้วซัดอีกครั้งจากด้านข้าง */
+  tide: { warn: 2.3, again: 1.9, dmg: 180, gap: 5.4 },
+  /** หดเข้ากระดองตอนเปลี่ยนช่วง: เหลือไข่มุกเมื่อหมดเวลาโดนทั้งลานตามจำนวนลูก ทุบครบบอสมึน */
+  shell: { time: 15, warn: 3, dmg: 100, soak: 0.12, stun: 4.5, at: 12 },
+};
 /** ด่านให้เลือก ทุกด่านใช้เส้นทางและลานบอสรูปเดียวกัน ต่างที่ฉาก ลำดับศัตรู และบอส */
-export type Foe = 1 | 2 | 3 | 4;
+export type Foe = 1 | 2 | 3 | 4 | 5;
 export const FOES: Record<Foe, { name: string; task: string }> = {
-  1: { name: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี' }, 2: { name: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง' }, 3: { name: DRAGON.name, task: 'ปราบมังกรเมฆาอัสนี' }, 4: { name: GOLEM.name, task: 'ปราบขุนพลศิลาอเวจี' },
+  1: { name: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี' }, 2: { name: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง' }, 3: { name: DRAGON.name, task: 'ปราบมังกรเมฆาอัสนี' }, 4: { name: GOLEM.name, task: 'ปราบขุนพลศิลาอเวจี' }, 5: { name: TORTOISE.name, task: 'ปราบเต่าทมิฬเจ้าบาดาล' },
 };
 /** foes = บอสที่ต้องสู้ตามลำดับ bonus = ตัวคูณ EXP และหยก ด่านที่ไม่มีระลอกเริ่มหน้าลานบอสเลย */
 export interface StageDef { name: string; boss: string; blurb: string; foes: Foe[]; bonus: number; waves: MobKind[][]; /** ศัตรูมาเป็นฝูง: ตัวคูณจำนวน HP และดาเมจต่อตัว */ horde?: { n: number; hp: number; dmg: number } }
@@ -135,6 +149,7 @@ export const STAGES: StageDef[] = [
   { name: 'ศึกสองอสูร', boss: 'พยัคฆ์ แล้วต่อด้วยจิ้งจอก', blurb: 'เจอบอสทันที ล้มตัวแรกแล้วพักสั้นๆ ก่อนตัวที่สองลงมา', foes: [1, 2], bonus: 1.5, waves: [] },
   { name: 'ยอดเขาเหนือเมฆ', boss: DRAGON.name, blurb: 'สายฟ้าไล่ตามและพายุทั้งลาน ขยับตลอดและวิ่งเข้าตาพายุ', foes: [3], bonus: 1, waves: [['lantern', 'leaf', 'leaf'], ['wolf', 'lantern', 'leaf'], ['wolf', 'lantern', 'wolf', 'leaf']] },
   { name: 'หุบเหวลาวาราตรี', boss: GOLEM.name, blurb: 'ศัตรูมาเป็นฝูงใหญ่ บอสทิ้งบ่อลาวาไว้บนลาน อย่ายืนแช่', foes: [4], bonus: 1, waves: [['leaf', 'leaf', 'leaf', 'lantern'], ['leaf', 'leaf', 'wolf', 'leaf', 'lantern'], ['wolf', 'leaf', 'leaf', 'lantern', 'leaf']], horde: { n: 1.7, hp: 0.5, dmg: 0.6 } },
+  { name: 'วังบาดาลมรกต', boss: TORTOISE.name, blurb: 'บอสหดเข้ากระดอง แยกกันทุบไข่มุกให้ครบก่อนหมดเวลา', foes: [5], bonus: 1, waves: [['leaf', 'lantern', 'leaf'], ['wolf', 'leaf', 'lantern'], ['wolf', 'lantern', 'wolf', 'leaf']] },
 ];
 /** ความยาก 4 ระดับ: เลเวลที่ปลดล็อก ตัวคูณศัตรู และรางวัลเมื่อชนะ */
 export const TIERS = [
