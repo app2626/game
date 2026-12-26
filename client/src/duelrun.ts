@@ -67,11 +67,11 @@ export class DuelRun {
       case 'warn': { const q = this.ps.get(e.id); if (q && q.side !== this.side) { fx.warn(e.shape, e.dur); if (Math.hypot(e.shape.x - this.x, e.shape.z - this.z) < 9) this.near(e.shape.x, e.shape.z, 'warn', 0.7); } break; }
       case 'cast': { const q = this.ps.get(e.p); if (!q) break; if (e.k === 'form') { this.ascend(q); break; } if (e.p === this.you) { if (this.t - (this.pred[e.k] ?? -9) < 1) { this.pred[e.k] = -9; break; } if (e.k !== 'dodge') this.combo = e.n; this.r = e.r; } q.r = e.r; this.show(q, e.k, e.r, e.x, e.z, e.n); break; }
       case 'hit': {
-        const q = this.ps.get(e.id); if (!q) break; const mine = e.p === this.you, me = e.id === this.you, { x, z } = q.h.pos; q.h.flash(0.7, me ? '#ff5a4a' : '#ffffff'); if (q.st === 'ok' && e.v > 90) q.h.play('hurt'); if (mine) this.chain.hit(this.t);
+        const q = this.ps.get(e.id); if (!q) break; const mine = e.p === this.you, me = e.id === this.you, { x, z } = q.h.pos; q.h.flash(e.v > 90 ? 0.7 : 0.35, me ? '#ff5a4a' : '#ffffff'); if (q.st === 'ok' && e.v > 90) q.h.play('hurt'); if (mine) this.chain.hit(this.t);
         fx.nums.show(x, 2, z, String(e.v) + (e.crit ? '!' : ''), me ? '#ff5b4f' : mine ? (e.crit ? '#ffc93a' : '#ffffff') : '#a9c6e8', me || mine ? (e.crit ? 0.58 : 0.44) : 0.26); S.burst(x, 1.1, z, mine || me ? 7 : 3, 5, e.crit ? '#ffd66b' : '#fff2d8', 0.35, 0.3);
-        if (me) this.ouch(e.v > 90 ? 0.4 : 0.2); else this.near(x, z, e.crit ? 'crit' : 'hit', mine ? 1 : 0.35); break;
+        if (me) this.ouch(e.v > 90 ? 0.4 : 0.12, e.v > 90); else this.near(x, z, e.crit ? 'crit' : 'hit', mine ? 1 : 0.35); break;
       }
-      case 'hurt': { const q = this.ps.get(e.p); if (!q) break; fx.nums.show(q.h.pos.x, 1.7, q.h.pos.z, String(e.v), '#ff8a4f', e.p === this.you ? 0.42 : 0.26); if (e.p === this.you) this.ouch(0.15); break; }
+      case 'hurt': { const q = this.ps.get(e.p); if (!q) break; fx.nums.show(q.h.pos.x, 1.7, q.h.pos.z, String(e.v), '#ff8a4f', e.p === this.you ? 0.42 : 0.26); if (e.p === this.you) this.ouch(0.15, true); break; }
       case 'heal': { const q = this.ps.get(e.p); if (!q || e.v < 12) break; fx.nums.show(q.h.pos.x, 2.1, q.h.pos.z, `+${e.v}`, '#7dffae', e.p === this.you ? 0.5 : 0.32); S.burst(q.h.pos.x, 0.8, q.h.pos.z, 10, 2.4, '#7df0b8', 0.35, 0.8, 1, 0); if (e.p === this.you) sfx('heal'); break; }
       case 'block': { const q = this.ps.get(e.p); if (!q) break; fx.nums.show(q.h.pos.x, 2.1, q.h.pos.z, `กัน ${e.v}`, '#dff08a', e.p === this.you ? 0.46 : 0.28); S.burst(q.h.pos.x, 1.1, q.h.pos.z, 8, 5, '#eaff9a', 0.35, 0.4); if (e.p === this.you) sfx('guard', 0.6); break; }
       case 'bind': { const q = this.ps.get(e.id); if (!q) break; const n = this.round; fx.bind(() => ({ x: q.h.pos.x, z: q.h.pos.z, on: q.st === 'ok' && this.round === n }), 0.6, 1.8, e.dur, '#dcf07a'); if (e.id === this.you) this.hud.toast(e.dur < PVP.slowTime ? 'โดนชะงัก!' : 'ถูกพันธนาการ เดินช้าลง กลิ้งเพื่อสลัด'); break; }
@@ -86,7 +86,9 @@ export class DuelRun {
   }
   /** ผลรวมมาถึงแล้ว ขึ้นข้อความใหญ่ก่อนไปหน้าสรุป */
   verdict(m: Extract<ServerMsg, { t: 'end' }>) { this.ended = true; this.input.on = false; if (!m.duel) return; const k = winnerOf(m.duel), a = m.duel.wins[this.side], b = m.duel.wins[this.side ? 0 : 1]; setTimeout(() => { if (this.dead) return; this.hud.say(k < 0 ? 'เสมอกัน' : k === this.side ? 'ชนะการประลอง' : 'แพ้การประลอง', `${a} – ${b}`, 4000); sfx(k === this.side ? 'win' : 'lose'); }, 1100); }
-  private ouch(sh: number) { this.hud.hurt(); this.fx.shake = Math.max(this.fx.shake, sh); sfx('hurt', 0.8); navigator.vibrate?.(25); }
+  /** ประลองโดนตีถี่มาก ขอบแดงกับสั่นจึงมีเฉพาะโดนหนัก และเว้นช่วง ไม่งั้นจอแดงค้างจนมองลานไม่เห็น */
+  private sore = 0;
+  private ouch(sh: number, big: boolean) { this.fx.shake = Math.max(this.fx.shake, sh); sfx('hurt', big ? 0.8 : 0.45); if (!big || this.t < this.sore) return; this.sore = this.t + 1.1; this.hud.hurt(); navigator.vibrate?.(25); }
   private ascend(q: P) {
     const me = q.id === this.you, { x, z } = q.h.pos, [c, l] = tintOf(q.h.cls, colorOf(q.h.wear)), fx = this.fx; q.on = true; q.h.play('form'); q.h.flash(0.8, l); fx.gain = me ? 0.75 : 0.5; fx.wave(x, z, 4, c, 0.6); fx.gain = 1; for (let i = 0; i < 20; i++) { const a = Math.random() * 6.283, r = 0.4 + Math.random() * 1.2; fx.sparks.add(x + Math.cos(a) * r, 0.1, z + Math.sin(a) * r, Math.cos(a) * 1.5, 2.5 + Math.random() * 4, Math.sin(a) * 1.5, i % 3 ? c : l, 0.5, 1); }
     this.near(x, z, 'form', me ? 1 : 0.6); if (me) { this.forms++; fx.shake = Math.max(fx.shake, 0.5); }

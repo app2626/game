@@ -300,3 +300,4 @@ a.gold { display: inline-flex; align-items: center; justify-content: center; tex
 @media (max-height: 345px) and (orientation: landscape) { .racing .maps .map, .racing .maps .map.on { min-height: 42px !important; padding: 3px 7px; } .racing .map b { font-size: 12.5px !important; line-height: 1.25; } .racing .how { font-size: 13px; line-height: 1.4; } .racing .how li { margin: 0; } .racing.tiers { gap: 6px; } .racing .sizes .chip { min-height: 38px; padding-block: 3px; } }
 @media (orientation: portrait) { .zonewarn { top: calc(var(--T) + 182px); } }
 @media (orientation: portrait) { .tags.many .who span:has(.team) { flex-direction: column; gap: 0; } }
+.dueling .vig { box-shadow: 0 0 70px 6px #d2201c inset; } .dueling .vig.low { opacity: .35; } .dueling .vig.hit { animation-name: hitduel; } @keyframes hitduel { 0% { opacity: .7; } }
