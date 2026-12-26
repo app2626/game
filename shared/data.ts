@@ -1,5 +1,5 @@
 /** ตัวเลขทั้งหมดของเกม ปรับสมดุลที่ไฟล์นี้ที่เดียว */
-export type ClassId = 'sword' | 'bow' | 'fan' | 'qin' | 'spear';
+export type ClassId = 'sword' | 'bow' | 'fan' | 'qin' | 'spear' | 'brush';
 export type SkillKey = 's1' | 's2' | 's3';
 export type ActKey = 'atk' | SkillKey | 'dodge' | 'form';
 /** pearl = ไข่มุกพลังของเต่าทมิฬ อยู่กับที่และไม่โจมตี */
@@ -16,7 +16,7 @@ export interface ClassDef {
 export const MAX_PARTY = 8;
 /** เพื่อน AI สูงสุดที่ขอได้ มีสายละหนึ่งคน จึงไม่ซ้ำหน้ากัน */
 export const MAX_BOTS = 4;
-export const CLASS_IDS: ClassId[] = ['sword', 'bow', 'fan', 'qin', 'spear'];
+export const CLASS_IDS: ClassId[] = ['sword', 'bow', 'fan', 'qin', 'spear', 'brush'];
 export const CLASSES: Record<ClassId, ClassDef> = {
   sword: {
     name: 'หลิงเซวีย', role: 'กระบี่', hp: 1200, atk: 60, range: 3.6, blurb: 'ประชิด อึดที่สุด กันดาเมจให้เพื่อน',
@@ -58,7 +58,17 @@ export const CLASSES: Record<ClassId, ClassDef> = {
       s3: { name: 'ทวนผ่าสวรรค์', cd: 42, hint: 'กระโดดพ้นดาเมจ แล้วทวนยักษ์ปักลงใส่เป้าหมาย เจาะเกราะทุกตัวในวง' },
     },
   },
+  brush: {
+    name: 'เหวินฮว่า', role: 'พู่กัน', hp: 1050, atk: 60, range: 10, blurb: 'วาดอสูรหมึกมาช่วยสู้ และขังศัตรูในสระหมึก',
+    skills: {
+      s1: { name: 'สระหมึก', cd: 10, hint: 'สาดสระหมึกค้างบนพื้น 5 วิ ศัตรูในสระเดินช้าลงครึ่งหนึ่งและโดนกัดกร่อน' },
+      s2: { name: 'พยัคฆ์หมึก', cd: 16, hint: 'วาดเสือหมึกออกมาไล่กัดศัตรูเอง 8 วิ ลูกน้องที่โดนกัดชะงัก' },
+      s3: { name: 'มังกรหมึกทะยาน', cd: 42, hint: 'ปล่อยมังกรหมึกพุ่งทะลุแนวยาวตรงหน้า ศัตรูที่รอดเดินช้าลง' },
+    },
+  },
 };
+/** สายพู่กัน: สระหมึก (แต่ละจังหวะแรงเท่าไร ทุกกี่วินาที) เสือหมึก (อยู่นานเท่าไร กระโจนทุกกี่วินาที ออกห่างเจ้าของได้แค่ไหน) และมังกร */
+export const INK = { pool: { r: 4, time: 5, gap: 0.5, mul: 0.3 }, beast: { time: 8, gap: 0.8, mul: 0.5, leash: 15, fly: 0.28, stun: 0.35 }, dragon: { len: 16, w: 6, at: [0.75, 1, 1.25, 1.5], mul: 1.7, slow: 3 } } as const;
 /** สายทวน: เกราะแตกแล้วรับดาเมจเพิ่มเท่าไร นานแค่ไหน (ทวนสองคนไม่ซ้อนกัน แค่ต่อเวลา) รัศมีกวาด ระยะผลัก และเวลาชะงัก */
 export const CRACK = 0.15, CRACK_TIME = 6, SWEEP = { r: 4.6, push: 3, stun: 0.9 }, LEAP = 1;
 /** สายพิณ: เวลามัด ความเร็วบอสที่เหลือ เกราะ และเวลาหยุดของไม้ตาย */

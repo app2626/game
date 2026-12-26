@@ -9,12 +9,12 @@ import { mountOf } from '../../shared/shop';
 import { buildTerrace } from './gfx/terrace';
 import { merge, type Quality, type Stage } from './gfx/env';
 
-const BACK: Record<ClassId, string> = { sword: '#7d74b8', bow: '#4d9484', fan: '#5a8fc0', qin: '#8c9a5a', spear: '#a8628a' };
+const BACK: Record<ClassId, string> = { sword: '#7d74b8', bow: '#4d9484', fan: '#5a8fc0', qin: '#8c9a5a', spear: '#a8628a', brush: '#8b8672' };
 /** ภาพใบหน้าสำหรับปุ่มและแถบเลือด วาดจากโมเดลจริงครั้งเดียว */
 export function shootPortraits(r: T.WebGLRenderer): Record<ClassId, string> {
   const out = {} as Record<ClassId, string>, size = new T.Vector2(), pr = r.getPixelRatio(); r.getSize(size); r.setPixelRatio(1); r.setSize(160, 160, false);
   for (const c of CLASS_IDS) {
-    const s = new T.Scene(), h = new Hero(c, asset(c), 1), cam = new T.PerspectiveCamera(22, 1, 0.1, 20), sun = new T.DirectionalLight('#fff3df', 2.6); s.background = new T.Color(BACK[c]); sun.position.set(1.2, 2, 3); s.add(h.group, sun, new T.HemisphereLight('#dfe8ff', '#8a7fa8', 1.9)); h.weapon.visible = c !== 'qin' && c !== 'spear'; h.yaw = 0.25; for (let i = 0; i < 40; i++) h.update(1 / 30);
+    const s = new T.Scene(), h = new Hero(c, asset(c), 1), cam = new T.PerspectiveCamera(22, 1, 0.1, 20), sun = new T.DirectionalLight('#fff3df', 2.6); s.background = new T.Color(BACK[c]); sun.position.set(1.2, 2, 3); s.add(h.group, sun, new T.HemisphereLight('#dfe8ff', '#8a7fa8', 1.9)); h.weapon.visible = c !== 'qin' && c !== 'spear' && c !== 'brush'; h.yaw = 0.25; for (let i = 0; i < 40; i++) h.update(1 / 30);
     const y = h.height * 0.9; cam.position.set(0, y + 0.02, 1.55); cam.lookAt(0, y, 0); r.render(s, cam); out[c] = r.domElement.toDataURL('image/webp', 0.86); h.dispose();
   }
   r.setPixelRatio(pr); r.setSize(size.x, size.y, false); return out;

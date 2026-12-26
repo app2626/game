@@ -6,13 +6,14 @@ import type { ClassId } from '../../../shared/data';
 type Plume = [t: number, ang: number, len: number, w: number, layer: number];
 const range = (n: number, f: (k: number) => Plume): Plume[] => Array.from({ length: n }, (_, i) => f(n > 1 ? i / (n - 1) : 0));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-/** ปีกแต่ละสายคนละทรง: กระบี่เป็นใบดาบเรียว ธนูเป็นปีกนกซ้อนสามชั้น พัดเป็นกลีบบัว พิณเป็นสายแพรโค้ง ทวนเป็นปีกหงส์ปลายแหลมชี้ขึ้น */
+/** ปีกแต่ละสายคนละทรง: กระบี่เป็นใบดาบเรียว ธนูเป็นปีกนกซ้อนสามชั้น พัดเป็นกลีบบัว พิณเป็นสายแพรโค้ง ทวนเป็นปีกหงส์ปลายแหลมชี้ขึ้น พู่กันเป็นตวัดหมึกยาวสะบัดปลาย */
 const WINGS: Record<ClassId, { plumes: Plume[]; /** ความโค้งของขน */ bend: number; /** ปลายแหลมแค่ไหน */ tip: number; /** ระยะลอยห่างจากแขนปีก */ gap: number }> = {
   sword: { plumes: [...range(8, (k) => [0.15 + 0.85 * k, mix(2.55, 0.62, k), mix(0.62, 1.35, k), 0.1, 0]), ...range(5, (k) => [0.1 + 0.7 * k, mix(2.3, 0.8, k), mix(0.36, 0.66, k), 0.055, 1])], bend: 0, tip: 5, gap: 0.09 },
   bow: { plumes: [...range(10, (k) => [0.1 + 0.9 * k, mix(2.8, 0.75, k), mix(0.6, 1.2, k), 0.115, 0]), ...range(9, (k) => [0.05 + 0.88 * k, mix(2.7, 0.85, k), mix(0.36, 0.72, k), 0.1, 1]), ...range(7, (k) => [0.02 + 0.85 * k, mix(2.5, 1, k), mix(0.2, 0.36, k), 0.085, 2])], bend: 0.35, tip: 1.6, gap: 0 },
   fan: { plumes: [...range(6, (k) => [0.1 + 0.55 * k, mix(2.75, 0.45, k), mix(0.7, 1.15, k), 0.24, 0]), ...range(5, (k) => [0.08 + 0.45 * k, mix(2.45, 0.65, k), mix(0.45, 0.72, k), 0.17, 1])], bend: 0.2, tip: 1, gap: 0 },
   qin: { plumes: [...range(7, (k) => [0.05 + 0.75 * k, mix(2.3, 0.7, k), mix(1.0, 1.4, k), 0.11, 0]), ...range(6, (k) => [0.05 + 0.6 * k, mix(2.1, 0.9, k), mix(0.6, 0.85, k), 0.085, 1])], bend: 1.1, tip: 2.2, gap: 0.02 },
   spear: { plumes: [...range(9, (k) => [0.12 + 0.88 * k, mix(2.2, 0.28, k), mix(0.55, 1.5, k), 0.12, 0]), ...range(7, (k) => [0.08 + 0.8 * k, mix(2.1, 0.45, k), mix(0.34, 0.8, k), 0.09, 1])], bend: -0.7, tip: 3, gap: 0.03 },
+  brush: { plumes: [...range(6, (k) => [0.06 + 0.84 * k, mix(2.6, 0.5, k), mix(0.75, 1.45, k), 0.19, 0]), ...range(5, (k) => [0.1 + 0.66 * k, mix(2.35, 0.8, k), mix(0.42, 0.7, k), 0.07, 1])], bend: 0.75, tip: 4, gap: 0.05 },
 };
 const SEG = 7;
 function wingGeo(cls: ClassId) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Sim, inside, type Ev } from '../shared/sim';
-import { ATK_CD, BIND, CRACK_TIME, BOSS, CLASSES, SHIELD_TIME, STILL, DRAGON, FOX, GOLEM, MOBS, POOL, SPEED, TORTOISE, type ClassId } from '../shared/data';
+import { ATK_CD, BIND, CRACK_TIME, BOSS, CLASSES, SHIELD_TIME, STILL, DRAGON, FOX, GOLEM, INK, MOBS, POOL, SPEED, TORTOISE, type ClassId } from '../shared/data';
 import { ARENA, WAVES, clampWalk } from '../shared/world';
 
 const make = (cls: ClassId[] = ['sword'], seed = 1) => new Sim({ players: cls.map((c, i) => ({ id: i + 1, cls: c })), tier: 1, seed });
@@ -97,6 +97,25 @@ describe('สายทวน', () => {
   });
 });
 
+describe('สายพู่กัน', () => {
+  const pure = (h: { v: number; crit: boolean }) => h.v / (h.crit ? 1.5 : 1) / CLASSES.brush.atk, sum = (l: { v: number; crit: boolean }[]) => l.reduce((n, h) => n + pure(h), 0);
+  it('ขีดที่สามของทุกชุดระเบิดเป็นวง ขีดอื่นโดนเป้าเดียว', () => {
+    const s = lab(['brush']), a = dummy(s, 0, 5), b = dummy(s, 1.6, 5.6), seen: number[] = []; for (let i = 0; i < 6; i++) { s.act(1, 'atk', 0); const h = of(run(s, 0.65), 'hit'); expect(h[0].id).toBe(a.id); seen.push(h.filter((x) => x.id === b.id).length); } expect(seen.reduce((x, y) => x + y)).toBe(2);
+  });
+  it('สระหมึกกัดกร่อนสิบจังหวะตรงที่สาด ลูกน้องในสระเดินช้าลงครึ่งหนึ่ง แล้วหายเมื่อหมดเวลา', () => {
+    const s = lab(['brush']), a = dummy(s, 0, 6), far = dummy(s, 0, 14); s.act(1, 's1', 0); const h = of(run(s, 7), 'hit'); expect(h.filter((x) => x.id === a.id)).toHaveLength(INK.pool.time / INK.pool.gap); expect(h.some((x) => x.id === far.id)).toBe(false); expect(sum(h)).toBeGreaterThan(2.8); expect(sum(h)).toBeLessThan(3.2);
+    const go = (ink: boolean) => { const q = lab(['brush']), p = q.debug.ps[0]; p.hp = p.max = 1e7; const e = q.debug.spawn('leaf', p.x, p.z + 9); e.hp = e.max = 1e7; e.busyUntil = 0; if (ink) q.act(1, 's1', 0); run(q, 0.5); const z = e.z; run(q, 0.8); return z - e.z; }; expect(go(true) / go(false)).toBeLessThan(0.62); expect(go(true)).toBeGreaterThan(0);
+  });
+  it('เสือหมึกไล่กัดเองจนหมดเวลา เรียกซ้ำไม่ได้สองตัว ไม่มีเป้าก็ไม่กัด', () => {
+    const s = lab(['brush']), a = dummy(s, 0, 9); s.act(1, 's2', 0); s.debug.ps[0].ready.s2 = 0; run(s, 0.2); s.act(1, 's2', 0); const ev = run(s, 10), h = of(ev, 'hit'); expect(h).toHaveLength(10); expect(of(ev, 'ink')).toHaveLength(10); for (const x of h) { expect(x.id).toBe(a.id); expect(pure(x)).toBeCloseTo(INK.beast.mul, 1); }
+    const q = lab(['brush']); q.act(1, 's2', 0); const none = run(q, 9); expect(of(none, 'hit')).toEqual([]); expect(of(none, 'ink')).toEqual([]);
+    const o = lab(['brush']); dummy(o, 0, INK.beast.leash + 3); o.act(1, 's2', 0); expect(of(run(o, 9), 'hit')).toEqual([]);
+  });
+  it('มังกรหมึกโดนทุกตัวตลอดแนว ตัวข้างทางไม่โดน และทำให้เดินช้า', () => {
+    const s = lab(['brush']), a = dummy(s, 0, 4), b = dummy(s, 1.5, 13), c = dummy(s, 6, 6); s.act(1, 's3', 0); const h = of(run(s, 2), 'hit'); expect([a, b, c].map((e) => h.filter((x) => x.id === e.id).length)).toEqual([4, 4, 0]); expect(sum(h.filter((x) => x.id === b.id))).toBeCloseTo(6.8, 0); expect(b.slowUntil).toBeGreaterThan(s.t + 1);
+  });
+});
+
 describe('เคลื่อนที่', () => {
   it('วิ่งปกติผ่าน วาร์ปถูกตัด ค่าเสียไม่ทำพัง', () => {
     const s = lab(); const p = s.debug.ps[0];
@@ -182,7 +201,7 @@ describe('วงเตือนและการหลบ', () => {
       expect(first).toBeGreaterThan(0); expect(burns).toBeGreaterThanOrEqual(6); expect(burns).toBeLessThanOrEqual(Math.ceil(POOL.time / POOL.every)); expect(s.debug.pools).toHaveLength(0);
     });
     it('Auto เดินออกจากบ่อลาวาเองทุกสาย และไม่เดินกลับเข้าไปแช่', () => {
-      for (const cls of ['sword', 'bow', 'fan', 'qin', 'spear'] as const) for (let seed = 1; seed < 6; seed++) {
+      for (const cls of ['sword', 'bow', 'fan', 'qin', 'spear', 'brush'] as const) for (let seed = 1; seed < 6; seed++) {
         const s = new Sim({ players: [{ id: 1, cls }], tier: 1, stage: 5, seed }); s.debug.setCleared(3); const p = s.debug.ps[0]; p.x = ARENA.x; p.z = ARENA.z + 6; p.hp = p.max = 1e9; s.setAuto(1, true); s.step(0.1); const b = s.debug.es.find((e) => e.k === 'boss')!; b.busyUntil = 1e9; b.hp = b.max = 1e9;
         for (const [x, z] of [[p.x, p.z], [p.x + 1.5, p.z - 2], [ARENA.x, ARENA.z - 3]]) s.debug.pools.push({ x, z, r: POOL.r, until: s.t + 7 }); const ev = run(s, 7); expect(ev.filter((e) => e.e === 'boom' && e.move === 'pool').length).toBeLessThanOrEqual(2);
       }
@@ -264,7 +283,7 @@ describe('วงเตือนและการหลบ', () => {
       const one = run(2), two = run(1), hit = (r: typeof one) => { const i = r.ev.findIndex((e) => e.e === 'boom' && e.move === 'crash'); return (r.ev.slice(i).find((e) => e.e === 'hurt') as Extract<Ev, { e: 'hurt' }>).v; }; expect(hit(two)).toBe(hit(one) * 2); expect(pearls(one.s)).toHaveLength(0);
     });
     it('Auto ไปทุบไข่มุกก่อนตีบอส เล่นคนเดียวก็ทุบทันแทบทุกครั้ง', () => {
-      for (const cls of ['sword', 'bow', 'fan', 'qin', 'spear'] as const) { let ok = 0, all = 0; for (let seed = 1; seed < 9; seed++) { const s = new Sim({ players: [{ id: 1, cls }], tier: 1, stage: 6, seed }); s.debug.setCleared(3); const p = s.debug.ps[0]; p.x = ARENA.x; p.z = ARENA.z + 6; p.hp = p.max = 1e9; s.setAuto(1, true); s.step(0.1); const b = s.debug.es.find((e) => e.k === 'boss')!; b.hp = b.max * 0.6; const ev = run(s, 26); all++; if (!of(ev, 'boom').some((e) => e.move === 'crash')) ok++; } expect(ok / all, cls).toBeGreaterThan(0.8); }
+      for (const cls of ['sword', 'bow', 'fan', 'qin', 'spear', 'brush'] as const) { let ok = 0, all = 0; for (let seed = 1; seed < 9; seed++) { const s = new Sim({ players: [{ id: 1, cls }], tier: 1, stage: 6, seed }); s.debug.setCleared(3); const p = s.debug.ps[0]; p.x = ARENA.x; p.z = ARENA.z + 6; p.hp = p.max = 1e9; s.setAuto(1, true); s.step(0.1); const b = s.debug.es.find((e) => e.k === 'boss')!; b.hp = b.max * 0.6; const ev = run(s, 26); all++; if (!of(ev, 'boom').some((e) => e.move === 'crash')) ok++; } expect(ok / all, cls).toBeGreaterThan(0.8); }
     });
   });
   describe('จอมดาบเงา', () => {
@@ -322,7 +341,7 @@ describe('ล้มและชุบ', () => {
 });
 
 describe('ทั้งด่าน', () => {
-  it.each([[['sword']], [['bow']], [['qin']], [['spear']], [['spear', 'fan', 'bow', 'qin']], [['sword', 'bow', 'fan', 'qin']], [['sword', 'bow', 'fan']]] as ClassId[][][])('Auto %j ผ่านครบ 3 ระลอกและเจอบอส', (cls) => {
+  it.each([[['sword']], [['bow']], [['qin']], [['spear']], [['brush']], [['brush', 'spear', 'fan', 'bow', 'qin', 'sword', 'brush', 'brush']], [['spear', 'fan', 'bow', 'qin']], [['sword', 'bow', 'fan', 'qin']], [['sword', 'bow', 'fan']]] as ClassId[][][])('Auto %j ผ่านครบ 3 ระลอกและเจอบอส', (cls) => {
     const s = make(cls); s.debug.ps.forEach((p) => { s.setAuto(p.id, true); p.max = p.hp = 1e7; });
     const ev = run(s, 900);
     expect(of(ev, 'wave').map((e) => e.n)).toEqual([1, 2, 3]);

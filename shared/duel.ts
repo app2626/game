@@ -1,5 +1,5 @@
 /** โหมดประลอง: 1 ต่อ 1 ถึง 4 ต่อ 4 ชนะ 2 ใน 3 ยก ค่าพลังเท่ากันทุกคน เลเวลกับอุปกรณ์ไม่มีผล ใช้ลานบอสของทุกด่าน */
-import { ATK_CD, CLASSES, CRACK, CRACK_TIME, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, GRACE, LEAP, MAX_PARTY, SHIELD, SHIELD_TIME, SPEED, SWEEP, TIERS, type ActKey, type ClassId, type SkillKey } from './data';
+import { ATK_CD, CLASSES, CRACK, CRACK_TIME, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, GRACE, INK, LEAP, MAX_PARTY, SHIELD, SHIELD_TIME, SPEED, SWEEP, TIERS, type ActKey, type ClassId, type SkillKey } from './data';
 import { tierMax, type Reward } from './progress';
 import { inside, type Ev, type Shape, type Snap } from './sim';
 import { ARENA } from './world';
@@ -9,8 +9,8 @@ export type Side = 0 | 1;
 export const DUEL = { r: 14, small: 4, shrink: 28, shut: 60, burn: 0.07, time: 80, wins: 2, max: 5, go: 3.4, rest: 3.4 } as const;
 /** เทียบกับโหมดล้มบอส: เลือดมากขึ้นจะได้มีเวลาแก้ทาง ส่วนรักษากับเกราะเบาลง */
 export const PVP = { hp: 3, heal: 0.4, /** รักษาคู่หูได้น้อยกว่ารักษาตัวเอง ไม่งั้นพัดแกร่งเกินในแบบ 2 ต่อ 2 */ ally: 0.25, shield: 0.55, slow: 0.5, slowTime: 2, stun: 1, shake: 0.45, calm: 3, form: 1.25, formTime: 6, hit: 2.4, hurt: 1.6, gap: 0.3 } as const;
-/** ปรับให้ห้าสายสูสีกันเมื่อสู้ตัวต่อตัว ได้จากการจำลอง tools/duel.test.ts */
-export const EDGE: Record<ClassId, { hp: number; atk: number }> = { sword: { hp: 0.96, atk: 0.96 }, bow: { hp: 0.95, atk: 0.95 }, fan: { hp: 1.02, atk: 1.02 }, qin: { hp: 1.03, atk: 1.03 }, spear: { hp: 0.985, atk: 0.985 } };
+/** ปรับให้หกสายสูสีกันเมื่อสู้ตัวต่อตัว ได้จากการจำลอง tools/duel.test.ts */
+export const EDGE: Record<ClassId, { hp: number; atk: number }> = { sword: { hp: 0.96, atk: 0.96 }, bow: { hp: 0.95, atk: 0.95 }, fan: { hp: 1.02, atk: 1.02 }, qin: { hp: 1.03, atk: 1.03 }, spear: { hp: 0.985, atk: 0.985 }, brush: { hp: 0.98, atk: 1.02 } };
 export const duelStats = (c: ClassId) => ({ hp: Math.round(CLASSES[c].hp * PVP.hp * EDGE[c].hp), atk: Math.round(CLASSES[c].atk * EDGE[c].atk) });
 export const SIDES = ['ทีมจันทรา', 'ทีมสุริยา'] as const;
 const BODY = 0.5;
@@ -56,7 +56,7 @@ const TAU = Math.PI * 2, wrap = (a: number) => { a = (a + Math.PI) % TAU; return
 
 export class Duel {
   t = 0; result: null | 'win' | 'lose' = null;
-  private ps: Fighter[]; private evs: Ev[] = []; private queue: { at: number; run: () => void }[] = []; private dangers: Danger[] = []; private seed: number;
+  private ps: Fighter[]; private evs: Ev[] = []; private queue: { at: number; run: () => void }[] = []; private dangers: Danger[] = []; private beasts: { p: Fighter; x: number; z: number; until: number; at: number }[] = []; private seed: number;
   private n = 1; private wins: [number, number] = [0, 0]; private phase: 'go' | 'on' | 'rest' = 'go'; private until: number = DUEL.go; private from = 0; private ashAt = 0; private odd = false; private skill_: number;
 
   /** skill = ความเก่งของ AI 0–1 */
@@ -80,6 +80,7 @@ export class Duel {
 
   /** เริ่มยก: ยืนคนละฝั่ง เลือดเต็ม ทักษะพร้อม ปราณสะสมข้ามยก */
   private seat() {
+    this.beasts = [];
     for (const side of [0, 1] as const) this.ps.filter((p) => p.side === side).forEach((p, i, a) => {
       p.x = ARENA.x + (side ? -1 : 1) * (i - (a.length - 1) / 2) * 3.4; p.z = ARENA.z + (side ? -9 : 9); p.r = side ? 0 : Math.PI; p.fix++; p.budget = 1; p.moving = -9;
       if (p.st !== 'gone') p.st = 'ok'; p.hp = p.max; p.shield = p.guardUntil = p.powUntil = p.shieldUntil = p.crackUntil = p.slowUntil = p.holdUntil = p.calmUntil = p.formUntil = p.safeUntil = p.ash = 0; p.brain.saw.clear();
@@ -152,6 +153,7 @@ export class Duel {
     if (p.cls === 'sword') this.later(0.15, () => this.strike(p, 1, { s: 'fan', x: p.x, z: p.z, r: 3.6, rot: r, half: 1.2 }));
     else if (p.cls === 'spear') this.later(0.14, () => this.strike(p, 1, { s: 'line', x: p.x, z: p.z, rot: r, len: c.range, w: 1.4 }));
     else if (p.cls === 'fan') this.later(0.2, () => this.strike(p, 1, { s: 'line', x, z, rot: r, len: 9, w: 2 }));
+    else if (p.cls === 'brush') { if (o) { const wide = p.combo === 2; this.later(0.14 + Math.hypot(tx - x, tz - z) / 36, () => this.strike(p, 1, { s: 'circle', x: tx, z: tz, r: wide ? 1.7 : 0.9 })); } }
     else if (o) { const d = Math.hypot(tx - x, tz - z), bow = p.cls === 'bow'; this.later((bow ? 0.12 : 0.16) + d / (bow ? 40 : 34), () => this.strike(p, 1, { s: 'circle', x: tx, z: tz, r: bow ? 0.75 : 1.1 })); }
   }
   private skill(p: Fighter, id: `${ClassId}.${SkillKey}`, o: Fighter | undefined, tx: number, tz: number) {
@@ -172,6 +174,19 @@ export class Duel {
       case 'spear.s1': this.later(0.24, () => this.strike(p, 2.2, { s: 'line', x, z, rot: r, len: 8, w: 2.2 }, (q) => this.crack(q))); break;
       case 'spear.s2': for (const at of [0.22, 0.5]) this.later(at, () => this.strike(p, 1.2, { s: 'circle', x: p.x, z: p.z, r: SWEEP.r }, (q) => { if (at > 0.4) { this.shove(q, Math.atan2(q.x - p.x, q.z - p.z), SWEEP.push); this.stun(q, PVP.shake); } })); break;
       case 'spear.s3': p.safeUntil = Math.max(p.safeUntil, this.t + LEAP + GRACE); this.tell(p, area(5), 0.95); this.later(0.95 + GRACE, () => this.strike(p, 6.5, area(5), (q) => this.crack(q))); break;
+      case 'brush.s1': { const { r: rad, time, gap, mul } = INK.pool; this.tell(p, area(rad), 0.4); this.dangers.push({ side: p.side, s: area(rad), at: this.t + time }); for (let i = 0; i < time / gap; i++) this.later(0.4 + GRACE + i * gap, () => this.strike(p, mul, area(rad), (q) => { if (q.slowUntil < this.t + gap) this.slow(q); })); break; }
+      case 'brush.s2': this.beasts = this.beasts.filter((b) => b.p !== p); this.beasts.push({ p, x: x + Math.sin(r + 0.9) * 1.6, z: z + Math.cos(r + 0.9) * 1.6, until: this.t + INK.beast.time, at: this.t + 0.7 }); break;
+      case 'brush.s3': { const { len, w, at, mul } = INK.dragon, s: Shape = { s: 'line', x, z, rot: r, len, w: w - 1 }; this.tell(p, s, at[0]); for (const q of at) this.later(q + GRACE, () => this.strike(p, mul, s, (o) => { if (q === at[at.length - 1]) this.slow(o); })); break; }
+    }
+  }
+
+  /** เสือหมึกกระโจนไปตรงที่เป้ายืนอยู่ตอนออกตัว เดินต่อไปเรื่อยๆ จึงหลบได้ */
+  private hunt() {
+    const B = INK.beast; this.beasts = this.beasts.filter((b) => this.t < b.until && b.p.st === 'ok');
+    for (const b of this.beasts) {
+      if (this.t < b.at) continue; b.at += B.gap; const { p } = b, near = this.foes(p).filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < B.leash).sort((o, q) => Math.hypot(o.x - b.x, o.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z))[0];
+      if (!near && Math.hypot(b.x - p.x, b.z - p.z) < 4) continue; const to = near ?? p, a = Math.atan2(b.x - to.x, b.z - to.z), off = near ? 0.6 : 1.8, x = to.x, z = to.z;
+      [b.x, b.z] = clampDuel(x + Math.sin(a) * off, z + Math.cos(a) * off); this.evs.push({ e: 'ink', p: p.id, x: r2(b.x), z: r2(b.z) }); if (near) this.later(B.fly, () => this.strike(p, B.mul, { s: 'circle', x, z, r: 0.9 }));
     }
   }
 
@@ -189,7 +204,7 @@ export class Duel {
     // ทุกตัวขยับพร้อมกันก่อนแล้วค่อยออกท่า และสลับลำดับทุกจังหวะ ไม่งั้นคนหลังเล็งได้แม่นกว่าคนแรกเสมอ
     const order = (this.odd = !this.odd) ? this.ps : [...this.ps].reverse(), plan = order.filter((p) => p.st === 'ok' && this.driven(p) && !this.held(p)).map((p) => [p, this.steer(p, dt)] as const);
     for (const [p, k] of plan) if (k && p.st === 'ok' && !this.held(p)) this.perform(p, k);
-    this.burn(dt); this.judge();
+    this.hunt(); this.burn(dt); this.judge();
   }
   private burn(dt: number) {
     const z = this.zone, show = this.t >= this.ashAt; if (show) this.ashAt = this.t + 0.5;
@@ -217,12 +232,12 @@ export class Duel {
     for (const k of b.saw.keys()) if (!this.dangers.includes(k)) b.saw.delete(k);
     for (const q of this.dangers) {
       if (q.side === p.side || !inside(q.s, p.x, p.z, BODY)) continue; if (!b.saw.has(q)) b.saw.set(q, this.rnd() < 0.2 + s * 0.65); if (!b.saw.get(q)) continue;
-      const out = Math.hypot(p.x - q.s.x, p.z - q.s.z) > 0.3 ? Math.atan2(p.x - q.s.x, p.z - q.s.z) : a + Math.PI / 2, left = q.at - this.t; p.r = out;
+      const out = q.s.s === 'line' ? q.s.rot + ((p.x - q.s.x) * Math.cos(q.s.rot) - (p.z - q.s.z) * Math.sin(q.s.rot) < 0 ? -1 : 1) * (Math.PI / 2) : Math.hypot(p.x - q.s.x, p.z - q.s.z) > 0.3 ? Math.atan2(p.x - q.s.x, p.z - q.s.z) : a + Math.PI / 2, left = q.at - this.t; p.r = out;
       if (left < 0.3 && on('dodge')) return 'dodge'; this.shift(p, out, v); return;
     }
     const off = Math.hypot(p.x - ARENA.x, p.z - ARENA.z), home = Math.atan2(ARENA.x - p.x, ARENA.z - p.z);
     if (this.t >= b.turn) { b.turn = this.t + 0.7 + this.rnd() * 1.3; b.dir = this.rnd() < 0.5 ? -1 : 1; }
-    const want = { sword: 2, spear: 3.8, fan: 6.5, qin: 8, bow: 8.5 }[p.cls], far = d - want; let go = a, k = 1;
+    const want = { sword: 2, spear: 3.8, fan: 6.5, qin: 8, bow: 8.5, brush: 7.5 }[p.cls], far = d - want; let go = a, k = 1;
     if (off > this.zone - 1) go = home; else if (far > 1) go = a + b.dir * 0.35; else if (far < -1.8 && want > 5) { go = a + Math.PI + b.dir * 0.7; k = 0.8; } else { go = a + b.dir * (Math.PI / 2); k = 0.65; }
     this.shift(p, go, v * k); p.r = a;
     // กลิ้งหนีหรือกลิ้งเข้าหาเป็นครั้งคราว

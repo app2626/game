@@ -65,7 +65,7 @@ const owner = new WeakMap<Channel, object>();
 const put = (ch: Channel, who: object, v: Bag | null) => { if (owner.get(ch) === who) ch.presence({ mekha: v }).catch(() => {}); };
 
 /** เอฟเฟกต์ที่หายได้โดยผู้เล่นไม่เสียเปรียบ */
-const MINOR = new Set<Ev['e']>(['hit', 'heal', 'hurt', 'block', 'cast', 'dodge', 'bind', 'crack']);
+const MINOR = new Set<Ev['e']>(['hit', 'heal', 'hurt', 'block', 'cast', 'dodge', 'bind', 'crack', 'ink']);
 interface Item { n: number; at: number; src: unknown; to: string[]; m: Bag; ev?: Ev[]; s?: unknown }
 /** คนสร้างห้อง */
 export class HostLink implements Link {

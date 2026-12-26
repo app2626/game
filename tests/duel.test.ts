@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pack, unpack } from '../client/src/peer';
-import { CLASS_IDS, SPEED, type ClassId } from '../shared/data';
+import { CLASS_IDS, INK, SPEED, type ClassId } from '../shared/data';
 import { DUEL, Duel, PVP, clampDuel, cleanDuelEnd, duelReward, duelStats, fillOf, sidesOf, winnerOf } from '../shared/duel';
 import { VERSION, parseClientMsg, type ServerMsg } from '../shared/protocol';
 import { rewardOf } from '../shared/progress';
@@ -23,6 +23,11 @@ describe('กติกาประลอง', () => {
   it('นับถอยหลังก่อน ขยับหรือตีไม่ได้จนกว่าจะเริ่ม', () => {
     const d = open(['sword'], ['bow']), [p] = d.debug.ps, z = p.z; run(d, 1); d.move(1, p.x, z - 1, 0); d.act(1, 's1', 0); expect(p.z).toBe(z); expect(d.snapshot().duel!.go).toBeGreaterThan(2); expect(d.drain()).toEqual([]);
     expect(run(d, 3).some((e) => e.e === 'round' && e.n === 1)).toBe(true); d.move(1, p.x, z - 0.4, 0); expect(p.z).toBeCloseTo(z - 0.4);
+  });
+  it('เสือหมึกกัดคนที่ยืนนิ่ง แต่คนที่เดินไม่หยุดหลบได้ และหายเมื่อเจ้าของล้ม', () => {
+    const hits = (walk: boolean) => { const d = face(['brush'], ['sword'], 6), foe = d.debug.ps[1]; foe.hp = foe.max = 1e6; d.act(1, 's2', Math.PI); let n = 0, w = 0; for (let i = 0; i < 90; i++) { if (walk) { w += 0.55 / 5; d.move(11, A.x + Math.sin(w) * 5, A.z - Math.cos(w) * 5, 0); } d.step(0.1); n += d.drain().filter((e) => e.e === 'hurt' || (e.e === 'hit' && e.id === 11)).length; } return n; };
+    const still = hits(false); expect(still).toBeGreaterThanOrEqual(INK.beast.time / INK.beast.gap - 2); expect(hits(true)).toBeLessThan(still / 2);
+    const d = face(['brush', 'bow'], ['sword'], 6), me = d.debug.ps[0]; d.act(1, 's2', Math.PI); run(d, 1); me.st = 'down'; me.hp = 0; expect(run(d, 2).filter((e) => e.e === 'ink')).toEqual([]);
   });
   it('ทุกสายทำให้อีกฝั่งเจ็บได้ทุกท่าโจมตี แต่ไม่โดนพวกเดียวกัน', () => {
     for (const c of CLASS_IDS) for (const k of ['atk', 's1', 's2', 's3', 'form'] as const) {

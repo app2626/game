@@ -7,7 +7,7 @@ import { cleanWear } from './shop';
 import type { Ev, Snap } from './sim';
 import { cleanTitle } from './title';
 
-export const VERSION = 20;
+export const VERSION = 21;
 export const MAX_MSG = 512;
 export const NAME_MIN = 2, NAME_MAX = 16;
 

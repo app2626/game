@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { titleTag } from './titles';
-import { ATK_CD, BOSS, CLASSES, CLASS_IDS, FOES, FOX, GOLEM, STAGES, TORTOISE, SHADE, DASH_DIST, DODGE_CD, DODGE_DIST, DRAGON, EMOTES, FORM, MOBS, REVIVE_RANGE, SAYS, SPEED, SWEEP, type ActKey, type ClassId, type EnemyKind, type Foe } from '../../shared/data';
+import { ATK_CD, BOSS, CLASSES, CLASS_IDS, FOES, FOX, GOLEM, INK, STAGES, TORTOISE, SHADE, DASH_DIST, DODGE_CD, DODGE_DIST, DRAGON, EMOTES, FORM, MOBS, REVIVE_RANGE, SAYS, SPEED, SWEEP, type ActKey, type ClassId, type EnemyKind, type Foe } from '../../shared/data';
 import type { Member, ServerMsg } from '../../shared/protocol';
 import { inside, type Ev, type Snap, type SnapEnemy } from '../../shared/sim';
 import { ARENA, WAVES, clampWalk, pathX } from '../../shared/world';
@@ -69,7 +69,7 @@ export class Run {
   private dead = false; private paused = false; private coach: Coach; private risk = -9; private kind: Foe; private get ice() { return this.kind === 2; } /** ท่าที่มีหลายพื้นที่พร้อมกัน ให้เสียงดังครั้งเดียว */ private rang = '';
   /** หัวหน้าห้องไม่อยู่ เกมพักไว้ */
   pause(on: boolean) { if (this.paused === on) return; this.paused = on; this.input.on = !on && !this.ended; this.hold = false; this.hud.retry(on, 'หัวหน้าห้องสลับแอปอยู่ เกมหยุดรอ…'); if (!on && !this.ended) this.hud.toast('หัวหน้าห้องกลับมาแล้ว ลุยต่อ!'); }
-  members(ms: Member[]) { for (const m of ms) { this.names.set(m.id, m.name); this.on.set(m.id, m.on); this.wears.set(m.id, m.wear); this.titles.set(m.id, m.title); } }
+  members(ms: Member[]) { if (ms.some((m) => m.cls === 'brush')) this.fx.wet(); for (const m of ms) { this.names.set(m.id, m.name); this.on.set(m.id, m.on); this.wears.set(m.id, m.wear); this.titles.set(m.id, m.title); } }
   resize(a: number) { this.cam.aspect = a; this.cam.fov = a < 1.4 ? 60 : 52; this.cam.updateProjectionMatrix(); }
   private player(p: Snap['ps'][number]) {
     let q = this.ps.get(p.id); if (q) return q; const asset = ready.get(p.cls)!, me = p.id === this.you, rich = (this.s.quality === 2 && this.names.size <= 4) || (me && this.s.quality > 0), h = new Hero(p.cls, asset, rich ? 1 : 0, this.wears.get(p.id)), au = aura(), bub = el('div', 'bub'); bub.hidden = true;
@@ -106,6 +106,7 @@ export class Run {
       case 'hurt': { const q = this.ps.get(e.p); if (!q) break; q.h.flash(0.7, '#ff5a4a'); q.h.play('hurt'); fx.nums.show(q.h.pos.x, 2, q.h.pos.z, String(e.v), '#ff5b4f', e.p === this.you ? 0.55 : 0.32); if (e.p === this.you) { this.hud.hurt(); fx.shake = Math.max(fx.shake, 0.4); sfx('hurt'); navigator.vibrate?.(40); } break; }
       case 'heal': { const q = this.ps.get(e.p); if (!q || e.v < 12) break; fx.nums.show(q.h.pos.x, 2.1, q.h.pos.z, `+${e.v}`, '#7dffae', e.p === this.you ? 0.5 : 0.32); S.burst(q.h.pos.x, 0.8, q.h.pos.z, 10, 2.4, '#7df0b8', 0.35, 0.8, 1, 0); if (e.p === this.you) sfx('heal'); break; }
       case 'block': { const q = this.ps.get(e.p); if (!q) break; fx.nums.show(q.h.pos.x, 2.1, q.h.pos.z, `กัน ${e.v}`, '#dff08a', e.p === this.you ? 0.46 : 0.28); S.burst(q.h.pos.x, 1.1, q.h.pos.z, 12, 5, '#eaff9a', 0.35, 0.4); if (e.p === this.you) sfx('guard', 0.6); break; }
+      case 'ink': { const q = this.ps.get(e.p); if (!q) break; const [c] = tintOf('brush', colorOf(q.h.wear)); fx.gain = q.id === this.you ? 1 : 0.4; if (!fx.pounce(e.p, e.x, e.z, c)) { fx.tiger(e.p, () => q.h.pos, q.h.yaw, c, 1.6); fx.pounce(e.p, e.x, e.z, c); } fx.gain = 1; break; }
       case 'bind': { const q = this.es.get(e.id); if (q) fx.bind(() => ({ x: q.a.pos.x, z: q.a.pos.z, on: this.es.get(e.id) === q }), q.a.radius, q.a.height, e.dur, '#dcf07a'); break; }
       case 'crack': { const q = this.es.get(e.id); if (q) { q.crack?.(); let on = true; q.crack = () => { on = false; }; fx.crack(() => ({ x: q.a.pos.x, z: q.a.pos.z, on: on && this.es.get(e.id) === q }), q.a.radius, q.a.height, e.dur, '#ff58b4'); } break; }
       case 'dodge': { const q = this.ps.get(e.p); if (q) { q.bub.textContent = 'หลบพ้น!'; q.bub.hidden = false; q.bubT = 0.9; S.burst(q.h.pos.x, 1, q.h.pos.z, 10, 5, '#d8f6ff', 0.4, 0.4); } break; }
@@ -141,7 +142,7 @@ export class Run {
     this.near(x, z, 'form', me ? 1 : 0.45); if (me) { this.forms++; store.set('form', '1'); fx.shake = Math.max(fx.shake, 0.55); this.emoting = -9; navigator.vibrate?.(60); if (this.forms === 1) this.hud.say('ร่างเซียน', `ตีแรงขึ้น ${Math.round(FORM.atk * 100 - 100)}% นาน ${FORM.time} วินาที`, 1300); }
   }
   private show(q: P, k: ActKey, r: number, tx: number, tz: number, n: number) {
-    q.act = this.t; q.h.yaw = r; q.h.play(k === 'atk' ? `atk${n}` : k); q.h.hand(v); this.fx.gain = (q.id === this.you ? 1 : 0.4); if (q.on && k === 'atk') { const [c] = tintOf(q.h.cls, colorOf(q.h.wear)); this.fx.after(0.16, () => this.fx.wave(tx, tz, 1.7, c, 0.3)); } this.fx.skill(q.h.cls, k, n, q.h.pos.x, q.h.pos.z, r, tx, tz, v, colorOf(q.h.wear)); this.fx.gain = 1; this.near(q.x, q.z, castSound(q.h.cls, k), q.id === this.you ? 1 : 0.4);
+    q.act = this.t; q.h.yaw = r; q.h.play(k === 'atk' ? `atk${n}` : k); q.h.hand(v); this.fx.gain = (q.id === this.you ? 1 : 0.4); if (q.on && k === 'atk') { const [c] = tintOf(q.h.cls, colorOf(q.h.wear)); this.fx.after(0.16, () => this.fx.wave(tx, tz, 1.7, c, 0.3)); } this.fx.skill(q.h.cls, k, n, q.h.pos.x, q.h.pos.z, r, tx, tz, v, colorOf(q.h.wear)); if (q.h.cls === 'brush' && k === 's2') this.fx.tiger(q.id, () => q.h.pos, r, tintOf('brush', colorOf(q.h.wear))[0], INK.beast.time); this.fx.gain = 1; this.near(q.x, q.z, castSound(q.h.cls, k), q.id === this.you ? 1 : 0.4);
   }
   private aim(range: number) { let b: E | undefined, bs = 1e9; const shut = [...this.es.values()].some((e) => e.k === 'pearl'); for (const e of this.es.values()) { const d = Math.hypot(e.x - this.x, e.z - this.z) - e.a.radius; if (d > range) continue; const s = d + Math.abs(wrap(Math.atan2(e.x - this.x, e.z - this.z) - this.r)) * 2 + (shut && e.k === 'boss' ? 20 : 0); if (s < bs) { bs = s; b = e; } } return b; }
   press(k: string, down: boolean) {
@@ -154,7 +155,7 @@ export class Run {
   private act(k: ActKey) {
     const me = this.ps.get(this.you); if (!me || me.st !== 'ok' || this.ended || this.paused || this.dash) return; if (k === 'form') { const p = this.snap?.ps.find((x) => x.id === this.you); if (p && !p.form && p.qi >= 100 && this.t - (this.pred.form ?? -9) > 0.6) { this.pred.form = this.t; this.helping = false; this.link.send({ t: 'act', k, r: this.r }); } return; } if (this.t < (this.cd[k] ?? 0)) return; this.coach.used(k, this.foe()); const C = CLASSES[this.cls];
     if (k === 'dodge') { const [ix, iy] = this.input.dir(); if (ix || iy) this.r = this.heading(ix, iy); }
-    const reach = k === 'atk' ? C.range : k === 's1' && this.cls === 'sword' ? DASH_DIST + 2 : k === 's1' && this.cls === 'spear' ? 8 : k === 's2' && this.cls === 'spear' ? SWEEP.r : Math.max(C.range, 12), e = k === 'dodge' ? undefined : this.aim(reach); if (e) this.r = Math.atan2(e.x - this.x, e.z - this.z);
+    const reach = k === 'atk' ? C.range : k === 's1' && this.cls === 'sword' ? DASH_DIST + 2 : k === 's1' && this.cls === 'spear' ? 8 : k === 's2' && this.cls === 'spear' ? SWEEP.r : k === 's3' && this.cls === 'brush' ? INK.dragon.len - 2 : Math.max(C.range, 12), e = k === 'dodge' ? undefined : this.aim(reach); if (e) this.r = Math.atan2(e.x - this.x, e.z - this.z);
     const f = Math.min(reach, 8), tx = e ? e.x : this.x + Math.sin(this.r) * f, tz = e ? e.z : this.z + Math.cos(this.r) * f; if (k === 'atk') this.combo = (this.combo + 1) % 3; this.cd[k] = this.t + (k === 'atk' ? ATK_CD : k === 'dodge' ? DODGE_CD : C.skills[k].cd * this.cdMul); this.pred[k] = this.t; this.helping = false;
     this.foot = this.t + 0.7; this.push(true); this.link.send({ t: 'act', k, r: this.r }); this.manual = Math.max(this.manual, k === 'dodge' ? this.t : -9); this.faceT = this.t + 0.38;
     if (k === 'dodge') this.dash = { x: Math.sin(this.r) * DODGE_DIST, z: Math.cos(this.r) * DODGE_DIST, t: 0.3 }; else if (k === 's1' && this.cls === 'sword') { const d = e ? Math.max(0, Math.min(DASH_DIST, Math.hypot(e.x - this.x, e.z - this.z) - e.a.radius - 1)) : DASH_DIST; this.dash = { x: Math.sin(this.r) * d, z: Math.cos(this.r) * d, t: 0.2 }; }
@@ -231,7 +232,7 @@ export class Run {
   }
   dispose() { this.dead = true; void this.wake?.release().catch(() => {}); this.park.forEach((a) => a.dispose()); this.input.dispose(); this.hud.root.remove(); this.stage.setGate(NaN); this.scene.remove(this.stage.group); this.ps.forEach((p) => { p.form.dispose(); p.m?.dispose(); p.h.dispose(); }); this.mine?.dispose(); this.orbs.dispose(); this.warm.dispose(); this.es.forEach((e) => e.a.dispose()); this.dying.forEach((a) => a.dispose()); this.spare.forEach((a) => a.dispose()); this.fx.dispose(); }
 }
-export const castSound = (c: ClassId, k: ActKey): Sfx => k === 'dodge' ? 'dodge' : k === 's3' ? ({ sword: 'swords', bow: 'star', fan: 'lotus', qin: 'still', spear: 'lance' } as const)[c] : k === 's2' ? ({ sword: 'guard', bow: 'rain', fan: 'whirl', qin: 'harp', spear: 'sweep' } as const)[c] : c === 'qin' ? (k === 's1' ? 'chord' : 'pluck') : c === 'spear' ? (k === 's1' ? 'pierce' : 'thrust') : c === 'sword' ? 'slash' : c === 'bow' ? 'arrow' : 'gust';
+export const castSound = (c: ClassId, k: ActKey): Sfx => k === 'dodge' ? 'dodge' : k === 's3' ? ({ sword: 'swords', bow: 'star', fan: 'lotus', qin: 'still', spear: 'lance', brush: 'loong' } as const)[c] : k === 's2' ? ({ sword: 'guard', bow: 'rain', fan: 'whirl', qin: 'harp', spear: 'sweep', brush: 'inktiger' } as const)[c] : c === 'qin' ? (k === 's1' ? 'chord' : 'pluck') : c === 'spear' ? (k === 's1' ? 'pierce' : 'thrust') : c === 'brush' ? (k === 's1' ? 'splash' : 'stroke') : c === 'sword' ? 'slash' : c === 'bow' ? 'arrow' : 'gust';
 const ready = new Map<ClassId, Awaited<ReturnType<typeof loadHero>>>();
 export async function loadAll(step: () => void) { await Promise.all(CLASS_IDS.map(async (c) => { ready.set(c, await loadHero(c)); step(); })); }
 export const asset = (c: ClassId) => ready.get(c)!;

@@ -18,9 +18,9 @@ interface M {
   offAt: number; run: boolean; auto: boolean; left: boolean; chatAt: number;
 }
 interface Bot { id: number; cls: ClassId; pal: Pal }
-const BOT_NAME: Record<ClassId, string> = { sword: 'หลิงเซวีย (AI)', bow: 'ไป๋ลู่ (AI)', fan: 'อวิ๋นซี (AI)', qin: 'โม่อิน (AI)', spear: 'ลี่หยา (AI)' };
-/** สายที่เลือกก่อน พิณกับทวนผลัดกันมาทีละรอบ จะได้เจอเพื่อนครบทุกสาย */
-const BOT_ORDER: ClassId[][] = [['fan', 'sword', 'bow', 'qin', 'spear'], ['fan', 'sword', 'bow', 'spear', 'qin']];
+const BOT_NAME: Record<ClassId, string> = { sword: 'หลิงเซวีย (AI)', bow: 'ไป๋ลู่ (AI)', fan: 'อวิ๋นซี (AI)', qin: 'โม่อิน (AI)', spear: 'ลี่หยา (AI)', brush: 'เหวินฮว่า (AI)' };
+/** สายที่เลือกก่อน พิณ ทวน กับพู่กันผลัดกันมาทีละรอบ จะได้เจอเพื่อนครบทุกสาย */
+const BOT_ORDER: ClassId[][] = [['fan', 'sword', 'bow', 'qin', 'spear', 'brush'], ['fan', 'sword', 'bow', 'spear', 'brush', 'qin'], ['fan', 'sword', 'bow', 'brush', 'qin', 'spear']];
 interface Out { send(conn: string, m: ServerMsg): void; close(conn: string, why: CloseWhy): void; now(): number; seed?: () => number }
 
 /** ห้องปาร์ตี้หนึ่งห้อง ใช้เหมือนกันทั้งบนเซิร์ฟเวอร์และโหมดฝึกในเครื่อง */
@@ -227,7 +227,7 @@ export class RoomCore {
   private seat(humans = this.ms.length) {
     if (this.sim) return; if (this.nextAt) { this.bots = this.bots.slice(0, Math.max(0, MAX_PLAYERS - this.ms.length)); return; } // พักระหว่างถ้วย AI ต้องเป็นตัวเดิม
     const ids = new Set(this.ms.map((m) => m.id)), n = this.duel ? fillOf(humans, this.wantBots) : Math.min(this.wantBots, MAX_PLAYERS - this.ms.length), has = (c: ClassId) => +this.ms.some((m) => m.cls === c);
-    this.bots = [...BOT_ORDER[this.played % 2]].sort((a, b) => has(a) - has(b)).slice(0, Math.max(0, n)).map((cls) => { let id = 1; while (ids.has(id)) id++; ids.add(id); const pal = new Pal((m) => this.drive(id, m)); pal.id = id; return { id, cls, pal }; });
+    this.bots = [...BOT_ORDER[this.played % BOT_ORDER.length]].sort((a, b) => has(a) - has(b)).slice(0, Math.max(0, n)).map((cls) => { let id = 1; while (ids.has(id)) id++; ids.add(id); const pal = new Pal((m) => this.drive(id, m)); pal.id = id; return { id, cls, pal }; });
   }
   private drive(id: number, m: ClientMsg) {
     const s = this.sim; if (!s) return;

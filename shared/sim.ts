@@ -1,6 +1,6 @@
 import { ALL_ORBS, HEAD_START, ORB, ORBS, REMOUNT, RIDE, RIDE_END, RIDE_FEAR, trailX } from './mount';
 import {
-  ATK_CD, AIMED, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRACK, CRACK_TIME, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GOLEM, GRACE, HORDE_MAX, LEAP, MOBS, POOL, REGEN, REGEN_WAIT, REVIVE_HP,
+  ATK_CD, AIMED, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRACK, CRACK_TIME, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GOLEM, GRACE, HORDE_MAX, INK, LEAP, MOBS, POOL, REGEN, REGEN_WAIT, REVIVE_HP,
   REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHADE, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, SWEEP, TIERS, TORTOISE, hurtScale, mobScale, partyScale, sealCount, waveSize,
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
@@ -34,6 +34,8 @@ export type Ev =
   | { e: 'bind'; id: number; dur: number }
   /** เกราะศัตรูแตกจากทวน รับดาเมจเพิ่มนานกี่วินาที */
   | { e: 'crack'; id: number; dur: number }
+  /** เสือหมึกของผู้เล่น p กระโจนไปลงที่ x z */
+  | { e: 'ink'; p: number; x: number; z: number }
   | { e: 'dodge'; p: number }
   | { e: 'kill'; id: number; k: EnemyKind }
   /** เต่าทมิฬหดเข้ากระดอง (dur = เวลาที่มี) หรือโผล่ออกมา (dur = เวลาที่มึน) */
@@ -106,6 +108,7 @@ export class Sim {
   private es: Enemy[] = [];
   private evs: Ev[] = [];
   private queue: Pending[] = [];
+  /** เสือหมึก คนละไม่เกินหนึ่งตัว */ private beasts: { p: Player; x: number; z: number; until: number; at: number }[] = [];
   private wave = 0; // จำนวนระลอกที่เริ่มแล้ว
   private cleared = 0;
   private bossOn = false;
@@ -287,6 +290,9 @@ export class Sim {
       else if (p.cls === 'qin') { // คลื่นเสียง: เป้าหมายโดนเต็ม ตัวข้างๆ โดนบางส่วน
         if (e) this.later(0.16 + Math.hypot(e.x - x, e.z - z) / 34, () => { this.damage(p, e, 1); this.strike(p, 0.4, (o) => o !== e && inside({ s: 'circle', x: e.x, z: e.z, r: 2.6 }, o.x, o.z, this.rad(o))); });
       } else if (p.cls === 'spear') this.later(0.14, () => this.strike(p, 1, (o) => inside({ s: 'line', x: p.x, z: p.z, rot: r, len: c.range, w: 1.7 }, o.x, o.z, this.rad(o))));
+      else if (p.cls === 'brush') { // ตวัดหมึก: ขีดที่สามของทุกชุดระเบิดเป็นวง
+        if (e) { const wide = p.combo === 2; this.later(0.14 + Math.hypot(e.x - x, e.z - z) / 36, () => { this.damage(p, e, 1); if (wide) this.strike(p, 0.8, (o) => o !== e && inside({ s: 'circle', x: e.x, z: e.z, r: 2.6 }, o.x, o.z, this.rad(o))); }); }
+      }
       else this.later(0.2, () => this.strike(p, 1, (o) => inside({ s: 'line', x, z, rot: r, len: 9, w: 2 }, o.x, o.z, this.rad(o))));
       return;
     }
@@ -321,9 +327,25 @@ export class Sim {
       case 'spear.s1': this.later(0.24, () => { const hit = (o: Enemy) => inside({ s: 'line', x, z, rot: r, len: 8, w: 2.4 }, o.x, o.z, this.rad(o)); this.strike(p, 2.2, hit); this.crack(hit); }); break;
       case 'spear.s2': for (const at of [0.22, 0.5]) this.later(at, () => { const near = (o: Enemy) => inside({ s: 'circle', x: p.x, z: p.z, r: SWEEP.r }, o.x, o.z, this.rad(o)); this.strike(p, 1.2, near); if (at > 0.4) this.es.filter(near).forEach((o) => this.push(p, o)); }); break;
       case 'spear.s3': p.safeUntil = Math.max(p.safeUntil, this.t + LEAP + GRACE); this.later(0.95, () => { this.strike(p, 6.5, area(5.5)); this.crack(area(5.5)); }); break;
+      case 'brush.s1': { const { r: rad, time, gap, mul } = INK.pool, hit = area(rad); for (let i = 0; i < time / gap; i++) this.later(0.4 + i * gap, () => { this.strike(p, mul, hit); this.mire(hit, gap + 0.15); }); break; }
+      case 'brush.s2': this.beasts = this.beasts.filter((b) => b.p !== p); this.beasts.push({ p, x: x + Math.sin(r + 0.9) * 1.6, z: z + Math.cos(r + 0.9) * 1.6, until: this.t + INK.beast.time, at: this.t + 0.7 }); break;
+      case 'brush.s3': { const { len, w, at, mul, slow } = INK.dragon, hit = (o: Enemy) => inside({ s: 'line', x, z, rot: r, len, w }, o.x, o.z, this.rad(o)); for (const s of at) this.later(s, () => { this.strike(p, mul, hit); this.mire(hit, slow); }); break; }
     }
   }
 
+  /** หมึกเกาะเท้า เดินช้าลง */
+  private mire(hit: (e: Enemy) => boolean, dur: number) { for (const o of this.es.filter(hit)) o.slowUntil = Math.max(o.slowUntil, this.t + dur); }
+  /** เสือหมึกกระโจนใส่ศัตรูที่ใกล้ตัวมันที่สุด แต่ไม่ไกลจากเจ้าของเกินไป ไม่มีเป้าก็กลับมาข้างตัว */
+  private hunt() {
+    const B = INK.beast; this.beasts = this.beasts.filter((b) => this.t < b.until && b.p.st !== 'gone');
+    for (const b of this.beasts) {
+      if (this.t < b.at) continue; b.at += B.gap; const { p } = b; let e: Enemy | undefined, d = Infinity;
+      for (const o of this.es) { const q = Math.hypot(o.x - b.x, o.z - b.z); if (q < d && !this.shelled(o) && Math.hypot(o.x - p.x, o.z - p.z) - this.rad(o) < B.leash) { d = q; e = o; } }
+      if (!e && Math.hypot(b.x - p.x, b.z - p.z) < 4) continue;
+      const to = e ?? p, a = Math.atan2(b.x - to.x, b.z - to.z), off = e ? this.rad(e) + 0.7 : 1.8; b.x = to.x + Math.sin(a) * off; b.z = to.z + Math.cos(a) * off; this.evs.push({ e: 'ink', p: p.id, x: r2(b.x), z: r2(b.z) });
+      if (e) { const o = e; this.later(B.fly, () => { if (!this.es.includes(o)) return; this.damage(p, o, B.mul); if (o.k !== 'boss' && o.k !== 'pearl') o.busyUntil = Math.max(o.busyUntil, this.t + B.stun); }); }
+    }
+  }
   /** เจาะเกราะ: ดาเมจจากทุกคนแรงขึ้น โดนซ้ำแค่ต่อเวลา ไม่ซ้อน */
   private crack(hit: (e: Enemy) => boolean) { for (const o of this.es.filter(hit)) { o.crackUntil = this.t + CRACK_TIME; this.evs.push({ e: 'crack', id: o.id, dur: CRACK_TIME }); } }
   /** ผลักลูกน้องออกจากตัวแล้วชะงัก บอสกับไข่มุกไม่ขยับ */
@@ -811,7 +833,7 @@ export class Sim {
       if (p.st === 'ok' && this.isAuto(p)) this.autopilot(p, dt);
       if (this.result) return;
     }
-    this.riding(); this.progress(); this.sky(); this.sips(); this.burn();
+    this.riding(); this.progress(); this.sky(); this.sips(); this.burn(); this.hunt();
     for (const e of [...this.es]) this.think(e, dt);
     this.separate();
     const boss = this.es.find((e) => e.k === 'boss');

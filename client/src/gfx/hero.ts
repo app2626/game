@@ -76,7 +76,7 @@ export class Hero {
 
   constructor(public cls: ClassId, asset: GLTF, detail = 1, /** ชุดและสี ดู shop.ts */ public wear = 0) {
     const look = (this.look = LOOKS[cls][outfitOf(wear, cls)]), color = colorOf(wear); this.glow = color ? tintOf(cls, color)[0] : look.accent; this.p = IDLE[cls].slice() as Pose;
-    const male = cls === 'bow' || cls === 'qin'; const src = cloneRig(asset.scene); this.wrap = src; this.rig.add(src); this.group.add(this.rig);
+    const male = cls === 'bow' || cls === 'qin' || cls === 'brush'; const src = cloneRig(asset.scene); this.wrap = src; this.rig.add(src); this.group.add(this.rig);
     src.traverse((o) => { this.b[o.name] = o; this.bones.add(o); });
     src.updateMatrixWorld(true);
     const at = (n: string) => this.b[n].getWorldPosition(V());
@@ -98,12 +98,12 @@ export class Hero {
       diffuseColor.rgb = c * l;`;
     const scalp = `if (p.y > ${F(head.y + 0.06)} && p.z < ${F(head.z - 0.01)}) diffuseColor.rgb = ${C(look.hair)} * .9;` + (cls === 'spear' ? ` if (p.y > ${F(head.y + 0.074)} && p.z < ${F(head.z + 0.062)}) diffuseColor.rgb = ${C(look.hair)} * .9;` : '');
     // เสื้อต้นแบบของสายพิณแขนสั้น จึงมีเสื้อซับในแขนยาวถึงข้อมือ
-    const under = cls === 'qin' ? ` if (abs(p.x) > .13 && abs(p.x) < ${F(wrist - 0.015)}) diffuseColor.rgb = abs(p.x) > ${F(wrist - 0.03)} ? ${C(look.trim)} : ${C(look.topLow)};` : '';
+    const under = cls === 'qin' || cls === 'brush' ? ` if (abs(p.x) > .13 && abs(p.x) < ${F(wrist - 0.015)}) diffuseColor.rgb = abs(p.x) > ${F(wrist - 0.03)} ? ${C(look.trim)} : ${C(look.topLow)};` : '';
     const defs: Record<string, () => T.Material> = {
       hair: () => toon({ color: look.hair, side: T.DoubleSide, rim: look.hairRim, rimGain: 0.55, rimPower: 2.4, name: 'hair' }),
       face: () => toon({ rim: '#ffd9cf', rimGain: 0.18, glow: '#3a2a28', name: 'face' + (cls === 'spear' ? cls : ''), paint: scalp }),
       eyes: () => { const m = new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.03, side: T.DoubleSide, color: '#f4f4f8' }); m.polygonOffset = true; m.polygonOffsetFactor = -1; return m; },
-      body: () => toon({ rim: '#ffd9cf', rimGain: 0.25, glow: '#2a1c1a', name: 'body' + (cls === 'qin' || cls === 'spear' ? cls : ''), paint: scalp + under }),
+      body: () => toon({ rim: '#ffd9cf', rimGain: 0.25, glow: '#2a1c1a', name: 'body' + (cls === 'qin' || cls === 'spear' || cls === 'brush' ? cls : ''), paint: scalp + under }),
       top: () => toon({ side: T.DoubleSide, rim: look.accent, rimGain: 0.4, paint: topPaint, name: 'top' + cls }),
       pants: () => toon({ color: look.pants, side: T.DoubleSide, name: 'pants' }),
       shoes: () => toon({ color: look.shoes, name: 'shoes' }),
@@ -160,6 +160,7 @@ export class Hero {
     const hm = silk(male ? look.trim : look.accent); for (let i = 0; i < 2; i++) this.addStrand(new Strand(hr, i, (t) => 0.011 + 0.008 * t, hm, 2, 11), headB);
 
     if (cls === 'qin') { const d = new T.Mesh(new T.SphereGeometry(0.036, 12, 9).scale(1, 0.95, 1.05), hairM); d.position.set(0, 0.178, -0.07); headB.add(d); }
+    if (cls === 'brush') { const d = new T.Mesh(new T.SphereGeometry(0.038, 12, 9).scale(1, 1.05, 1), hairM); d.position.set(0, 0.186, -0.055); headB.add(d); }
     if (cls === 'spear') { const d = new T.Mesh(new T.SphereGeometry(0.04, 12, 9).scale(1, 0.9, 1), hairM); d.position.set(0, 0.175, -0.088); headB.add(d); const h = new T.Mesh(new T.SphereGeometry(0.1, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), hairM); h.scale.set(0.95, 0.99, 1); h.position.set(0, 0.076, -0.012); h.rotation.x = -0.42; headB.add(h); }
     if (cls === 'sword') { const d = new T.Mesh(new T.SphereGeometry(0.104, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), hairM); d.scale.set(0.98, 1.0, 0.98); d.position.set(0, 0.076, -0.018); d.rotation.x = -0.55; headB.add(d); }
     const kit = [0, 1, 2].map((s) => seen(wear, s)), st = STYLE[kit[2] - 1]; if (!kit[0]) this.ornaments(headB, look);
@@ -244,6 +245,11 @@ export class Hero {
       add(new T.CylinderGeometry(0.03, 0.037, 0.038, 10, 1, true), gold, 0, 0.186, -0.1, -0.75); add(new T.OctahedronGeometry(0.012), gem, 0, 0.215, -0.08);
       add(new T.TorusGeometry(0.093, 0.0032, 5, 24, Math.PI), gold, 0, 0.128, 0.008, -1.25); add(new T.OctahedronGeometry(0.0105).scale(0.8, 1.5, 0.6), gem, 0, 0.155, 0.098);
       for (const d of [1, -1]) for (let i = 0; i < 3; i++) add(petal, i === 1 ? gem : gold, d * (0.097 - i * 0.004), 0.135 + i * 0.012, 0.03 - i * 0.022, -0.5 - i * 0.35, d * 1.35, d * -0.2);
+    } else if (this.cls === 'brush') { // หมวกบัณฑิตผ้าโปร่ง ครอบมวยผม มีปีกผ้าสองข้าง กับพู่กันเล็กเสียบแทนปิ่น
+      const silk = toon({ color: look.trim === '#1d2233' ? '#1d2233' : look.coatB, rim: look.accent, rimGain: 0.8, side: T.DoubleSide }); this.mats.push(silk);
+      add(new T.CylinderGeometry(0.036, 0.05, 0.07, 4, 1).rotateY(Math.PI / 4), silk, 0, 0.205, -0.052, -0.12); add(new T.CylinderGeometry(0.052, 0.054, 0.012, 4, 1).rotateY(Math.PI / 4), gold, 0, 0.172, -0.05, -0.12); add(new T.OctahedronGeometry(0.011).scale(0.9, 1.3, 0.6), gem, 0, 0.2, -0.011);
+      for (const d of [1, -1]) add(new T.BoxGeometry(0.085, 0.024, 0.003).translate(d * 0.048, 0, 0), silk, d * 0.03, 0.196, -0.075, 0, d * 0.45, d * -0.22);
+      add(new T.CylinderGeometry(0.0035, 0.0035, 0.2, 6), gem, 0, 0.2, -0.06, 0, 0, Math.PI / 2 + 0.12); add(new T.ConeGeometry(0.0085, 0.036, 8), silk, -0.117, 0.186, -0.06, 0, 0, Math.PI / 2 + 0.12);
     } else if (this.cls === 'bow') {
       add(new T.CylinderGeometry(0.03, 0.036, 0.04, 10, 1, true), gold, 0, 0.185, -0.095, -0.7); add(new T.OctahedronGeometry(0.012), gem, 0, 0.21, -0.075);
       add(new T.CylinderGeometry(0.003, 0.003, 0.17, 5), gold, 0, 0.19, -0.095, 0, 0, Math.PI / 2);
@@ -265,6 +271,7 @@ export class Hero {
     else if (c === 'fan') k = name.startsWith('atk') ? `fan.atk${+name[3] % 2}` : name === 's1' ? 'fan.atk1' : name === 's2' || name === 's3' ? 'fan.lift' : name;
     else if (c === 'qin') k = name.startsWith('atk') ? `qin.atk${+name[3] % 2}` : CLIPS[`qin.${name}`] ? `qin.${name}` : name;
     else if (c === 'spear') k = CLIPS[`spear.${name}`] ? `spear.${name}` : name;
+    else if (c === 'brush') k = CLIPS[`brush.${name}`] ? `brush.${name}` : name;
     else if (CLIPS[`sword.${name}`]) k = `sword.${name}`;
     const cl = CLIPS[k]; if (!cl || (name === 'hurt' && this.clip)) return;
     this.clip = cl; this.ct = 0; this.cname = k; this.busy = cl[cl.length - 1].t + 0.05;
@@ -275,7 +282,7 @@ export class Hero {
   /** ตัวเรืองแสงค้างไว้ 0–1 */ halo = 0;
   stop() { this.clip = null; this.busy = 0; }
   flash(v = 0.55, c = '#ffffff') { this.flashV = v; for (const m of this.mats) setFlash(m, v, c); }
-  tip(o: T.Vector3) { return this.weapon.localToWorld(o.set(0, 0, this.cls === 'spear' ? 1.28 : this.cls === 'sword' ? 1.05 : 0.5)); }
+  tip(o: T.Vector3) { return this.weapon.localToWorld(o.set(0, 0, this.cls === 'spear' ? 1.28 : this.cls === 'sword' || this.cls === 'brush' ? 1.05 : 0.5)); }
   hand(o: T.Vector3) { return this.weapon.getWorldPosition(o); }
   dispose() { this.group.removeFromParent(); this.welds.forEach((g) => g.dispose()); this.skirtG.geo.dispose(); this.coatG.geo.dispose(); this.strands.forEach((s) => s.s.grid.geo.dispose()); this.sleeves.forEach((s) => s.g.geo.dispose()); this.mats.forEach((m) => m.dispose()); }
 

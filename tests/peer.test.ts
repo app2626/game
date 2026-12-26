@@ -90,7 +90,7 @@ describe('ห้องผ่านหน้าเกมบน claude.ai', () => 
     expect(hub.max).toBeLessThanOrEqual(4096);
   }, 90_000);
   it.each([7, 5])('8 คนลุยด่าน %i จนจบรอบ ข้อมูลไม่เกินที่ส่งได้ และไม่มีใครหลุด', async (stage) => {
-    grow = { lv: 20, st: 3, w: 10 }; const cls: ClassId[] = ['sword', 'bow', 'fan', 'qin', 'spear', 'sword', 'bow', 'fan'], all = cls.map((c, i) => enter(i + 1, c, true)); await wait(1500); for (const p of all.slice(1)) p.link.send({ t: 'ready', on: true }); all[0].link.send({ t: 'tier', n: 4 }); all[0].link.send({ t: 'stage', n: stage }); await wait(900); for (const p of all.slice(1)) p.link.send({ t: 'ready', on: true }); await wait(900); all[0].link.send({ t: 'start' });
+    grow = { lv: 20, st: 3, w: 10 }; const cls: ClassId[] = ['sword', 'bow', 'fan', 'qin', 'spear', 'brush', 'brush', 'fan'], all = cls.map((c, i) => enter(i + 1, c, true)); await wait(1500); for (const p of all.slice(1)) p.link.send({ t: 'ready', on: true }); all[0].link.send({ t: 'tier', n: 4 }); all[0].link.send({ t: 'stage', n: stage }); await wait(900); for (const p of all.slice(1)) p.link.send({ t: 'ready', on: true }); await wait(900); all[0].link.send({ t: 'start' });
     for (let i = 0; i < 1300 && !last(all[0], 'end'); i++) await wait(1000); await wait(1500); const end = last(all[0], 'end')!; expect(end.stats).toHaveLength(8);
     console.log('8 คน ด่าน', stage, end.win, end.time, 'ใหญ่สุด', hub.max, 'ภาพ/วิ', all.map((p) => +(p.got.filter((m) => m.t === 's').length / end.time).toFixed(1))); for (const p of all.slice(1)) { expect(last(p, 'end')).toEqual(end); expect(p.states).not.toContain('retry'); } expect(hub.max).toBeLessThanOrEqual(4096);
   }, 120_000);

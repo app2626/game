@@ -20,6 +20,7 @@ const HEROES = {
     top: (u, v) => !(v < 0.43 && u > 0.24 && u < 0.76) },
   qin: { src: 'Sakurada_Fumiriya', male: true, iris: [0.72, 0.78, 0.35], legs: 1.12, head: 0.92, strand: () => true, top: () => true },
   fan: { src: 'Vita', cloth: 'HairSample_Female', face: 'HairSample_Female', iris: [0.25, 0.7, 0.95], legs: 1.14, head: 0.9, strand: (b, n) => !/_03$/.test(n) },
+  brush: { src: 'HairSample_Male', male: true, iris: [0.86, 0.66, 0.36], legs: 1.13, head: 0.92, strand: (b) => b.max[1] < 1.785 && b.max[1] > 1.665 && !(b.max[2] > 0.125 && b.min[0] > -0.03 && b.max[0] < 0.03), top: (u, v) => !(v < 0.43 && u > 0.24 && u < 0.76) },
   spear: { src: 'HairSample_Female', iris: [0.95, 0.5, 0.72], legs: 1.18, head: 0.9, strand: (b) => !(b.max[1] > 1.655) && !(Math.abs(b.min[0] + b.max[0]) > 0.17 && b.min[1] < 1.4) },
 };
 const EYE = ['FaceMouth', 'EyeWhite', 'EyeIris', 'EyeHighlight', 'FaceBrow', 'FaceEyeline', 'FaceEyelash'];
