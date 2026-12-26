@@ -25,7 +25,7 @@ function tune() {
   while (next < now + 0.35) { if (vol.m && !muted) next += band.play(mode, step, next, heat); else next += 0.1; step++; }
 }
 const lastAt: Record<string, number> = {};
-export type Sfx = 'tap' | 'hoof' | 'orb' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'howl' | 'drake' | 'quake' | 'depth' | 'zap' | 'ult' | 'form' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'pluck' | 'chord' | 'harp' | 'still' | 'heart';
+export type Sfx = 'tap' | 'hoof' | 'orb' | 'slash' | 'arrow' | 'gust' | 'hit' | 'crit' | 'hurt' | 'dodge' | 'heal' | 'warn' | 'boom' | 'big' | 'roar' | 'howl' | 'drake' | 'quake' | 'depth' | 'zap' | 'ult' | 'form' | 'guard' | 'down' | 'up' | 'win' | 'lose' | 'wave' | 'ready' | 'kill' | 'swords' | 'star' | 'lotus' | 'rain' | 'whirl' | 'pluck' | 'chord' | 'harp' | 'still' | 'thrust' | 'pierce' | 'sweep' | 'lance' | 'heart';
 export function sfx(k: Sfx, v = 1) {
   if (!ac || ac.state !== 'running' || muted || !vol.s) return; const t = ac.currentTime; if (t - (lastAt[k] ?? -1) < 0.045) return; lastAt[k] = t; ring(kit, k, t, v);
 }
@@ -60,6 +60,10 @@ export function ring(K: Band, k: Sfx, t: number, v = 1) {
     case 'star': K.tone(t, 1900, 300, 0.7, 0.07 * v); K.hiss(t, 0.16 * v, 0.72, 7000, 700, 1.2); K.tone(t + 0.7, 105, 30, 0.8, 0.44 * v); K.hiss(t + 0.7, 0.24 * v, 0.7, 2400, 160, 0.6, 'lowpass'); run([15, 12, 10], 0.06, 0.07, 0.74); break;
     case 'lotus': run([5, 7, 8, 10, 12, 13, 15], 0.07, 0.11); K.flute(semi(10), t + 0.1, 0.9, 0.06 * v, true); K.flute(semi(12), t + 0.1, 0.9, 0.035 * v); break;
     case 'rain': for (let i = 0; i < 8; i++) K.hiss(t + 0.12 + i * 0.075 + Math.random() * 0.03, 0.34 * v, 0.13, 5600 - i * 260, 1500, 1.5); K.tone(t, 420, 900, 0.22, 0.06 * v, 'triangle'); break;
+    case 'thrust': K.hiss(t, 0.3 * v, 0.11, 2600, 6800, 1.8); K.tone(t, 1500, 2700, 0.12, 0.02 * v); break;
+    case 'pierce': K.hiss(t + 0.08, 0.4 * v, 0.2, 1400, 7200, 1.6); K.tone(t + 0.22, 210, 60, 0.3, 0.3 * v); for (const f of [2350, 3140, 4010]) K.tone(t + 0.24, f, f * 0.94, 0.35, 0.02 * v); K.hiss(t + 0.24, 0.22 * v, 0.25, 5200, 1800, 1); break;
+    case 'sweep': for (const d of [0.08, 0.36]) { K.hiss(t + d, 0.55 * v, 0.3, 420, 2600, 2); K.tone(t + d + 0.05, 260, 120, 0.22, 0.09 * v, 'triangle'); } break;
+    case 'lance': K.hiss(t, 0.18 * v, 0.5, 500, 3400, 1.4); K.tone(t + 0.1, 420, 1300, 0.45, 0.05 * v, 'triangle'); K.hiss(t + 0.55, 0.3 * v, 0.4, 7000, 900, 1.3); K.tone(t + 0.95, 120, 32, 0.8, 0.46 * v); K.gong(t + 0.95, 0.12 * v); K.hiss(t + 0.95, 0.26 * v, 0.7, 2600, 170, 0.6, 'lowpass'); break;
     case 'whirl': K.hiss(t, 1.1 * v, 0.95, 320, 1500, 3); K.hiss(t + 0.2, 0.7 * v, 0.8, 1500, 420, 3); break;
     case 'pluck': { const n = [5, 7, 8, 10][Math.floor(Math.random() * 4)]; run([n, n + 5], 0.045, 0.2); K.hiss(t, 0.1 * v, 0.14, 1800, 3200, 2); break; }
     case 'chord': run([0, 3, 5, 8, 10], 0.022, 0.2, 0, 0.04); K.tone(t + 0.3, 160, 60, 0.35, 0.18 * v); K.hiss(t + 0.05, 0.2 * v, 0.3, 900, 3000, 2); break;

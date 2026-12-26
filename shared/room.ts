@@ -2,6 +2,7 @@ import { CLASS_IDS, type ClassId } from './data';
 import { Pal } from './pal';
 import { VERSION, parseClientMsg, type ClientMsg, type CloseWhy, type Member, type ServerMsg } from './protocol';
 import { tierMax, type Grow } from './progress';
+import { MOUNTS } from './mount';
 import { withMount } from './shop';
 import { CUP, Race, cupRoute, cupSort, type Cup } from './race';
 import { Sim } from './sim';
@@ -16,7 +17,9 @@ interface M {
   offAt: number; run: boolean; auto: boolean; left: boolean; chatAt: number;
 }
 interface Bot { id: number; cls: ClassId; pal: Pal }
-const BOT_NAME: Record<ClassId, string> = { sword: 'หลิงเซวีย (AI)', bow: 'ไป๋ลู่ (AI)', fan: 'อวิ๋นซี (AI)', qin: 'โม่อิน (AI)' }, BOT_ORDER: ClassId[] = ['fan', 'sword', 'bow', 'qin'];
+const BOT_NAME: Record<ClassId, string> = { sword: 'หลิงเซวีย (AI)', bow: 'ไป๋ลู่ (AI)', fan: 'อวิ๋นซี (AI)', qin: 'โม่อิน (AI)', spear: 'ลี่หยา (AI)' };
+/** สายที่เลือกก่อน พิณกับทวนผลัดกันมาทีละรอบ จะได้เจอเพื่อนครบทุกสาย */
+const BOT_ORDER: ClassId[][] = [['fan', 'sword', 'bow', 'qin', 'spear'], ['fan', 'sword', 'bow', 'spear', 'qin']];
 interface Out { send(conn: string, m: ServerMsg): void; close(conn: string, why: CloseWhy): void; now(): number; seed?: () => number }
 
 /** ห้องปาร์ตี้หนึ่งห้อง ใช้เหมือนกันทั้งบนเซิร์ฟเวอร์และโหมดฝึกในเครื่อง */
@@ -34,7 +37,7 @@ export class RoomCore {
   private nextAt = 0;
   /** จำนวนเพื่อน AI ที่หัวห้องขอ และตัวที่อยู่จริง คนจริงได้ที่ก่อนเสมอ */
   private wantBots = 0;
-  private bots: Bot[] = [];
+  private bots: Bot[] = []; private played = 0;
   private sim: Sim | Race | null = null;
   private seq = 0;
   private conns = new Map<string, { m: M | null; tokens: number; at: number; junk: number }>();
@@ -166,7 +169,7 @@ export class RoomCore {
     if (sim.result) {
       if (sim instanceof Race && this.tour) this.score(sim); const tour = this.tour && this.view();
       this.all({ t: 'end', win: sim.result === 'win', tier: this.runTier, time: Math.round(sim.clock), stats: sim.stats(), ...(sim instanceof Race && { rank: sim.ranks(), ...(tour && { tour }) }) });
-      this.sim = null;
+      this.sim = null; this.played++;
       for (const m of this.ms) { m.run = false; m.left = false; m.ready = false; }
       this.sweep(); this.tell();
     }
@@ -217,7 +220,7 @@ export class RoomCore {
   private seat() {
     if (this.sim) return; if (this.nextAt) { this.bots = this.bots.slice(0, Math.max(0, MAX_PLAYERS - this.ms.length)); return; } // พักระหว่างถ้วย AI ต้องเป็นตัวเดิม
     const ids = new Set(this.ms.map((m) => m.id)), n = Math.min(this.wantBots, MAX_PLAYERS - this.ms.length), has = (c: ClassId) => +this.ms.some((m) => m.cls === c);
-    this.bots = [...BOT_ORDER].sort((a, b) => has(a) - has(b)).slice(0, Math.max(0, n)).map((cls) => { let id = 1; while (ids.has(id)) id++; ids.add(id); const pal = new Pal((m) => this.drive(id, m)); pal.id = id; return { id, cls, pal }; });
+    this.bots = [...BOT_ORDER[this.played % 2]].sort((a, b) => has(a) - has(b)).slice(0, Math.max(0, n)).map((cls) => { let id = 1; while (ids.has(id)) id++; ids.add(id); const pal = new Pal((m) => this.drive(id, m)); pal.id = id; return { id, cls, pal }; });
   }
   private drive(id: number, m: ClientMsg) {
     const s = this.sim; if (!s) return;
@@ -227,7 +230,7 @@ export class RoomCore {
   private tell() {
     this.seat(); const lv = this.ms.find((m) => m.id === this.host)?.g.lv ?? 1;
     const members: Member[] = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, lv: m.g.lv, wear: m.wear, title: m.title, ready: m.ready, on: !!m.conn, run: m.run }));
-    for (const b of this.bots) members.push({ id: b.id, name: BOT_NAME[b.cls], cls: b.cls, lv, wear: withMount(0, CLASS_IDS.indexOf(b.cls)), title: 0, ready: true, on: true, run: !!this.sim, bot: true });
+    for (const b of this.bots) members.push({ id: b.id, name: BOT_NAME[b.cls], cls: b.cls, lv, wear: withMount(0, CLASS_IDS.indexOf(b.cls) % MOUNTS.length), title: 0, ready: true, on: true, run: !!this.sim, bot: true });
     for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, stage: this.track, mod: this.mod, race: this.race, cup: this.cup, tour: this.tour && this.view(), members });
   }
   /** สำหรับทดสอบเท่านั้น */

@@ -26,6 +26,15 @@ export function weapon(cls: ClassId, accent: string, arm: [string, string, strin
     g.add(mesh(tube([[0, -0.07, 0.72], [0, -0.09, 0], [0, -0.07, -0.72]], 0.0035, 8, 4), new T.MeshBasicMaterial({ color: accent })));
     for (const o of g.children) o.rotation.z = Math.PI; // ท้องคันธนูหันออกจากมือ
     const w = new T.Group(); w.add(...g.children); w.rotation.z = Math.PI / 2; g.add(w);
+  } else if (cls === 'spear') { // ทวน: จับราวกลางด้าม ใบทวนมีปีกจันทร์เสี้ยวสองข้างกับพู่ไหม
+    const s = new T.Shape(); s.moveTo(-0.014, 0); s.quadraticCurveTo(-0.062, 0.09, -0.04, 0.17); s.lineTo(0, 0.42); s.lineTo(0.04, 0.17); s.quadraticCurveTo(0.062, 0.09, 0.014, 0); s.closePath();
+    const steel = toon({ color: kit?.blade ?? arm[1], rim: accent, rimGain: 1.2, glow: '#33304a' }), wood = toon({ color: arm[0], rim: arm[2], rimGain: 0.6, glow: '#160810' });
+    const bl = new T.ExtrudeGeometry(s, { depth: 0.008, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.006, bevelSegments: 1, curveSegments: 6 }).translate(0, 0, -0.004).rotateX(Math.PI / 2); g.add(mesh(bl, steel, 0, 0, 0.86));
+    for (const d of [1, -1]) { const m = new T.Shape(); m.moveTo(0, 0); m.quadraticCurveTo(d * 0.1, 0.0, d * 0.125, 0.13); m.quadraticCurveTo(d * 0.07, 0.055, 0, 0.05); m.closePath(); g.add(mesh(new T.ExtrudeGeometry(m, { depth: 0.008, bevelEnabled: false, curveSegments: 7 }).translate(0, 0, -0.004).rotateX(Math.PI / 2), gold, d * 0.012, 0, 0.82)); }
+    g.add(mesh(new T.CylinderGeometry(0.0135, 0.0155, 1.72, 8).rotateX(Math.PI / 2), wood, 0, 0, -0.04), mesh(new T.ConeGeometry(0.02, 0.08, 6).rotateX(-Math.PI / 2), gold, 0, 0, -0.93));
+    for (const [z, r] of [[0.84, 0.026], [0.7, 0.021], [0.22, 0.02], [-0.3, 0.02], [-0.88, 0.022]]) g.add(mesh(new T.CylinderGeometry(r, r, 0.035, 10).rotateX(Math.PI / 2), gold, 0, 0, z));
+    const au = new T.ShapeGeometry(new T.Shape([[0, -0.03], [0.075, 0.15], [0, 0.5], [-0.075, 0.15]].map(([x, y]) => new T.Vector2(x, y)))).rotateX(Math.PI / 2); g.add(mesh(au, glow, 0, 0, 0.86));
+    const silk = toon({ color: accent, rim: '#ffffff', rimGain: 0.4 }); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); g.add(mesh(tube([[x * 0.016, y * 0.016, 0.8], [x * 0.055, y * 0.055, 0.76], [x * 0.06, y * 0.06, 0.66], [x * 0.036, y * 0.036, 0.56]], 0.0115, 7, 5), silk)); }
   } else if (cls === 'qin') { // พิณเจ็ดสาย: ยาวตามแกน x สายหันขึ้น หัวพิณอยู่ทาง +x
     const s = new T.Shape(); s.moveTo(-0.5, -0.062); s.quadraticCurveTo(-0.3, -0.085, -0.22, -0.07); s.quadraticCurveTo(-0.16, -0.06, -0.1, -0.078); s.lineTo(0.3, -0.092); s.quadraticCurveTo(0.35, -0.07, 0.4, -0.086); s.quadraticCurveTo(0.52, -0.09, 0.53, -0.05); s.lineTo(0.53, 0.05); s.quadraticCurveTo(0.52, 0.09, 0.4, 0.086); s.quadraticCurveTo(0.35, 0.07, 0.3, 0.092); s.lineTo(-0.1, 0.078); s.quadraticCurveTo(-0.16, 0.06, -0.22, 0.07); s.quadraticCurveTo(-0.3, 0.085, -0.5, 0.062); s.closePath();
     const body = new T.ExtrudeGeometry(s, { depth: 0.034, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 6 }); body.rotateX(-Math.PI / 2);

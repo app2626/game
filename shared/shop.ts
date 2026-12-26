@@ -8,6 +8,7 @@ export const OUTFITS: Record<ClassId, { name: string; hint: string }[]> = {
   bow: [{ name: 'ไผ่หมึก', hint: 'เขียวหมึกขอบทอง' }, { name: 'หิมะเงิน', hint: 'ขาวเทาลายหิมะ คอเสื้อขนฟู' }, { name: 'ปีกอินทรี', hint: 'ดำแดงทอง เกราะไหล่และผ้าคลุมขนนก' }],
   fan: [{ name: 'ธารคราม', hint: 'ฟ้าทองแขนกว้าง' }, { name: 'บัวชมพู', hint: 'ชมพูอ่อนลายกลีบบัว มีแพรยาว' }, { name: 'ยูงหยก', hint: 'เขียวมรกตทอง หางขนนกยูง' }],
   qin: [{ name: 'หมึกหลิว', hint: 'ขาวไล่หมึกลายไผ่ สง่าเรียบ' }, { name: 'เมเปิลทอง', hint: 'ทองอำพันลายใบเมเปิล มีแพรยาว' }, { name: 'จักรพรรดิม่วง', hint: 'ม่วงเข้มปักคลื่นทอง เกราะไหล่และรัศมี' }],
+  spear: [{ name: 'โบตั๋นเหล็ก', hint: 'เงินไล่ชมพูลายโบตั๋น เกราะไหล่ทะมัดทะแมง' }, { name: 'ทรายเทอร์ควอยซ์', hint: 'ครีมกับเขียวน้ำทะเล แขนสั้น มีแพรยาว' }, { name: 'หงส์ราตรี', hint: 'ดำทองประกายชมพู ผ้าคลุมขนนกและรัศมี' }],
 };
 /** สีที่ 0 คือสีประจำสาย ไม่มีสีแดงและส้ม เพราะเป็นสีวงเตือนของศัตรู */
 export const COLORS = [{ name: 'สีประจำสาย', css: '' }, { name: 'ทองอรุณ', css: '#ffc24a' }, { name: 'ชมพูท้อ', css: '#f06ae6' }, { name: 'เงินจันทร์', css: '#c4d2f2' }];
@@ -17,9 +18,11 @@ export const COLORS = [{ name: 'สีประจำสาย', css: '' }, { na
  *  ของที่มาทีหลังต้องต่อท้ายเสมอ เซฟเก่าจะได้อ่านได้เหมือนเดิม */
 const RIDES = 324 * 125 * 2;
 /** ท้ายสุดคือบิตชิ้นหกดาวสามช่อง แล้วบิตของชุดที่ 5 ขึ้นไปอีกสามช่อง ดู LIT กับ MORE ใน gear.ts */
-export const WEAR_MAX = RIDES * MOUNTS.length * 64 - 1;
+const SPEAR = RIDES * MOUNTS.length * 64;
+/** แล้วชุดสายทวน 0–2 */
+export const WEAR_MAX = SPEAR * 3 - 1;
 export const cleanWear = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= WEAR_MAX ? v : 0);
-const PLACE: Record<ClassId, number> = { sword: 1, bow: 3, fan: 9, qin: 108 }, place = (c: ClassId) => PLACE[c];
+const PLACE: Record<ClassId, number> = { sword: 1, bow: 3, fan: 9, qin: 108, spear: SPEAR }, place = (c: ClassId) => PLACE[c];
 export const outfitOf = (wear: number, c: ClassId) => Math.floor(wear / place(c)) % 3;
 export const colorOf = (wear: number) => Math.floor(wear / 27) % 4;
 export const withOutfit = (wear: number, c: ClassId, o: number) => wear + (o - outfitOf(wear, c)) * place(c);
@@ -27,9 +30,9 @@ export const mountOf = (wear: number) => Math.floor(wear / RIDES) % MOUNTS.lengt
 export const withMount = (wear: number, n: number) => wear + (n - mountOf(wear)) * RIDES;
 export const withColor = (wear: number, n: number) => wear + (n - colorOf(wear)) * 27;
 
-// ของที่ซื้อแล้วเก็บเป็นบิต: ชุดสามสายแรกสายละ 2 บิต สี 3 บิต แล้วชุดสายพิณ 2 บิต แล้วสัตว์ขี่ 3 บิต
-export const OWN_MAX = 2 ** 14 - 1;
-const SLOT: Record<ClassId, number> = { sword: 0, bow: 2, fan: 4, qin: 9 };
+// ของที่ซื้อแล้วเก็บเป็นบิต: ชุดสามสายแรกสายละ 2 บิต สี 3 บิต แล้วชุดสายพิณ 2 บิต แล้วสัตว์ขี่ 3 บิต แล้วชุดสายทวน 2 บิต
+export const OWN_MAX = 2 ** 16 - 1;
+const SLOT: Record<ClassId, number> = { sword: 0, bow: 2, fan: 4, qin: 9, spear: 14 };
 export type Item = { k: 'outfit'; cls: ClassId; n: number } | { k: 'color'; n: number } | { k: 'mount'; n: number };
 const bit = (i: Item) => (i.n ? 1 << (i.k === 'mount' ? 10 + i.n : i.k === 'color' ? 5 + i.n : SLOT[i.cls] + i.n - 1) : 0);
 export const costOf = (i: Item) => (i.k === 'mount' ? MOUNTS[i.n].cost : i.k === 'color' ? (i.n ? COLOR_COST : 0) : OUTFIT_COST[i.n]);

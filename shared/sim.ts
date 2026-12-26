@@ -1,7 +1,7 @@
 import { ALL_ORBS, HEAD_START, ORB, ORBS, REMOUNT, RIDE, RIDE_END, RIDE_FEAR, trailX } from './mount';
 import {
-  ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GOLEM, GRACE, MOBS, POOL, REGEN, REGEN_WAIT, REVIVE_HP,
-  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, TIERS, TORTOISE, hurtScale, partyScale, waveSize,
+  ATK_CD, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRACK, CRACK_TIME, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GOLEM, GRACE, LEAP, MOBS, POOL, REGEN, REGEN_WAIT, REVIVE_HP,
+  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, SWEEP, TIERS, TORTOISE, hurtScale, partyScale, waveSize,
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
 import { PLAIN, SKY, modOf, type Mod } from './mods';
@@ -31,6 +31,8 @@ export type Ev =
   | { e: 'block'; p: number; v: number }
   /** ศัตรูถูกมัดหรือถูกหยุดนานกี่วินาที */
   | { e: 'bind'; id: number; dur: number }
+  /** เกราะศัตรูแตกจากทวน รับดาเมจเพิ่มนานกี่วินาที */
+  | { e: 'crack'; id: number; dur: number }
   | { e: 'dodge'; p: number }
   | { e: 'kill'; id: number; k: EnemyKind }
   /** เต่าทมิฬหดเข้ากระดอง (dur = เวลาที่มี) หรือโผล่ออกมา (dur = เวลาที่มึน) */
@@ -67,7 +69,7 @@ interface Player {
 }
 interface Enemy {
   id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; dmg: number;
-  busyUntil: number; target: number; retarget: number; mv: boolean; lastMove: string; slowUntil: number;
+  busyUntil: number; target: number; retarget: number; mv: boolean; lastMove: string; slowUntil: number; /** เกราะแตกถึงเมื่อไร */ crackUntil: number;
 }
 interface Pending { at: number; run: () => void; owner?: number }
 
@@ -209,7 +211,7 @@ export class Sim {
   private damage(p: Player, e: Enemy, mul: number) {
     if (e.hp <= 0) return;
     const crit = this.rnd() < CRIT + p.set.crit;
-    const v = Math.round(p.atk * this.mod.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (this.t < p.formUntil ? FORM.atk : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL : 1) * (this.shelled(e) ? TORTOISE.shell.soak : 1));
+    const v = Math.round(p.atk * this.mod.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (this.t < p.formUntil ? FORM.atk : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL : 1) * (this.shelled(e) ? TORTOISE.shell.soak : 1) * (this.t < e.crackUntil ? 1 + CRACK : 1));
     e.hp -= v; p.dealt += v; p.sip += v * this.mod.leech;
     if (this.t - p.qiAt >= FORM.gap) { p.qiAt = this.t; this.gather(p, FORM.hit); }
     this.evs.push({ e: 'hit', id: e.id, v, crit, p: p.id });
@@ -276,7 +278,8 @@ export class Sim {
       else if (p.cls === 'bow') { if (e) this.later(0.12 + Math.hypot(e.x - x, e.z - z) / 40, () => this.damage(p, e, 1)); }
       else if (p.cls === 'qin') { // คลื่นเสียง: เป้าหมายโดนเต็ม ตัวข้างๆ โดนบางส่วน
         if (e) this.later(0.16 + Math.hypot(e.x - x, e.z - z) / 34, () => { this.damage(p, e, 1); this.strike(p, 0.4, (o) => o !== e && inside({ s: 'circle', x: e.x, z: e.z, r: 2.6 }, o.x, o.z, this.rad(o))); });
-      } else this.later(0.2, () => this.strike(p, 1, (o) => inside({ s: 'line', x, z, rot: r, len: 9, w: 2 }, o.x, o.z, this.rad(o))));
+      } else if (p.cls === 'spear') this.later(0.14, () => this.strike(p, 1, (o) => inside({ s: 'line', x: p.x, z: p.z, rot: r, len: c.range, w: 1.7 }, o.x, o.z, this.rad(o))));
+      else this.later(0.2, () => this.strike(p, 1, (o) => inside({ s: 'line', x, z, rot: r, len: 9, w: 2 }, o.x, o.z, this.rad(o))));
       return;
     }
     this.skill(p, `${p.cls}.${k}` as `${ClassId}.${SkillKey}`, e, tx, tz);
@@ -307,9 +310,19 @@ export class Sim {
       case 'qin.s1': this.later(0.35, () => { this.strike(p, 1.8, area(4.2)); for (const o of this.es.filter(area(4.2))) this.bind(o, BIND, false); }); break;
       case 'qin.s2': for (const a of this.alive()) { a.shield = Math.round(a.max * SHIELD); a.shieldUntil = this.t + SHIELD_TIME; a.shieldBy = p; } break;
       case 'qin.s3': this.later(0.8, () => { this.strike(p, 5, area(8)); for (const o of this.es.filter(area(8))) this.bind(o, STILL, true); }); break;
+      case 'spear.s1': this.later(0.24, () => { const hit = (o: Enemy) => inside({ s: 'line', x, z, rot: r, len: 8, w: 2.4 }, o.x, o.z, this.rad(o)); this.strike(p, 2.2, hit); this.crack(hit); }); break;
+      case 'spear.s2': for (const at of [0.22, 0.5]) this.later(at, () => { const near = (o: Enemy) => inside({ s: 'circle', x: p.x, z: p.z, r: SWEEP.r }, o.x, o.z, this.rad(o)); this.strike(p, 1.2, near); if (at > 0.4) this.es.filter(near).forEach((o) => this.push(p, o)); }); break;
+      case 'spear.s3': p.safeUntil = Math.max(p.safeUntil, this.t + LEAP + GRACE); this.later(0.95, () => { this.strike(p, 6.5, area(5.5)); this.crack(area(5.5)); }); break;
     }
   }
 
+  /** เจาะเกราะ: ดาเมจจากทุกคนแรงขึ้น โดนซ้ำแค่ต่อเวลา ไม่ซ้อน */
+  private crack(hit: (e: Enemy) => boolean) { for (const o of this.es.filter(hit)) { o.crackUntil = this.t + CRACK_TIME; this.evs.push({ e: 'crack', id: o.id, dur: CRACK_TIME }); } }
+  /** ผลักลูกน้องออกจากตัวแล้วชะงัก บอสกับไข่มุกไม่ขยับ */
+  private push(p: Player, o: Enemy) {
+    if (o.k === 'boss' || o.k === 'pearl') return; const a = Math.atan2(o.x - p.x, o.z - p.z);
+    [o.x, o.z] = clampWalk(o.x + Math.sin(a) * SWEEP.push, o.z + Math.cos(a) * SWEEP.push); o.busyUntil = Math.max(o.busyUntil, this.t + SWEEP.stun);
+  }
   /** มัดศัตรู: ท่าที่เตือนไปแล้วยังออกตามเดิม แต่ไม่เริ่มท่าใหม่จนกว่าจะหลุด บอสโดนแค่เดินช้า เว้นแต่เป็นไม้ตาย */
   private bind(e: Enemy, dur: number, full: boolean) {
     if (e.k === 'boss' && !full) e.slowUntil = this.t + dur; else e.busyUntil = Math.max(e.busyUntil, this.t + dur);
@@ -389,7 +402,7 @@ export class Sim {
     if (this.full(p) && (e.k === 'boss' || this.es.length > 2)) return this.ascend(p);
     if (on('s3') && (p.cls !== 'fan' || hurt || e.k === 'boss')) return this.perform(p, 's3');
     if (on('s1') && (p.cls !== 'fan' || hurt)) return this.perform(p, 's1');
-    if (on('s2') && (p.cls !== 'sword' || hurt)) return this.perform(p, 's2');
+    if (on('s2') && (p.cls !== 'sword' || hurt) && (p.cls !== 'spear' || d < SWEEP.r)) return this.perform(p, 's2');
     if (on('atk')) this.perform(p, 'atk');
   }
 
@@ -422,7 +435,7 @@ export class Sim {
     const hp = Math.round((k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON, 4: GOLEM, 5: TORTOISE }[this.foe].hp * this.tier.boss * scale : MOBS[k].hp * this.tier.mob * scale * (this.def.horde?.hp ?? 1)) * this.mod.foe);
     const e: Enemy = {
       id: this.nextId++, k, x, z, r: 0, hp, max: hp, dmg: this.tier.mob * (k === 'boss' ? 1 : this.def.horde?.dmg ?? 1), busyUntil: this.t + (k === 'boss' ? 2.6 : 0.8 + this.rnd()),
-      target: -1, retarget: 0, mv: false, lastMove: '', slowUntil: 0,
+      target: -1, retarget: 0, mv: false, lastMove: '', slowUntil: 0, crackUntil: 0,
     };
     this.es.push(e);
     return e;
@@ -825,5 +838,5 @@ export class Sim {
     };
   }
   /** สำหรับทดสอบเท่านั้น */
-  get debug() { return { ps: this.ps, es: this.es, pools: this.pools, spawn: this.spawn.bind(this), hurt: this.hurt.bind(this), setCleared: (n: number) => { this.cleared = this.wave = n; } }; }
+  get debug() { return { ps: this.ps, es: this.es, pools: this.pools, spawn: this.spawn.bind(this), hurt: this.hurt.bind(this), damage: this.damage.bind(this), setCleared: (n: number) => { this.cleared = this.wave = n; } }; }
 }

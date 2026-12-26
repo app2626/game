@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { titleTag } from './titles';
-import { ATK_CD, BOSS, CLASSES, CLASS_IDS, FOES, FOX, GOLEM, STAGES, TORTOISE, DASH_DIST, DODGE_CD, DODGE_DIST, DRAGON, EMOTES, FORM, MOBS, REVIVE_RANGE, SAYS, SPEED, type ActKey, type ClassId, type EnemyKind, type Foe } from '../../shared/data';
+import { ATK_CD, BOSS, CLASSES, CLASS_IDS, FOES, FOX, GOLEM, STAGES, TORTOISE, DASH_DIST, DODGE_CD, DODGE_DIST, DRAGON, EMOTES, FORM, MOBS, REVIVE_RANGE, SAYS, SPEED, SWEEP, type ActKey, type ClassId, type EnemyKind, type Foe } from '../../shared/data';
 import type { Member, ServerMsg } from '../../shared/protocol';
 import { inside, type Ev, type Snap, type SnapEnemy } from '../../shared/sim';
 import { ARENA, WAVES, clampWalk, pathX } from '../../shared/world';
@@ -30,7 +30,7 @@ import { Orbs } from './gfx/orbs';
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), damp = (k: number, dt: number) => 1 - Math.exp(-k * dt), v = new T.Vector3(), w = new T.Vector3();
 interface P { id: number; h: Hero; form: Form; on: boolean; au: ReturnType<typeof aura>; tag: HTMLElement; bub: HTMLElement; bubT: number; x: number; z: number; r: number; mv: boolean; st: string; act: number; /** สัตว์ขี่ สร้างเมื่อขึ้นขี่ครั้งแรก */ m: Steed | null; ride: boolean }
-interface E { id: number; k: EnemyKind; a: Actor; tag: HTMLElement; hp: HTMLElement; x: number; z: number; r: number; leap: { x: number; z: number; x0: number; z0: number; t: number; dur: number; blink: boolean; /** พุ่งผ่าลาน: จุดเริ่มและทิศ */ dive?: [number, number, number] } | null; lock: number }
+interface E { id: number; /** ปิดเอฟเฟกต์เกราะแตกอันเก่า */ crack?: () => void; k: EnemyKind; a: Actor; tag: HTMLElement; hp: HTMLElement; x: number; z: number; r: number; leap: { x: number; z: number; x0: number; z0: number; t: number; dur: number; blink: boolean; /** พุ่งผ่าลาน: จุดเริ่มและทิศ */ dive?: [number, number, number] } | null; lock: number }
 export interface Shared { renderer: T.WebGLRenderer; quality: Quality; portraits: Record<ClassId, string> }
 
 /** ฉากลุยหนึ่งรอบ: วาดภาพ รับปุ่ม และเดาการเดินของตัวเองล่วงหน้า */
@@ -97,6 +97,7 @@ export class Run {
       case 'heal': { const q = this.ps.get(e.p); if (!q || e.v < 12) break; fx.nums.show(q.h.pos.x, 2.1, q.h.pos.z, `+${e.v}`, '#7dffae', e.p === this.you ? 0.5 : 0.32); S.burst(q.h.pos.x, 0.8, q.h.pos.z, 10, 2.4, '#7df0b8', 0.35, 0.8, 1, 0); if (e.p === this.you) sfx('heal'); break; }
       case 'block': { const q = this.ps.get(e.p); if (!q) break; fx.nums.show(q.h.pos.x, 2.1, q.h.pos.z, `กัน ${e.v}`, '#dff08a', e.p === this.you ? 0.46 : 0.28); S.burst(q.h.pos.x, 1.1, q.h.pos.z, 12, 5, '#eaff9a', 0.35, 0.4); if (e.p === this.you) sfx('guard', 0.6); break; }
       case 'bind': { const q = this.es.get(e.id); if (q) fx.bind(() => ({ x: q.a.pos.x, z: q.a.pos.z, on: this.es.get(e.id) === q }), q.a.radius, q.a.height, e.dur, '#dcf07a'); break; }
+      case 'crack': { const q = this.es.get(e.id); if (q) { q.crack?.(); let on = true; q.crack = () => { on = false; }; fx.crack(() => ({ x: q.a.pos.x, z: q.a.pos.z, on: on && this.es.get(e.id) === q }), q.a.radius, q.a.height, e.dur, '#ff58b4'); } break; }
       case 'dodge': { const q = this.ps.get(e.p); if (q) { q.bub.textContent = 'หลบพ้น!'; q.bub.hidden = false; q.bubT = 0.9; S.burst(q.h.pos.x, 1, q.h.pos.z, 10, 5, '#d8f6ff', 0.4, 0.4); } break; }
       case 'kill': { const q = this.es.get(e.id); if (q) { S.burst(q.a.pos.x, 1.1, q.a.pos.z, e.k === 'boss' ? 90 : 26, e.k === 'boss' ? 13 : 7, this.kind === 5 ? (e.k === 'pearl' ? '#fff0fa' : '#6ff0e0') : this.ice || (e.k === 'wolf' && this.kind !== 4) ? '#8fdcff' : e.k === 'boss' && this.kind === 3 ? '#ffe9a0' : '#ffae4a', e.k === 'boss' ? 1.1 : 0.55, 0.9); this.near(q.x, q.z, e.k === 'boss' ? this.cry() : 'kill'); if (e.k === 'boss') { fx.clearWarns(); fx.clearPools(); fx.shake = 1; this.slow = 0.3; } } break; }
       case 'down': this.near(this.x, this.z, 'down'); if (e.p !== this.you) this.hud.toast(`${this.names.get(e.p) ?? 'เพื่อน'} ล้มแล้ว รีบไปชุบ!`); break;
@@ -126,7 +127,7 @@ export class Run {
   }
   private show(q: P, k: ActKey, r: number, tx: number, tz: number, n: number) {
     q.act = this.t; q.h.yaw = r; q.h.play(k === 'atk' ? `atk${n}` : k); q.h.hand(v); this.fx.gain = (q.id === this.you ? 1 : 0.4); if (q.on && k === 'atk') { const [c] = tintOf(q.h.cls, colorOf(q.h.wear)); this.fx.after(0.16, () => this.fx.wave(tx, tz, 1.7, c, 0.3)); } this.fx.skill(q.h.cls, k, n, q.h.pos.x, q.h.pos.z, r, tx, tz, v, colorOf(q.h.wear)); this.fx.gain = 1; const c = q.h.cls, mine = q.id === this.you ? 1 : 0.4;
-    this.near(q.x, q.z, k === 'dodge' ? 'dodge' : k === 's3' ? ({ sword: 'swords', bow: 'star', fan: 'lotus', qin: 'still' } as const)[c] : k === 's2' ? ({ sword: 'guard', bow: 'rain', fan: 'whirl', qin: 'harp' } as const)[c] : c === 'qin' ? (k === 's1' ? 'chord' : 'pluck') : c === 'sword' ? 'slash' : c === 'bow' ? 'arrow' : 'gust', mine);
+    this.near(q.x, q.z, k === 'dodge' ? 'dodge' : k === 's3' ? ({ sword: 'swords', bow: 'star', fan: 'lotus', qin: 'still', spear: 'lance' } as const)[c] : k === 's2' ? ({ sword: 'guard', bow: 'rain', fan: 'whirl', qin: 'harp', spear: 'sweep' } as const)[c] : c === 'qin' ? (k === 's1' ? 'chord' : 'pluck') : c === 'spear' ? (k === 's1' ? 'pierce' : 'thrust') : c === 'sword' ? 'slash' : c === 'bow' ? 'arrow' : 'gust', mine);
   }
   private aim(range: number) { let b: E | undefined, bs = 1e9; const shut = [...this.es.values()].some((e) => e.k === 'pearl'); for (const e of this.es.values()) { const d = Math.hypot(e.x - this.x, e.z - this.z) - e.a.radius; if (d > range) continue; const s = d + Math.abs(wrap(Math.atan2(e.x - this.x, e.z - this.z) - this.r)) * 2 + (shut && e.k === 'boss' ? 20 : 0); if (s < bs) { bs = s; b = e; } } return b; }
   press(k: string, down: boolean) {
@@ -138,7 +139,7 @@ export class Run {
   private act(k: ActKey) {
     const me = this.ps.get(this.you); if (!me || me.st !== 'ok' || this.ended || this.paused || this.dash) return; if (k === 'form') { const p = this.snap?.ps.find((x) => x.id === this.you); if (p && !p.form && p.qi >= 100 && this.t - (this.pred.form ?? -9) > 0.6) { this.pred.form = this.t; this.helping = false; this.link.send({ t: 'act', k, r: this.r }); } return; } if (this.t < (this.cd[k] ?? 0)) return; this.coach.used(k, this.foe()); const C = CLASSES[this.cls];
     if (k === 'dodge') { const [ix, iy] = this.input.dir(); if (ix || iy) this.r = this.heading(ix, iy); }
-    const reach = k === 'atk' ? C.range : k === 's1' && this.cls === 'sword' ? DASH_DIST + 2 : Math.max(C.range, 12), e = k === 'dodge' ? undefined : this.aim(reach); if (e) this.r = Math.atan2(e.x - this.x, e.z - this.z);
+    const reach = k === 'atk' ? C.range : k === 's1' && this.cls === 'sword' ? DASH_DIST + 2 : k === 's1' && this.cls === 'spear' ? 8 : k === 's2' && this.cls === 'spear' ? SWEEP.r : Math.max(C.range, 12), e = k === 'dodge' ? undefined : this.aim(reach); if (e) this.r = Math.atan2(e.x - this.x, e.z - this.z);
     const f = Math.min(reach, 8), tx = e ? e.x : this.x + Math.sin(this.r) * f, tz = e ? e.z : this.z + Math.cos(this.r) * f; if (k === 'atk') this.combo = (this.combo + 1) % 3; this.cd[k] = this.t + (k === 'atk' ? ATK_CD : k === 'dodge' ? DODGE_CD : C.skills[k].cd * this.cdMul); this.pred[k] = this.t; this.helping = false;
     this.foot = this.t + 0.7; this.push(true); this.link.send({ t: 'act', k, r: this.r }); this.manual = Math.max(this.manual, k === 'dodge' ? this.t : -9); this.faceT = this.t + 0.38;
     if (k === 'dodge') this.dash = { x: Math.sin(this.r) * DODGE_DIST, z: Math.cos(this.r) * DODGE_DIST, t: 0.3 }; else if (k === 's1' && this.cls === 'sword') { const d = e ? Math.max(0, Math.min(DASH_DIST, Math.hypot(e.x - this.x, e.z - this.z) - e.a.radius - 1)) : DASH_DIST; this.dash = { x: Math.sin(this.r) * d, z: Math.cos(this.r) * d, t: 0.2 }; }

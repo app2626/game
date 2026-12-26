@@ -5,7 +5,7 @@ import { Sim } from '../shared/sim';
 import type { ClassId } from '../shared/data';
 import type { ClientMsg } from '../shared/protocol';
 it('pals', () => {
-  for (const cls of ['sword bow fan qin', 'sword bow fan'].map((s) => s.split(' ') as ClassId[])) {
+  for (const cls of ['sword bow fan qin', 'sword bow fan spear'].map((s) => s.split(' ') as ClassId[])) {
     let win = 0, time = 0; const hurt: Record<string, number> = {}, seen: Record<string, number> = {}, N = 12;
     for (let n = 0; n < N; n++) {
       const s = new Sim({ players: cls.map((c, i) => ({ id: i + 1, cls: c })), tier: 1, stage: Number(process.env.M ?? 1), seed: n * 31 + 3 }); s.debug.setCleared(3); s.debug.ps.forEach((p, i) => { p.x = 5.7 + i; p.z = -84; });

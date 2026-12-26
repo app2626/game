@@ -46,7 +46,7 @@ let rockG: T.BufferGeometry | undefined, rockM: T.Material | undefined, poolG: T
 const boltMat = (c: string, o = 0.95) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: T.AdditiveBlending, depthWrite: false });
 
 interface Fx { o: T.Object3D; t: number; life: number; run: (k: number, dt: number) => void; end?: () => void }
-export const TINT: Record<ClassId, [string, string]> = { sword: ['#a98bff', '#e6dcff'], bow: ['#49e0ae', '#d5ffe9'], fan: ['#58bdff', '#dcf4ff'], qin: ['#c3e052', '#f4ffc4'] };
+export const TINT: Record<ClassId, [string, string]> = { sword: ['#a98bff', '#e6dcff'], bow: ['#49e0ae', '#d5ffe9'], fan: ['#58bdff', '#dcf4ff'], qin: ['#c3e052', '#f4ffc4'], spear: ['#fb5cc8', '#ffd6f2'] };
 const PAINT: [string, string][] = [['#ffc02e', '#ffd257'], ['#e23ae6', '#f472ff'], ['#a9bbe6', '#f1f5ff']];
 /** สีเอฟเฟกต์ที่ซื้อจากร้าน 0 คือสีประจำสาย */
 export const tintOf = (cls: ClassId, color: number) => PAINT[color - 1] ?? TINT[cls];
@@ -59,7 +59,8 @@ export class FxWorld {
   private swordG = merge([{ g: new T.OctahedronGeometry(0.5).scale(0.17, 2.1, 0.04) }, { g: new T.BoxGeometry(0.42, 0.06, 0.09), m: mat4(0, 0.72, 0) }, { g: new T.CylinderGeometry(0.035, 0.035, 0.4, 5), m: mat4(0, 0.95, 0) }]);
   constructor(q: Quality) { this.sparks = new Sparks([260, 520, 900][q]); this.group.add(this.sparks.mesh, this.nums.mesh); }
 
-  private add(o: T.Object3D, life: number, run: Fx['run'], end?: () => void) { this.group.add(o); this.list.push({ o, t: 0, life, run, end }); }
+  /** จัดท่าเฟรมแรกให้ทันที ไม่งั้นจะโผล่ที่กลางแผนที่หนึ่งเฟรม */
+  private add(o: T.Object3D, life: number, run: Fx['run'], end?: () => void) { run(0, 0); this.group.add(o); this.list.push({ o, t: 0, life, run, end }); }
   after(s: number, fn: () => void) { const g = this.gain; this.list.push({ o: D, t: 0, life: s, run: () => {}, end: () => { const old = this.gain; this.gain = g; fn(); this.gain = old; } }); }
   warn(s: Shape, dur: number) {
     const m = new T.Mesh(this.plane.clone(), warnMat()), u = (m.material as T.ShaderMaterial).uniforms, p = m.geometry.attributes.position; let R = 0, back = 0, w = 0; m.position.set(s.x, 0.05, s.z);
@@ -113,6 +114,32 @@ export class FxWorld {
   bind(at: () => { x: number; z: number; on: boolean }, r: number, h: number, dur: number, color: string) {
     for (let i = 0; i < 3; i++) { const o = new T.Mesh(new T.TorusGeometry(1, 0.03, 4, 32, 5.2).rotateX(Math.PI / 2), boltMat(color, 0.85)); o.renderOrder = 5; this.add(o, dur, (k, dt) => { const p = at(), q = r * (1.12 + 0.05 * Math.sin(k * 30 + i)) * (0.7 + 0.3 * Math.min(1, k * 8)); o.visible = p.on; o.position.set(p.x, h * (0.22 + i * 0.24), p.z); o.scale.set(q, 1, q); o.rotation.set((i - 1) * 0.16, o.rotation.y + dt * (i % 2 ? -3 : 3), 0); (o.material as T.MeshBasicMaterial).opacity = 0.8 * Math.min(1, (1 - k) * 6); }, () => o.geometry.dispose()); }
   }
+  /** แสงแทงพุ่งตรงไปข้างหน้า */
+  private lance(x: number, z: number, rot: number, len: number, w: number, color: string) {
+    const o = new T.Mesh(this.lanceG, boltMat(color, 0.8 * this.gain)); o.renderOrder = 5; o.rotation.y = rot; const sx = Math.sin(rot), cz = Math.cos(rot);
+    this.add(o, 0.24, (k) => { const e = 1 - Math.pow(1 - Math.min(1, k * 2.4), 3), l = len * e; o.scale.set(w * (1 - k * 0.75), w * (1 - k * 0.75), Math.max(0.01, l * (1 - 0.35 * k))); o.position.set(x + sx * (0.7 + l * 0.35 * k), 1.12, z + cz * (0.7 + l * 0.35 * k)); (o.material as T.MeshBasicMaterial).opacity = 0.8 * this.gain * (1 - k * k); if (k < 0.5) this.sparks.add(x + sx * l + rand(-0.2, 0.2), 1.12 + rand(-0.2, 0.2), z + cz * l + rand(-0.2, 0.2), sx * 4, 0, cz * 4, color, 0.3, 0.3); });
+  }
+  /** รอยแทงพาดพื้นเป็นลิ่มยาว บอกว่าโดนแนวไหน */
+  private streak(x: number, z: number, rot: number, len: number, w: number, color: string) {
+    const o = new T.Mesh(this.wedgeG, boltMat(color, 0.5 * this.gain)); o.renderOrder = 4; o.rotation.y = rot; o.position.set(x + Math.sin(rot) * 0.5, 0.09, z + Math.cos(rot) * 0.5);
+    this.add(o, 0.6, (k) => { const e = 1 - Math.pow(1 - Math.min(1, k * 4), 3); o.scale.set(w * (1 - k * 0.6), 1, len * e); (o.material as T.MeshBasicMaterial).opacity = 0.5 * this.gain * (1 - k) * (1 - k); });
+  }
+  private wedgeG = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([0.12, 0, 0, -0.12, 0, 0, 1, 0, 0.78, 1, 0, 0.78, -0.12, 0, 0, -1, 0, 0.78, 1, 0, 0.78, -1, 0, 0.78, 0, 0, 1], 3));
+  private lanceG = merge([{ g: new T.ConeGeometry(0.13, 0.8, 6).rotateX(Math.PI / 2), m: mat4(0, 0, 0.6) }, { g: new T.ConeGeometry(0.13, 0.2, 6).rotateX(-Math.PI / 2), m: mat4(0, 0, 0.1) }]);
+  /** ทวนยักษ์ปักจากฟ้าลงกลางเป้าหมาย แล้วค่อยๆ สลาย */
+  private skyfall(x: number, z: number, color: string, side: string) {
+    const o = new T.Mesh(this.skyG, boltMat(color, 0.75 * this.gain)), h = new T.Mesh(this.skyG, boltMat(side, 0.35 * this.gain)); h.scale.set(1.35, 1.02, 1.35); o.add(h); o.renderOrder = h.renderOrder = 5; o.scale.setScalar(1.15); o.visible = false; const ms = [o.material, h.material] as T.MeshBasicMaterial[], g = this.gain;
+    this.add(o, 1.75, (k) => { const t = k * 1.75, f = Math.max(0, 1 - Math.max(0, t - 0.55) / 0.4); o.visible = t > 0.5; o.position.set(x, 13 * f * f, z); o.rotation.y = 0.5; const a = t < 1.15 ? 1 : 1 - (t - 1.15) / 0.6; ms[0].opacity = 0.75 * g * a; ms[1].opacity = 0.35 * g * a; if (f > 0 && o.visible) this.sparks.add(x + rand(-0.4, 0.4), 13 * f * f + rand(0, 3), z + rand(-0.4, 0.4), 0, 2, 0, side, 0.6, 0.4); });
+  }
+  private skyG = merge([{ g: new T.ConeGeometry(0.62, 2.1, 4).scale(1, 1, 0.34).rotateX(Math.PI), m: mat4(0, 1.05, 0) }, { g: new T.ConeGeometry(0.62, 0.7, 4).scale(1, 1, 0.34), m: mat4(0, 2.45, 0) }, { g: new T.TorusGeometry(0.62, 0.09, 4, 14, Math.PI), m: mat4(0, 3.35, 0, 0, 0, Math.PI) }, { g: new T.CylinderGeometry(0.1, 0.1, 5.2, 6), m: mat4(0, 5.3, 0) }]);
+  /** เกราะแตก: เศษเกราะเรืองแสงลอยรอบตัวศัตรู กับรอยร้าวใต้เท้า ตามตัวไปจนหมดเวลา ดูออกว่าควรรุมตีตัวไหน */
+  crack(at: () => { x: number; z: number; on: boolean }, r: number, h: number, dur: number, color: string) {
+    const g = new T.Group(), m = new T.MeshBasicMaterial({ color, transparent: true, depthWrite: false }), f = boltMat(color, 0.6), n = 7, s: T.Mesh[] = []; for (let i = 0; i < n; i++) { const o = new T.Mesh(this.shardG, m); o.renderOrder = 5; s.push(o); g.add(o); }
+    const cut = new T.Mesh(this.crackG, f); cut.renderOrder = 3; cut.position.y = 0.07; cut.scale.setScalar(r * 1.25); g.add(cut);
+    this.add(g, dur, (k) => { const p = at(), t = k * dur, a = Math.min(1, t * 6) * Math.min(1, (dur - t) * 2); g.visible = p.on; g.position.set(p.x, 0, p.z); m.opacity = 0.95 * a; f.opacity = 0.7 * a; const out = 1.1 + 0.5 * Math.max(0, 1 - t * 4); s.forEach((o, i) => { const q = (i / n) * 6.283 + t * 0.9; o.position.set(Math.cos(q) * r * out, h * (0.3 + 0.42 * ((i * 0.37) % 1)) + 0.08 * Math.sin(t * 3 + i), Math.sin(q) * r * out); o.rotation.set(t + i, -q, 0.4); o.scale.setScalar(0.7 + 0.4 * r); }); });
+  }
+  private shardG = new T.TetrahedronGeometry(0.17).scale(1, 1.5, 0.5);
+  private crackG = (() => { const p: number[] = []; for (let i = 0; i < 9; i++) { let a = (i / 9) * 6.283 + (i % 2) * 0.2, d = 0.25; for (let j = 0; j < 3; j++) { const b = a + (((i * 7 + j * 5) % 5) - 2) * 0.13, e = d + 0.27, w = 0.045 * (1 - j * 0.3), v = 0.045 * (0.7 - j * 0.35), P = (q: number, l: number, o: number) => [Math.sin(q) * l + Math.cos(q) * o, 0, Math.cos(q) * l - Math.sin(q) * o]; const A = P(a, d, -w), B = P(a, d, w), C = P(b, e, -v), E = P(b, e, v); p.push(...A, ...B, ...C, ...B, ...E, ...C); a = b; d = e; } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); return g; })();
   private stringG = new T.CylinderGeometry(0.022, 0.022, 1, 4, 1).rotateX(Math.PI / 2);
   private rune(x: number, z: number, r: number, color: string, life: number) {
     const m = new T.Mesh(this.plane, new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, blending: T.AdditiveBlending, uniforms: { t: { value: 0 }, k: { value: 0 }, c: { value: new T.Color(color).multiplyScalar(0.5 * this.gain) } }, vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; uniform float t, k; uniform vec3 c; float ln(float d){ return smoothstep(.022, .004, abs(d)); } void main(){ float r = length(u); if (r > 1.) discard; float a = atan(u.x, u.y) + t * .8, b = atan(u.x, u.y) - t * .5; float v = ln(r - .96) + ln(r - .9) * .6 + ln(r - .58) + ln(r - .3); float s = cos(a * 4.) * .16 + .76; v += ln(r - s) * step(.56, r); v += ln(r - (.44 + .12 * cos(b * 6.))) * .8; v += smoothstep(.06, .0, abs(fract(b * 3.8197) - .5) * r) * step(.6, r) * step(r, .7) * .7; gl_FragColor = vec4(c * (v * 1.2 + .16 * (1. - r)) * smoothstep(0., .12, k) * smoothstep(1., .75, k), 1.); }' })); m.position.set(x, 0.06, z); m.scale.setScalar(r * 2); m.renderOrder = 3; m.frustumCulled = false; this.add(m, life, (k, dt) => { const u = (m.material as T.ShaderMaterial).uniforms; u.k.value = k; u.t.value += dt; });
@@ -144,6 +171,10 @@ export class FxWorld {
       case 'qin.s1': this.after(0.14, () => this.chord(px, pz, rot, Math.min(12, Math.max(3, Math.hypot(tx - px, tz - pz))), c, 4, 1.8)); this.after(0.33, () => { this.rune(tx, tz, 4.2, c, 1.3); this.strings(tx, tz, 4.1, 5, lt, 0.9, 0.3); S.burst(tx, 0.7, tz, 22, 6, lt, 0.45, 0.6); }); break;
       case 'qin.s2': this.rune(px, pz, 6.5, c, 1.3); this.pillar(px, pz, 2.4, 3.4, c, 0.9); for (let i = 0; i < 3; i++) this.after(0.12 + i * 0.16, () => this.wave(px, pz, 3 + i * 2, i % 2 ? lt : c, 0.7)); for (let i = 0; i < 26; i++) { const a = Math.random() * 6.283, d = rand(0.6, 5.5); S.add(px + Math.cos(a) * d, 0.1, pz + Math.sin(a) * d, 0, rand(1.2, 3), 0, i % 3 ? c : lt, rand(0.2, 0.45), rand(0.6, 1.1)); } break;
       case 'qin.s3': this.rune(tx, tz, 8, ult[0], 2.4); this.after(0.3, () => this.strings(tx, tz, 8, 7, color ? c : '#ffe08a', 1.7, 0.6)); this.after(0.8, () => { this.pillar(tx, tz, 4.2, 8, ult[1], 1); for (let i = 0; i < 3; i++) this.after(i * 0.14, () => this.wave(tx, tz, 8.5 - i * 1.6, i ? c : ult[2], 0.75)); S.burst(tx, 0.8, tz, 52, 11, ult[0], 0.75, 0.9); S.burst(tx, 0.8, tz, 24, 6, c, 0.6, 1.1); this.shake = 0.65; }); break;
+      case 'spear.atk': this.after(0.07, () => this.lance(px, pz, rot, 5.6, n === 2 ? 1.5 : 1, n % 2 ? c : lt)); break;
+      case 'spear.s1': this.after(0.12, () => { this.streak(px, pz, rot, 8.6, 1.5, c); for (let i = 0; i < 3; i++) this.after(i * 0.05, () => this.lance(px, pz, rot, 8.4, 2.3 - i * 0.6, i === 1 ? lt : c)); for (let i = 0; i < 30; i++) { const d = rand(1, 8.4), s = rand(-1, 1); S.add(px + Math.sin(rot) * d + Math.cos(rot) * s, rand(0.4, 1.7), pz + Math.cos(rot) * d - Math.sin(rot) * s, Math.sin(rot) * 7 + Math.cos(rot) * s * 3, 0.5, Math.cos(rot) * 7 - Math.sin(rot) * s * 3, i % 2 ? c : lt, rand(0.25, 0.65), 0.45); } }); this.after(0.24, () => { this.shake = Math.max(this.shake, 0.22); }); break;
+      case 'spear.s2': for (const [t, y, tl] of [[0.1, 0.9, 0.12], [0.38, 1.25, -0.14]]) this.after(t, () => { const g = this.gain; this.gain = g * 0.5; for (const a of [0, Math.PI]) this.arc(px, y, pz, rot + a, 4.6, 2.9, c, 0.32, tl, tl < 0); this.gain = g; }); this.after(0.5, () => { const g = this.gain; this.gain = g * 0.6; this.wave(px, pz, 5, c, 0.45); this.gain = g; S.burst(px, 0.5, pz, 18, 9, c, 0.4, 0.5); }); break;
+      case 'spear.s3': this.rune(tx, tz, 5.5, ult[0], 1.7); this.wave(px, pz, 2.6, lt, 0.4); S.burst(px, 0.3, pz, 16, 5, lt, 0.4, 0.5); this.skyfall(tx, tz, color ? c : '#ffd27a', c); this.after(0.95, () => { this.pillar(tx, tz, 2.6, 9, ult[1], 0.9); this.wave(tx, tz, 6.4, ult[2], 0.6); this.wave(tx, tz, 4.2, c, 0.8); S.burst(tx, 0.5, tz, 54, 12, ult[0], 0.8, 0.9); S.burst(tx, 0.5, tz, 26, 7, c, 0.65, 1); this.shake = 0.8; }); break;
       case 'fan.s3': this.lotus(px, pz, color ? [c, c, c, lt] : undefined); break;
     }
   }

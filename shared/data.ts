@@ -1,5 +1,5 @@
 /** ตัวเลขทั้งหมดของเกม ปรับสมดุลที่ไฟล์นี้ที่เดียว */
-export type ClassId = 'sword' | 'bow' | 'fan' | 'qin';
+export type ClassId = 'sword' | 'bow' | 'fan' | 'qin' | 'spear';
 export type SkillKey = 's1' | 's2' | 's3';
 export type ActKey = 'atk' | SkillKey | 'dodge' | 'form';
 /** pearl = ไข่มุกพลังของเต่าทมิฬ อยู่กับที่และไม่โจมตี */
@@ -12,7 +12,7 @@ export interface ClassDef {
   skills: Record<SkillKey, SkillDef>;
 }
 
-export const CLASS_IDS: ClassId[] = ['sword', 'bow', 'fan', 'qin'];
+export const CLASS_IDS: ClassId[] = ['sword', 'bow', 'fan', 'qin', 'spear'];
 export const CLASSES: Record<ClassId, ClassDef> = {
   sword: {
     name: 'หลิงเซวีย', role: 'กระบี่', hp: 1200, atk: 60, range: 3.6, blurb: 'ประชิด อึดที่สุด กันดาเมจให้เพื่อน',
@@ -46,7 +46,17 @@ export const CLASSES: Record<ClassId, ClassDef> = {
       s3: { name: 'เพลงหยุดฟ้า', cd: 45, hint: 'บอสและลูกน้องหยุดออกท่าใหม่ 3 วิ' },
     },
   },
+  spear: {
+    name: 'ลี่หยา', role: 'ทวน', hp: 1100, atk: 60, range: 5.4, blurb: 'แทงทะลุแถว และเจาะเกราะให้ทั้งทีมตีแรงขึ้น',
+    skills: {
+      s1: { name: 'ทะลวงเกราะ', cd: 9, hint: 'แทงเป็นแนวยาว ตัวที่โดนรับดาเมจจากทั้งทีมเพิ่ม 15% นาน 6 วิ' },
+      s2: { name: 'มังกรสะบัดหาง', cd: 11, hint: 'กวาดรอบตัวสองครั้ง ลูกน้องกระเด็นและชะงัก' },
+      s3: { name: 'ทวนผ่าสวรรค์', cd: 42, hint: 'กระโดดพ้นดาเมจ แล้วทวนยักษ์ปักลงใส่เป้าหมาย เจาะเกราะทุกตัวในวง' },
+    },
+  },
 };
+/** สายทวน: เกราะแตกแล้วรับดาเมจเพิ่มเท่าไร นานแค่ไหน (ทวนสองคนไม่ซ้อนกัน แค่ต่อเวลา) รัศมีกวาด ระยะผลัก และเวลาชะงัก */
+export const CRACK = 0.15, CRACK_TIME = 6, SWEEP = { r: 4.6, push: 3, stun: 0.9 }, LEAP = 1;
 /** สายพิณ: เวลามัด ความเร็วบอสที่เหลือ เกราะ และเวลาหยุดของไม้ตาย */
 export const BIND = 2.5, BOSS_SLOW = 0.5, SHIELD = 0.18, SHIELD_TIME = 6, STILL = 3;
 

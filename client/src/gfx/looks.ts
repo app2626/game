@@ -2,7 +2,7 @@
 import * as T from 'three';
 import type { ClassId } from '../../../shared/data';
 
-export type Motif = 'cloud' | 'plum' | 'star' | 'snow' | 'flame' | 'lotus' | 'plume' | 'bamboo' | 'maple' | 'wave';
+export type Motif = 'cloud' | 'plum' | 'star' | 'snow' | 'flame' | 'lotus' | 'plume' | 'bamboo' | 'maple' | 'wave' | 'peony';
 export type Extra = 'halo' | 'scarf' | 'fur' | 'guards' | 'cape' | 'train' | 'bloom';
 export interface Look {
   hair: string; hairRim: string; accent: string; top: string; topLow: string; trim: string; sash: string; inner: string; skirtA: string; skirtB: string; coatA: string; coatB: string; pants: string; shoes: string;
@@ -14,6 +14,7 @@ const sword: Look = { hair: '#e6e6f6', hairRim: '#cdbcff', accent: '#b39bff', to
 const bow: Look = { hair: '#2b2d3c', hairRim: '#7fd9c0', accent: '#7fe6c4', top: '#23564d', topLow: '#123731', trim: '#d9b45e', sash: '#c9a24c', inner: '#eef3ea', skirtA: '#e9efe6', skirtB: '#a9c9bb', coatA: '#2a6459', coatB: '#0f2f2b', pants: '#dfe8dd', shoes: '#26262e', line: '#121a20', sleeve: 0.24, hem: 0.3, locks: [[0, 0.17, -0.085, 0.72, 0.05], [-0.025, 0.17, -0.08, 0.6, 0.032], [0.025, 0.17, -0.08, 0.62, 0.032]], motif: 'cloud', coat: 0.93, gap: 0.42, extra: [], arm: ['#2f6b5c', '#c9ffe9', '#08201a'] };
 const fan: Look = { hair: '#8fbdf0', hairRim: '#d5f0ff', accent: '#8fd6ff', top: '#3f7fd0', topLow: '#265aa8', trim: '#f0cb72', sash: '#f0cb72', inner: '#f7fbff', skirtA: '#f8fcff', skirtB: '#86bdf2', coatA: '#4c8ede', coatB: '#234f9c', pants: '#e3effb', shoes: '#4c8ede', line: '#1d2f5a', sleeve: 0.5, hem: 0.44, locks: [[-0.07, -0.02, -0.07, 0.62, 0.03], [-0.025, -0.02, -0.09, 0.72, 0.034], [0.025, -0.02, -0.09, 0.72, 0.034], [0.07, -0.02, -0.07, 0.62, 0.03]], motif: 'cloud', coat: 0.93, gap: 0.42, extra: [], arm: ['#fdfcff', '#bfe6ff', '#4f9fe4'] };
 const qin: Look = { hair: '#23262b', hairRim: '#dfe9b0', accent: '#cfe88a', top: '#f6f5ee', topLow: '#cfd2c6', trim: '#c9a85a', sash: '#3c4a38', inner: '#3c4a38', skirtA: '#fbfaf4', skirtB: '#4b5650', coatA: '#f3f3ea', coatB: '#2b332f', pants: '#ecece2', shoes: '#2b332f', line: '#1c221f', sleeve: 0.44, hem: 0.33, locks: [[-0.07, 0.0, -0.075, 0.6, 0.03], [-0.026, 0.02, -0.092, 0.7, 0.036], [0.026, 0.02, -0.092, 0.7, 0.036], [0.07, 0.0, -0.075, 0.6, 0.03]], motif: 'bamboo', coat: 0.95, gap: 0.46, extra: [], arm: ['#3a2418', '#8a5a34', '#f2ead2'] };
+const spear: Look = { hair: '#3a2436', hairRim: '#ffb3da', accent: '#ff9ccb', top: '#f1f1f8', topLow: '#b9bdd2', trim: '#e6c06a', sash: '#c4437f', inner: '#c4437f', skirtA: '#fdf7fb', skirtB: '#e87fb0', coatA: '#e9eaf4', coatB: '#a93a72', pants: '#f4e6ee', shoes: '#6a2a4c', line: '#3a1a30', sleeve: 0.2, hem: 0.36, locks: [[0, 0.17, -0.085, 0.8, 0.05], [-0.028, 0.165, -0.08, 0.7, 0.034], [0.028, 0.165, -0.08, 0.72, 0.034]], motif: 'peony', coat: 0.74, gap: 0.68, extra: ['guards'], arm: ['#5a1f3e', '#f4f6ff', '#ff7cc2'] };
 
 export const LOOKS: Record<ClassId, [Look, Look, Look]> = {
   sword: [sword,
@@ -28,6 +29,9 @@ export const LOOKS: Record<ClassId, [Look, Look, Look]> = {
   qin: [qin,
     { ...qin, hair: '#4a2f22', hairRim: '#ffd9a0', accent: '#ffd27a', top: '#e0a03c', topLow: '#b06a1e', trim: '#fff0c4', sash: '#7a3a1c', inner: '#fff6e2', skirtA: '#fff3d8', skirtB: '#e0963a', coatA: '#e8ae4c', coatB: '#8f4318', pants: '#fbeccd', shoes: '#7a3a1c', line: '#4a2410', sleeve: 0.36, hem: 0.34, motif: 'maple', coat: 0.8, gap: 0.6, extra: ['scarf'], arm: ['#6a2f16', '#d08a3c', '#fff0c4'] },
     { ...qin, hair: '#1f1a2a', hairRim: '#e0b8ff', accent: '#d9a6ff', top: '#4a1f66', topLow: '#2c103f', trim: '#f2cd68', sash: '#f2cd68', inner: '#f0e2ff', skirtA: '#53276f', skirtB: '#230c35', coatA: '#431a5e', coatB: '#7a3a9c', pants: '#53276f', shoes: '#2c103f', line: '#170822', sleeve: 0.5, hem: 0.36, motif: 'wave', coat: 0.97, gap: 0.5, extra: ['halo', 'guards'], arm: ['#2a0f3c', '#8a4ab0', '#f2cd68'] }],
+  spear: [spear,
+    { ...spear, hair: '#5a3a28', hairRim: '#c8fff2', accent: '#7fe9dc', top: '#fbf1dc', topLow: '#dcc096', trim: '#d9a445', sash: '#1f8f8a', inner: '#1f8f8a', skirtA: '#fff8e8', skirtB: '#57c2b6', coatA: '#f6e6c4', coatB: '#1c7c80', pants: '#f7ecd6', shoes: '#8a5a34', line: '#3e2c1c', sleeve: 0.16, hem: 0.38, motif: 'cloud', coat: 0.6, gap: 0.8, extra: ['scarf'], arm: ['#1c5f63', '#fff6dc', '#3fd0c2'] },
+    { ...spear, hair: '#1b1622', hairRim: '#ff9fe0', accent: '#ff86d6', top: '#26202f', topLow: '#15111c', trim: '#efc35c', sash: '#efc35c', inner: '#ffd9ef', skirtA: '#2b2436', skirtB: '#8c2f74', coatA: '#201a2a', coatB: '#5e1f57', pants: '#2b2436', shoes: '#15111c', line: '#0c0912', sleeve: 0.3, hem: 0.38, motif: 'plume', coat: 0.86, gap: 0.6, extra: ['halo', 'cape'], arm: ['#1a1422', '#ffe7a6', '#ff5fc4'] }],
 };
 
 type X = CanvasRenderingContext2D;
@@ -43,6 +47,7 @@ const STAMP: Record<Motif, (x: X, s: number, i: number) => void> = {
   bamboo: (x, _s, i) => { x.lineWidth = 3.4; const m = i % 2 ? 1 : -1; for (const [a, b] of [[40, 16], [12, -12], [-16, -40]]) { x.beginPath(); x.moveTo(m * a * 0.12, a); x.lineTo(m * b * 0.12, b); x.stroke(); } for (const [y, d, l] of [[14, 1, 26], [14, -1, 20], [-14, -1, 27], [-14, 1, 22], [-36, 1, 20]]) { x.save(); x.translate(0, y); x.rotate(d * m * 1.9); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(5, -l * 0.5, 0, -l); x.quadraticCurveTo(-5, -l * 0.5, 0, 0); x.fill(); x.restore(); } },
   maple: (x, _s, i) => { const leaf = (a: number, b: number, r: number, q: number) => { x.save(); x.translate(a, b); x.rotate(q); x.beginPath(); for (let k = 0; k < 10; k++) { const g = (k - 4.5) * 0.52, d = r * (k % 2 ? 0.46 : 1 - Math.abs(k - 4.5) * 0.09); x.lineTo(Math.sin(g) * d, -Math.cos(g) * d); } x.lineTo(0, r * 0.35); x.fill(); x.lineWidth = 2.4; x.beginPath(); x.moveTo(0, 0); x.lineTo(2, r * 0.95); x.stroke(); x.restore(); }; leaf(0, 0, 21, i * 0.7); leaf(28, 18, 11, 1 + i); leaf(-26, -14, 9, 2 - i); },
   wave: (x) => { x.lineWidth = 2.6; for (const [a, b] of [[-26, 14], [26, 14], [0, 0]]) for (const r of [26, 18, 10]) { x.beginPath(); x.arc(a, b + 12, r, Math.PI, Math.PI * 2); x.stroke(); } x.beginPath(); x.moveTo(-6, -30); x.bezierCurveTo(10, -44, 26, -26, 10, -20); x.stroke(); },
+  peony: (x, _s, i) => { x.lineWidth = 2.4; for (const [n, r, w] of [[7, 21, 11], [5, 12, 8]]) for (let k = 0; k < n; k++) { const a = (k / n) * 6.283 + i + r; x.beginPath(); x.arc(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72, w, a - 1.75, a + 1.75); x.stroke(); } x.beginPath(); x.arc(0, 0, 4.5, 0, 7); x.fill(); for (const d of [-1, 1]) { x.beginPath(); x.moveTo(d * 22, 16); x.quadraticCurveTo(d * 40, 12, d * 42, 30); x.quadraticCurveTo(d * 28, 32, d * 22, 16); x.fill(); } },
 };
 const cache = new Map<string, T.CanvasTexture>();
 /** เก็บผืนผ้าไว้ใช้ซ้ำ ลองหลายชุดแล้วคืนหน่วยความจำของผืนเก่า ถ้ายังมีใครใช้อยู่ three.js จะส่งขึ้นการ์ดจอใหม่เอง */
