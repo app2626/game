@@ -174,10 +174,24 @@ export const SHADE = {
 };
 /** จำนวนวงผนึกตามคนที่ยังยืนอยู่: คนเดียว 1 วง แปดคน 5 วง เหลือคนไว้ตีบอสเสมอเมื่อเล่นสามคนขึ้นไป */
 export const sealCount = (n: number) => 1 + Math.floor(Math.max(1, n) / 2);
+/** วิหคตะวัน เน้นยืนรวมกัน: ปีกกวาดสองข้าง ขนนกรัศมีที่สลับช่อง แสงผลาญที่ต้องหลบหลังเสาหิน และตะวันร่วงที่ต้องช่วยกันรับ */
+export const SUNBIRD = {
+  name: 'วิหคตะวันสามขา', hp: 24500, speed: 4.8,
+  /** ปีกฟาดซ้ายและขวาพร้อมกัน ข้างหน้าและข้างหลังปลอดภัย */
+  wing: { warn: 1.3, dmg: 195, r: 10.5, half: 0.95 },
+  /** ขนนกพุ่งเป็นรัศมี n แนว แล้วหมุนมาลงในช่องที่เคยว่าง */
+  plume: { warn: 1.5, again: 1.15, dmg: 185, len: 26, w: 2.6, n: 7 },
+  /** บินไปกลางลานแล้วเปล่งแสงทั้งลาน เหลือเงาหลังเสา n ต้น เสาอยู่ห่างกลางลาน at เงากว้างข้างละ half เรเดียน */
+  glare: { warn: 3.2, dmg: 260, n: 3, at: 5, half: 0.34 },
+  /** ตะวันดวงเล็กร่วงลงวงเดียว ดาเมจรวม dmg ต่อคนที่ยังยืนอยู่ แบ่งเท่ากันให้ทุกคนที่อยู่ในวง ต้องมีคนอย่างน้อย need ของทีม คนที่ไม่ช่วยโดน miss */
+  sun: { time: 5.5, dmg: 70, miss: 210, r: 4, need: 0.75, stun: 4.5 },
+};
+/** จำนวนคนที่ต้องช่วยกันรับตะวัน */
+export const sunNeed = (n: number) => Math.max(1, Math.ceil(n * SUNBIRD.sun.need));
 /** ด่านให้เลือก ทุกด่านใช้เส้นทางและลานบอสรูปเดียวกัน ต่างที่ฉาก ลำดับศัตรู และบอส */
-export type Foe = 1 | 2 | 3 | 4 | 5 | 6;
+export type Foe = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const FOES: Record<Foe, { name: string; task: string }> = {
-  1: { name: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี' }, 2: { name: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง' }, 3: { name: DRAGON.name, task: 'ปราบมังกรเมฆาอัสนี' }, 4: { name: GOLEM.name, task: 'ปราบขุนพลศิลาอเวจี' }, 5: { name: TORTOISE.name, task: 'ปราบเต่าทมิฬเจ้าบาดาล' }, 6: { name: SHADE.name, task: 'ปราบจอมดาบเงาไร้นาม' },
+  1: { name: BOSS.name, task: 'ปราบพยัคฆ์เถ้าอัคคี' }, 2: { name: FOX.name, task: 'ปราบจิ้งจอกจันทราเก้าหาง' }, 3: { name: DRAGON.name, task: 'ปราบมังกรเมฆาอัสนี' }, 4: { name: GOLEM.name, task: 'ปราบขุนพลศิลาอเวจี' }, 5: { name: TORTOISE.name, task: 'ปราบเต่าทมิฬเจ้าบาดาล' }, 6: { name: SHADE.name, task: 'ปราบจอมดาบเงาไร้นาม' }, 7: { name: SUNBIRD.name, task: 'ปราบวิหคตะวันสามขา' },
 };
 /** foes = บอสที่ต้องสู้ตามลำดับ bonus = ตัวคูณ EXP และหยก ด่านที่ไม่มีระลอกเริ่มหน้าลานบอสเลย */
 export interface StageDef { name: string; boss: string; blurb: string; foes: Foe[]; bonus: number; waves: MobKind[][]; /** ศัตรูมาเป็นฝูง: ตัวคูณจำนวน HP และดาเมจต่อตัว */ horde?: { n: number; hp: number; dmg: number } }
@@ -189,6 +203,7 @@ export const STAGES: StageDef[] = [
   { name: 'หุบเหวลาวาราตรี', boss: GOLEM.name, blurb: 'ศัตรูมาเป็นฝูงใหญ่ บอสทิ้งบ่อลาวาไว้บนลาน อย่ายืนแช่', foes: [4], bonus: 1, waves: [['leaf', 'leaf', 'leaf', 'lantern'], ['leaf', 'leaf', 'wolf', 'leaf', 'lantern'], ['wolf', 'leaf', 'leaf', 'lantern', 'leaf']], horde: { n: 1.7, hp: 0.5, dmg: 0.6 } },
   { name: 'วังบาดาลมรกต', boss: TORTOISE.name, blurb: 'บอสหดเข้ากระดอง แยกกันทุบไข่มุกให้ครบก่อนหมดเวลา', foes: [5], bonus: 1, waves: [['leaf', 'lantern', 'leaf'], ['wolf', 'leaf', 'lantern'], ['wolf', 'lantern', 'wolf', 'leaf']] },
   { name: 'ป่าไผ่จันทร์ดับ', boss: SHADE.name, blurb: 'บอสกางวงผนึก แบ่งกันไปยืนให้ครบทุกวงก่อนหมดเวลา', foes: [6], bonus: 1, waves: [['leaf', 'leaf', 'lantern'], ['wolf', 'lantern', 'leaf'], ['wolf', 'leaf', 'lantern', 'wolf']] },
+  { name: 'นครทรายตะวันลับ', boss: SUNBIRD.name, blurb: 'ตะวันร่วงให้ยืนรวมกันในวงเดียว แสงผลาญให้หลบหลังเสา', foes: [7], bonus: 1, waves: [['leaf', 'leaf', 'lantern'], ['wolf', 'leaf', 'wolf'], ['lantern', 'wolf', 'leaf', 'lantern']] },
 ];
 /** ความยาก 10 ระดับ: เลเวลที่ปลดล็อก ตัวคูณศัตรู และรางวัลเมื่อชนะ */
 export const TIERS = [

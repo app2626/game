@@ -8,7 +8,7 @@ import { store } from './store';
 
 export type Line = [ClassId, string];
 export interface Chapter { /** ชื่อบท */ name: string; /** เล่าก่อนเข้าด่าน */ open: Line[]; /** สมญาของบอส ขึ้นตอนเผชิญหน้า */ epithet: string; /** พูดเมื่อชนะ */ end: Line }
-export const TALE = 'ร้อยปีก่อน ตราเมฆาที่ผนึกเหล่าอสูรแตกเป็นเจ็ดเสี่ยง ผู้ถือพันธะเมฆาทั้งห้าออกตามเก็บเศษตรากลับคืน ก่อนที่สิ่งซึ่งหลับอยู่ใต้ผนึกจะลืมตา';
+export const TALE = 'ร้อยปีก่อน ตราเมฆาที่ผนึกเหล่าอสูรแตกเป็นเจ็ดเสี่ยง ส่วนแก่นตราหายไปกับแสงตะวัน ผู้ถือพันธะเมฆาทั้งหกออกตามเก็บเศษตรากลับคืน ก่อนที่สิ่งซึ่งหลับอยู่ใต้ผนึกจะลืมตา';
 export const CHAPTERS: Chapter[] = [
   { name: 'ต้นวิญญาณร่วงโรย', epithet: 'ผู้กลืนเศษตราเมฆา', open: [['fan', 'ต้นวิญญาณท้ายหุบเขาทิ้งดอกทั้งที่ยังไม่ถึงฤดู มีบางอย่างดูดปราณจากรากมันอยู่'], ['sword', 'พยัคฆ์เถ้าอัคคีกลืนเศษตราเมฆาเข้าไป ไฟในตัวมันถึงไม่ยอมดับ ตามข้ามา']], end: ['fan', 'เศษตรากลับมาแล้ว ฟังสิ มันกำลังเรียกหาชิ้นที่เหลือ'] },
   { name: 'จันทร์ที่ไม่ยอมตก', epithet: 'ผู้เฝ้ารอใต้จันทรา', open: [['bow', 'คืนนี้ยาวมาสามเดือนแล้ว ทะเลสาบแข็งจนเงาจันทร์ขยับไม่ได้'], ['qin', 'จิ้งจอกตนนั้นหยุดเวลาไว้รอใครสักคน บทเพลงของนางเศร้าเกินกว่าจะปล่อยไว้']], end: ['qin', 'หลับเถิด ฟ้าจะสางแล้ว เศษตรานี้อุ่นขึ้นในมือข้า'] },
@@ -17,6 +17,7 @@ export const CHAPTERS: Chapter[] = [
   { name: 'ไฟใต้ราตรี', epithet: 'แม่ทัพผู้หลอมจากเถ้าถ่าน', open: [['spear', 'กองทัพนี้ถูกฝังไว้กับลาวา ถึงตายไปแล้วก็ยังเดินแถวไม่หยุด'], ['qin', 'ล้มแม่ทัพได้ ทั้งกองก็จะได้พัก แค่อย่ายืนฟังเพลงของข้าในบ่อไฟก็พอ']], end: ['spear', 'พักได้แล้ว ทหารทั้งหลาย เศษตราเย็นลงแล้ว'] },
   { name: 'ใต้ผืนน้ำมรกต', epithet: 'ผู้แบกความลับของผนึก', open: [['fan', 'เศษตราชิ้นที่ลึกที่สุดจมอยู่ในวังบาดาล เต่าทมิฬเฝ้ามันมาตั้งแต่ก่อนมีตรา'], ['sword', 'มันไม่ได้แย่งเศษตรา มันซ่อนไว้จากใครบางคน ไปถามให้รู้เรื่องกัน']], end: ['sword', 'เต่าเฒ่าบอกว่าไม่มีใครทำลายตราเมฆา เมื่อร้อยปีก่อน มันแตกจากข้างใน'] },
   { name: 'ผู้ไร้นามใต้ผนึก', epithet: 'ผู้สละชื่อให้ผนึก', open: [['sword', 'เต่าเฒ่าพูดถูก ผู้ที่ทำให้ตราแตกอยู่ในผนึกนั้นมาตลอดร้อยปี และตอนนี้เขาตื่นแล้ว'], ['qin', 'เขาสละชื่อของตนเพื่อปิดผนึก จนเหลือเพียงเงากับดาบ ไม่มีใครจำได้อีกว่าเขาเป็นใคร']], end: ['qin', 'ข้าได้ยินชื่อเขาแล้ว เบาเหมือนใบไผ่ร่วง พักเถิด ผู้พิทักษ์คนแรกของตราเมฆา'] },
+  { name: 'ตะวันที่ไม่ยอมลับ', epithet: 'ผู้แบกแก่นตราไว้กลางฟ้า', open: [['brush', 'เศษตราครบเจ็ดแล้ว แต่ตรงกลางยังว่าง แก่นตราถูกคาบมาที่นี่ ตะวันถึงค้างอยู่ขอบฟ้ามาร้อยปี'], ['spear', 'นครทั้งนครจมทรายเพราะไม่เคยมีกลางคืน ได้เวลาบอกนกตัวนั้นให้วางของลงเสียที']], end: ['brush', 'ตะวันลับฟ้าแล้ว ดาวดวงแรกในรอบร้อยปี ข้าจะวาดมันไว้ข้างชื่อพวกเราทุกคน'] },
 ];
 /** ฉายาล้มบอสของแต่ละด่าน ใช้บอกว่าเก็บเศษตราของบทนั้นแล้ว จึงติดไปกับรหัสเซฟด้วย */
 const BADGE = STAGES.map((s) => TITLES.findIndex((t) => t.how === `ชนะด่าน${s.name}`) + 1);
@@ -50,14 +51,14 @@ export function talk([who, text]: Line, faces: Record<ClassId, string>, on?: () 
 
 /** ตราเมฆา: เศษตราเรียงรอบแกน เศษที่ได้แล้วเรืองแสง */
 function emblem(tt: number) {
-  const n = CHAPTERS.length, p = (a: number, r: number) => `${(50 + Math.sin(a) * r).toFixed(1)} ${(50 - Math.cos(a) * r).toFixed(1)}`, cut = 0.07, all = shards(tt) === n;
+  /* บทที่แปดคือแก่นกลาง */ const n = 7, p = (a: number, r: number) => `${(50 + Math.sin(a) * r).toFixed(1)} ${(50 - Math.cos(a) * r).toFixed(1)}`, cut = 0.07, all = shards(tt) === CHAPTERS.length;
   const parts = STAGES.slice(0, n).map((_, i) => { const a = (i / n) * 6.2832 + cut, b = ((i + 1) / n) * 6.2832 - cut, m = (a + b) / 2; return `<path class="${shardOf(tt, i + 1) ? 'on' : ''}" d="M${p(a, 21)} L${p(a, 40)} Q${p(m, 51)} ${p(b, 40)} L${p(b, 21)} Q${p(m, 17)} ${p(a, 21)}Z"/>`; }).join('');
-  const e = el('div', `emblem${all ? ' all' : ''}`, [], { 'aria-hidden': 'true' }); e.innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" class="rim"/>${parts}<circle cx="50" cy="50" r="12" class="core"/></svg>`; return e;
+  const e = el('div', `emblem${all ? ' all' : ''}`, [], { 'aria-hidden': 'true' }); e.innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" class="rim"/>${parts}<circle cx="50" cy="50" r="12" class="core${shardOf(tt, 8) ? ' on' : ''}"/></svg>`; return e;
 }
-export function storyButton() { const n = shards(loadSave().tt), b = button(`chip daily saga${n === CHAPTERS.length ? ' all' : ''}`, [el('span', '', 'ตราเมฆา'), el('b', '', `${n}/${CHAPTERS.length}`)], () => { sfx('tap'); open(); }, { 'aria-label': `เรื่องราวตราเมฆา เก็บเศษตราแล้ว ${n} จาก ${CHAPTERS.length} ชิ้น` }); return b; }
+export function storyButton() { const n = shards(loadSave().tt), b = button(`chip daily saga${n === CHAPTERS.length ? ' all' : ''}`, [el('span', '', 'ตราเมฆา'), el('b', '', `${n}/${CHAPTERS.length}`)], () => { sfx('tap'); open(); }, { 'aria-label': `เรื่องราวตราเมฆา เก็บแล้ว ${n} จาก ${CHAPTERS.length} ชิ้น` }); return b; }
 function open() {
-  const tt = loadSave().tt, n = shards(tt), box = el('div', 'ask', [el('div', 'card tale', [el('div', 'th', [emblem(tt), el('div', '', [el('h2', '', 'ตราเมฆา'), el('p', '', n === CHAPTERS.length ? 'ตราเมฆาครบทั้งเจ็ดชิ้น ผู้ที่หลับอยู่ใต้ผนึกได้ชื่อของตนคืนแล้ว แต่การเดินทางของพันธะเมฆายังไม่จบเพียงเท่านี้' : TALE)])]),
-    el('ol', 'chaps', CHAPTERS.map((c, i) => { const got = shardOf(tt, i + 1); return el('li', got ? 'got' : '', [el('small', '', `บทที่ ${i + 1} · ${STAGES[i].name}`), el('b', '', c.name), el('p', '', got ? `${CLASSES[c.end[0]].name}: ${c.end[1]}` : heard(i + 1) ? `${CLASSES[c.open[0][0]].name}: ${c.open[0][1]}` : 'ยังไม่เคยไปที่นี่'), el('span', '', got ? 'ได้เศษตราแล้ว' : 'ล้มบอสเพื่อเก็บเศษตรา')]); })),
+  const tt = loadSave().tt, n = shards(tt), box = el('div', 'ask', [el('div', 'card tale', [el('div', 'th', [emblem(tt), el('div', '', [el('h2', '', 'ตราเมฆา'), el('p', '', n === CHAPTERS.length ? 'ตราเมฆากลับมาเต็มดวงแล้ว ทั้งเจ็ดเศษและแก่นกลาง คืนนี้ฟ้ามืดได้อย่างที่ควรเป็น แต่ยังมีรอยร้าวบางๆ ที่ไม่มีใครเป็นคนทำ' : TALE)])]),
+    el('ol', 'chaps', CHAPTERS.map((c, i) => { const got = shardOf(tt, i + 1); return el('li', got ? 'got' : '', [el('small', '', `บทที่ ${i + 1} · ${STAGES[i].name}`), el('b', '', c.name), el('p', '', got ? `${CLASSES[c.end[0]].name}: ${c.end[1]}` : heard(i + 1) ? `${CLASSES[c.open[0][0]].name}: ${c.open[0][1]}` : 'ยังไม่เคยไปที่นี่'), el('span', '', got ? (i === 7 ? 'ได้แก่นตราแล้ว' : 'ได้เศษตราแล้ว') : i === 7 ? 'ล้มบอสเพื่อนำแก่นตรากลับมา' : 'ล้มบอสเพื่อเก็บเศษตรา')]); })),
     button('gold', 'ปิด', () => box.remove())])]);
   box.addEventListener('click', (e) => { if (e.target === box) box.remove(); }); $ui().append(box);
 }

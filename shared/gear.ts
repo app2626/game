@@ -14,6 +14,7 @@ export const SETS: { name: string; short: string; stage: number; text: string; b
   { name: 'ศิลาอเวจี', short: 'ศิลา', stage: 5, text: 'รับดาเมจน้อยลง 8%', bonus: { ...NO_BONUS, hurt: 0.92 } },
   { name: 'เต่าทมิฬบาดาล', short: 'บาดาล', stage: 6, text: 'ฟื้นเลือดเองตลอดแม้กำลังสู้ 3% ทุก 10 วินาที', bonus: { ...NO_BONUS, regen: 0.003 } },
   { name: 'จอมดาบเงา', short: 'เงา', stage: 7, text: 'คริติคอล +3% และทักษะฟื้นเร็วขึ้น 4%', bonus: { ...NO_BONUS, crit: 0.03, cd: 0.96 } },
+  { name: 'วิหคตะวัน', short: 'ตะวัน', stage: 8, text: 'คริติคอล +3% และรับดาเมจน้อยลง 4%', bonus: { ...NO_BONUS, crit: 0.03, hurt: 0.96 } },
 ];
 /** พลังหลักต่อหนึ่งดาว ลำดับห้ามสลับ */
 export const SLOTS = [

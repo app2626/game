@@ -1,7 +1,7 @@
 import { ALL_ORBS, HEAD_START, ORB, ORBS, REMOUNT, RIDE, RIDE_END, RIDE_FEAR, trailX } from './mount';
 import {
   ATK_CD, AIMED, BIND, BOSS, BOSS_SLOW, BREAK, CLASSES, CRACK, CRACK_TIME, CRIT, CRIT_MUL, DASH_DIST, DODGE_CD, DODGE_DIST, DODGE_IFRAME, DRAGON, FORM, FOX, GOLEM, GRACE, HORDE_MAX, INK, LEAP, MOBS, POOL, REGEN, REGEN_WAIT, REVIVE_HP,
-  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHADE, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, SWEEP, TIERS, TORTOISE, hurtScale, mobScale, partyScale, sealCount, waveSize,
+  REVIVE_RANGE, REVIVE_TIME, RUN_LIMIT, SHADE, SHIELD, SHIELD_TIME, SPEED, STAGES, STILL, SUNBIRD, SWEEP, TIERS, TORTOISE, hurtScale, mobScale, partyScale, sealCount, sunNeed, waveSize,
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
 import { PLAIN, SKY, modOf, type Mod } from './mods';
@@ -44,6 +44,12 @@ export type Ev =
   | { e: 'seal'; at: [number, number][]; r: number; dur: number }
   /** หมดเวลาวงผนึก: ยืนครบกี่วงจากทั้งหมด */
   | { e: 'sealed'; ok: number; n: number }
+  /** วิหคตะวันปักเสาหินให้หลบแสง at คือตำแหน่งเสา เงาทอดออกจากกลางลาน */
+  | { e: 'stones'; at: [number, number][]; dur: number }
+  /** ตะวันร่วงลงวงเดียว ต้องมีคนช่วยรับอย่างน้อย n คน */
+  | { e: 'sun'; x: number; z: number; r: number; dur: number; n: number }
+  /** ตะวันตกถึงพื้น: มีคนรับกี่คน */
+  | { e: 'sunk'; ok: number; n: number }
   | { e: 'down' | 'gone' | 'back'; p: number; /** ใครทำให้ล้ม มีเฉพาะโหมดประลอง */ by?: number }
   /** โหมดประลอง ดู duel.ts: เริ่มยก และจบยก (-1 = เสมอ) ในโหมดนี้ hit bind crack ใช้เลขผู้เล่นเป็นเป้า */
   | { e: 'round'; n: number }
@@ -462,7 +468,7 @@ export class Sim {
     }, e.id);
   }
   private spawn(k: EnemyKind, x: number, z: number): Enemy {
-    const hp = Math.round((k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON, 4: GOLEM, 5: TORTOISE, 6: SHADE }[this.foe].hp * this.tier.boss * partyScale(this.size) : MOBS[k].hp * this.tier.mob * mobScale(this.size) * (this.def.horde?.hp ?? 1)) * this.mod.foe);
+    const hp = Math.round((k === 'boss' ? { 1: BOSS, 2: FOX, 3: DRAGON, 4: GOLEM, 5: TORTOISE, 6: SHADE, 7: SUNBIRD }[this.foe].hp * this.tier.boss * partyScale(this.size) : MOBS[k].hp * this.tier.mob * mobScale(this.size) * (this.def.horde?.hp ?? 1)) * this.mod.foe);
     const e: Enemy = {
       id: this.nextId++, k, x, z, r: 0, hp, max: hp, dmg: this.tier.mob * (k === 'boss' ? 1 : this.def.horde?.dmg ?? 1), busyUntil: this.t + (k === 'boss' ? 2.6 : 0.8 + this.rnd()),
       target: -1, retarget: 0, mv: false, lastMove: '', slowUntil: 0, crackUntil: 0,
@@ -512,7 +518,7 @@ export class Sim {
       const s = Math.min(v * (this.t < e.slowUntil ? BOSS_SLOW : 1) * dt, d - stop);
       e.x += Math.sin(rot) * s; e.z += Math.cos(rot) * s; e.mv = true;
     };
-    if (e.k === 'boss') return (this.foe === 6 ? this.shadeThink : this.foe === 5 ? this.tortoiseThink : this.foe === 4 ? this.golemThink : this.foe === 3 ? this.dragonThink : this.foe === 2 ? this.foxThink : this.bossThink).call(this, e, d, rot, walk);
+    if (e.k === 'boss') return (this.foe === 7 ? this.sunbirdThink : this.foe === 6 ? this.shadeThink : this.foe === 5 ? this.tortoiseThink : this.foe === 4 ? this.golemThink : this.foe === 3 ? this.dragonThink : this.foe === 2 ? this.foxThink : this.bossThink).call(this, e, d, rot, walk);
     const def = MOBS[e.k], dmg = def.dmg * e.dmg, rest = (s: number) => { e.busyUntil += s + this.rnd() * 0.8; };
     if (e.k === 'leaf') {
       if (d < 2.4) { this.warn(e, { s: 'fan', x: e.x, z: e.z, r: 3, rot, half: 0.9 }, 0.8, dmg, 'claw'); rest(0.9); } else walk(def.speed, 1.8);
@@ -752,6 +758,7 @@ export class Sim {
   }
   /** วงผนึกที่คนเปิด Auto หรือเพื่อน AI ควรไปยืน: วงที่คนคุมเองยืนอยู่แล้วไม่ต้องไปซ้ำ ที่เหลือจับคู่จากคนใกล้สุด */
   private post(p: Player) {
+    if (this.sunAt) { const a = p.id * 2.4, q = 0.6 + (p.id % 3) * 0.7; return { x: this.sunAt.x + Math.sin(a) * q, z: this.sunAt.z + Math.cos(a) * q }; }
     if (!this.seals.length) return null; const al = this.alive(), here = (q: Player, s: { x: number; z: number }) => Math.hypot(q.x - s.x, q.z - s.z);
     let open = this.seals.filter((s) => !al.some((q) => !this.isAuto(q) && here(q, s) < SHADE.seal.r)), free = al.filter((q) => this.isAuto(q));
     while (open.length && free.length) {
@@ -759,6 +766,44 @@ export class Sim {
       if (best[0] === p) return best[1]; free = free.filter((q) => q !== best[0]); open = open.filter((s) => s !== best[1]);
     }
     return null;
+  }
+  /** วิหคตะวัน: ปีกกวาด ขนนกรัศมี แสงผลาญที่ต้องหลบหลังเสา และตะวันร่วงทุกครั้งที่เปลี่ยนช่วง */
+  private sunbirdThink(e: Enemy, d: number, rot: number, walk: (v: number, stop: number) => void) {
+    if (this.sunDue) return this.sunset(e); if (this.glareDue) return this.glare(e);
+    const m = this.tier.mob, rest = this.phase === 3 ? 0.9 : 1.1, bored = this.t - e.busyUntil > 2;
+    if (!bored && d > 15) return walk(SUNBIRD.speed * 1.5, 8);
+    if (!bored && d > 8) { walk(SUNBIRD.speed, 7); if (this.rnd() < 0.94) return; }
+    const opts: [string, number][] = [['wing', d < 9.5 ? 3 : 0], ['plume', 2.2]]; if (this.phase >= 2) opts.push(['glare', 2], ['sun', 1.4]);
+    const pool = opts.filter(([k, w]) => w > 0 && k !== e.lastMove); if (!pool.length) { if (bored) e.lastMove = ''; return walk(SUNBIRD.speed * 1.5, 7); }
+    let roll = this.rnd() * pool.reduce((s, o) => s + o[1], 0); const k = pool.find((o) => (roll -= o[1]) <= 0)?.[0] ?? pool[0][0]; e.lastMove = k;
+    if (k === 'sun') return this.sunset(e); if (k === 'glare') { this.glareDue = true; return; }
+    const x = r2(e.x), z = r2(e.z);
+    if (k === 'wing') { const { warn, dmg, r, half } = SUNBIRD.wing; this.warn(e, [1, -1].map((s): Shape => ({ s: 'fan', x, z, r, rot: r2(wrap(rot + (s * Math.PI) / 2)), half })), warn, dmg * m, 'wing'); e.busyUntil += rest; return; }
+    const { warn, again, dmg, len, w, n } = SUNBIRD.plume, fire = (left: number, a: number, first = false) => { this.warn(e, Array.from({ length: n }, (_, i): Shape => ({ s: 'line', x, z, rot: r2(wrap(a + (i * TAU) / n)), len, w })), first ? warn : again, dmg * m, 'plume', () => { if (left > 1) fire(left - 1, a + Math.PI / n); else e.busyUntil += rest; }); if (left > 1) e.busyUntil += 0.5; };
+    fire(this.phase === 3 ? 3 : 2, rot, true);
+  }
+  private sunDue = false; private glareDue = false; private sunAt: { x: number; z: number } | null = null;
+  /** บินกลับกลางลานก่อน แล้วจึงปักเสา เสาแรกอยู่ใกล้ทางที่มีคนยืน จะได้วิ่งถึงแน่นอน */
+  private glare(e: Enemy) {
+    const dx = ARENA.x - e.x, dz = ARENA.z - e.z, d = Math.hypot(dx, dz), { warn, dmg, n, at, half } = SUNBIRD.glare;
+    if (d > 0.4) { const s = Math.min(d, SUNBIRD.speed * 0.26); e.x += (dx / d) * s; e.z += (dz / d) * s; e.r = Math.atan2(dx, dz); e.mv = true; return; }
+    this.glareDue = false; e.x = ARENA.x; e.z = ARENA.z; const al = this.alive(), p = al[Math.floor(this.rnd() * al.length)], a0 = Math.atan2(p.x - ARENA.x, p.z - ARENA.z) + (this.rnd() - 0.5) * 1.2, step = TAU / n, x = r2(ARENA.x), z = r2(ARENA.z);
+    this.evs.push({ e: 'stones', at: Array.from({ length: n }, (_, i): [number, number] => [r2(x + Math.sin(a0 + i * step) * at), r2(z + Math.cos(a0 + i * step) * at)]), dur: warn });
+    const lit = Array.from({ length: n }, (_, i): Shape => ({ s: 'fan', x, z, r: ARENA.r + 1, rot: r2(wrap(a0 + (i + 0.5) * step)), half: r2(step / 2 - half) }));
+    this.warn(e, [...lit, { s: 'circle', x, z, r: at + 0.7 }], warn, dmg * this.tier.mob, 'glare', () => { e.busyUntil += 0.9; });
+  }
+  private sunset(e: Enemy) {
+    const { time, dmg, miss, r, stun } = SUNBIRD.sun, al = this.alive(), k = 1 / Math.max(1, al.length); this.sunDue = this.glareDue = false; e.lastMove = 'sun';
+    // วงอยู่ใกล้กลางกลุ่ม แต่ขยับออกให้ทุกคนต้องเดิน และอยู่ในลานเต็มวงเสมอ
+    const a = this.rnd() * TAU; let x = al.reduce((s, p) => s + p.x * k, 0) + Math.sin(a) * 5, z = al.reduce((s, p) => s + p.z * k, 0) + Math.cos(a) * 5; const c = Math.hypot(x - ARENA.x, z - ARENA.z), far = ARENA.r - r - 1.5; if (c > far) { x = ARENA.x + ((x - ARENA.x) * far) / c; z = ARENA.z + ((z - ARENA.z) * far) / c; }
+    const at = (this.sunAt = { x: r2(x), z: r2(z) }); this.evs.push({ e: 'sun', ...at, r, dur: time, n: sunNeed(al.length) }); e.busyUntil = this.t + time + 1;
+    this.later(time + GRACE, () => {
+      const now = this.alive(), held = now.filter((q) => Math.hypot(q.x - at.x, q.z - at.z) <= r + 0.2), n = sunNeed(now.length), won = held.length >= n; this.sunAt = null;
+      this.evs.push({ e: 'sunk', ok: held.length, n }, { e: 'boom', shape: { s: 'circle', ...at, r }, move: 'sun' });
+      for (const q of held) this.hurt(q, ((dmg * now.length) / held.length) * this.tier.mob);
+      if (won) { e.busyUntil = this.t + stun; return; }
+      this.evs.push({ e: 'boom', shape: { s: 'circle', x: ARENA.x, z: ARENA.z, r: ARENA.r + 1 }, move: 'sunburst' }); for (const q of now) if (!held.includes(q)) this.hurt(q, miss * this.tier.mob); e.busyUntil = this.t + 1;
+    }, e.id);
   }
   /** คนที่ท่าเล็งใส่ทุกคนจะเล็งในครั้งนี้ คนน้อยได้ครบทุกคนตามเดิม */
   private aimed(max = AIMED) { const al = this.alive(); while (al.length > max) al.splice(Math.floor(this.rnd() * al.length), 1); return al; }
@@ -805,6 +850,7 @@ export class Sim {
     if (want > this.phase) {
       this.phase = want; this.evs.push({ e: 'phase', n: want });
       if (this.foe === 6) this.sealDue = true;
+      if (this.foe === 7) this.sunDue = true;
       if (this.foe === 5) { this.shellDue = true; this.nextSummon = this.t + TORTOISE.shell.time + 9; } // ไข่มุกมาก่อน ลูกน้องตามมาทีหลัง
       else if (this.nextSummon === Infinity) this.nextSummon = this.t + 0.5;
     }
