@@ -10,7 +10,7 @@ import { tintOf } from './fx';
 import { LOOKS, fabric, feather, type Look } from './looks';
 import { outline, setFlash, toon } from './toon';
 import { colorOf, outfitOf } from '../../../shared/shop';
-import { seen } from '../../../shared/gear';
+import { lit, seen } from '../../../shared/gear';
 import { STYLE, wearGear } from './gear';
 import { weapon } from './weapons';
 
@@ -170,7 +170,7 @@ export class Hero {
 
     for (const o of [this.weapon, ...this.bones]) this.weld(o);
     if (kit.some(Boolean)) {
-      const g = wearGear(cls, { head: headB, chest: this.b.J_Bip_C_UpperChest, hips, armL: this.b.J_Bip_L_UpperArm, armR: this.b.J_Bip_R_UpperArm, weapon: this.weapon, neck: at('J_Bip_C_Neck').sub(at('J_Bip_C_UpperChest')), waist: waist - hipsW.y, front: male ? 0.118 : 0.112, rx: rx * slim + 0.012, rz: rz * slim + 0.012, dirL: Math.sign(this.b.J_Bip_L_LowerArm.position.x) }, kit);
+      const g = wearGear(cls, { head: headB, chest: this.b.J_Bip_C_UpperChest, hips, armL: this.b.J_Bip_L_UpperArm, armR: this.b.J_Bip_R_UpperArm, weapon: this.weapon, neck: at('J_Bip_C_Neck').sub(at('J_Bip_C_UpperChest')), waist: waist - hipsW.y, front: male ? 0.118 : 0.112, rx: rx * slim + 0.012, rz: rz * slim + 0.012, dirL: Math.sign(this.b.J_Bip_L_LowerArm.position.x) }, kit, [0, 1, 2].map((s) => lit(wear, s)));
       this.mats.push(...g.mats); this.welds.push(...g.geos);
     }
 

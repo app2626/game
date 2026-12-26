@@ -7,9 +7,9 @@ import { toon } from './toon';
 type Part = { g: T.BufferGeometry; c?: T.ColorRepresentation; m?: T.Matrix4 };
 type V3 = [number, number, number];
 /** hi = เรืองแสง (สว่างเกิน 1) */
-interface Style { metal: string; dark: string; trim: string; hi: T.Color; rim: string; /** สีด้ามและเนื้ออาวุธ */ arm: [string, string, string]; blade: string }
+interface Style { metal: string; dark: string; trim: T.ColorRepresentation; hi: T.Color; rim: string; /** สีด้ามและเนื้ออาวุธ */ arm: [string, string, string]; blade: string }
 const hot = (c: string, k: number) => new T.Color(c).multiplyScalar(k);
-export const STYLE: Style[] = [
+export const STYLE: (Style & { trim: string })[] = [
   { metal: '#c8862e', dark: '#5a2a1c', trim: '#f6d27a', hi: hot('#ffc060', 1.5), rim: '#fff0c0', arm: ['#6b3218', '#f0b860', '#fff0d0'], blade: '#ffe9c4' },
   { metal: '#a9b9de', dark: '#52639f', trim: '#9a86e0', hi: hot('#a8dcff', 1.35), rim: '#f0f6ff', arm: ['#8fa2d4', '#cfdcff', '#8f9cf0'], blade: '#cfe6ff' },
   { metal: '#2a8f8c', dark: '#14465a', trim: '#e6c878', hi: hot('#7ff2e2', 1.5), rim: '#c8fff4', arm: ['#17596a', '#7fd8c8', '#e6c878'], blade: '#d2fff4' },
@@ -120,13 +120,39 @@ function arms(set: number, s: Style, cls: ClassId): Part[] {
   return l;
 }
 
+// ---------- ชิ้นหกดาว: ขอบเรืองแสงและมีเศษพลังลอยรอบชิ้น รวมอยู่ในผืนเดียวกับชิ้นเดิม จึงไม่เพิ่มจำนวนครั้งที่วาด ----------
+const awake = (s: Style): Style => ({ ...s, trim: s.hi, metal: '#' + new T.Color(s.metal).lerp(new T.Color(s.rim), 0.22).getHexString() });
+/** เศษพลังชี้ขึ้น +y สูงราว h: เปลวไฟ ผลึก ครีบ หิน */
+function spark(set: number, h: number): T.BufferGeometry {
+  if (set === 0) return horn([[0, 0, 0], [h * 0.16, h * 0.4, 0], [h * 0.02, h, 0]], h * 0.15, 0.0006, 7, 5);
+  if (set === 1) return new T.OctahedronGeometry(h * 0.5).scale(0.34, 1, 0.34).translate(0, h * 0.5, 0);
+  if (set === 2) return new T.ConeGeometry(h * 0.2, h, 4).scale(1, 1, 0.34).translate(0, h * 0.5, 0);
+  return rock(h * 0.34, Math.round(h * 1000)).scale(0.8, 1.35, 0.8).translate(0, h * 0.46, 0);
+}
+/** รัศมีหลังศีรษะ */
+function crown(set: number, s: Style): Part[] {
+  const l: Part[] = [], n = 9, R = 0.19, at = mat4(0, 0.13, -0.13, -0.14);
+  for (let i = 0; i < n; i++) { const t = i / (n - 1) - 0.5, a = t * 2.7, k = 1 - Math.abs(t) * 0.8, big = i % 2 === 0; const m = at.clone().multiply(mat4(0, 0, 0, 0, 0, -a)).multiply(mat4(0, R + (big ? 0 : 0.012), 0)); const g = spark(set, (big ? 0.095 : 0.055) * k); l.push({ g: t < 0 && set === 0 ? flip(g) : g, c: big ? s.hi : set === 3 ? s.dark : s.rim, m }); }
+  const arc = (r: number, w: number, c: T.ColorRepresentation) => l.push({ g: new T.TorusGeometry(r, w, 4, 40, 3.1).rotateZ(Math.PI / 2 - 1.55), c, m: at }); arc(R - 0.012, 0.0032, s.hi); arc(R - 0.026, 0.0016, s.rim);
+  return l;
+}
+const wing = (set: number, s: Style): Part[] => [[0.0, 0.118, 0.105, -0.05], [0.042, 0.108, 0.082, -0.42], [0.078, 0.082, 0.06, -0.8]].map(([x, y, h, rz], i) => ({ g: spark(set, h), c: i === 1 && set !== 0 ? s.rim : s.hi, m: mat4(x, y, 0, 0, 0, rz) }));
+function mirror(set: number, s: Style, neck: T.Vector3, front: number): Part[] {
+  const at = mat4(0, neck.y - 0.098, front + 0.004, -0.12), l: Part[] = [{ g: new T.TorusGeometry(0.047, 0.0022, 4, 32), c: s.hi, m: at }];
+  for (let i = 0; i < 8; i++) l.push({ g: spark(set === 3 ? 1 : set, i % 2 ? 0.014 : 0.024), c: s.hi, m: at.clone().multiply(mat4(0, 0, 0, 0, 0, (i / 8) * Math.PI * 2)).multiply(mat4(0, 0.05, 0)) }); return l;
+}
+function edge(set: number, s: Style, cls: ClassId): Part[] {
+  const M = new T.Matrix4(), side = new T.Vector3(); return mounts(cls).path.map(({ p, out, along, k }, i) => { side.crossVectors(along, out).normalize(); M.makeBasis(along, out, side).setPosition(p); return { g: spark(set === 3 ? 1 : set, (i % 2 ? 0.042 : 0.06) * k), c: i % 3 ? s.hi : s.rim, m: M.clone().multiply(mat4(0.02, 0.034 * k, 0, 0, 0, -0.3)) }; });
+}
+
 export interface Rig { head: T.Object3D; chest: T.Object3D; hips: T.Object3D; armL: T.Object3D; armR: T.Object3D; weapon: T.Object3D; neck: T.Vector3; waist: number; front: number; rx: number; rz: number; dirL: number }
-/** ติดอุปกรณ์เข้ากับโครง set นับจาก 1 โดย 0 คือไม่ใส่ คืนวัสดุและรูปทรงให้เจ้าของเก็บกวาด */
-export function wearGear(cls: ClassId, r: Rig, [h, a, w]: number[]) {
+/** ติดอุปกรณ์เข้ากับโครง set นับจาก 1 โดย 0 คือไม่ใส่ up = ช่องที่เป็นชิ้นหกดาว คืนวัสดุและรูปทรงให้เจ้าของเก็บกวาด */
+export function wearGear(cls: ClassId, r: Rig, [h, a, w]: number[], up: boolean[] = []) {
   const mats: T.Material[] = [], geos: T.BufferGeometry[] = [], pool = new Map<number, T.Material>();
   const add = (o: T.Object3D, set: number, parts: Part[], sx = 1) => { let m = pool.get(set); if (!m) { m = mat(STYLE[set]); pool.set(set, m); mats.push(m); } let g = merge(parts); parts.forEach((p) => p.g.dispose()); if (sx < 0) g = flip(g); geos.push(g); o.add(new T.Mesh(g, m)); };
-  if (h) add(r.head, h - 1, helm(h - 1, STYLE[h - 1]));
-  if (a) { const s = STYLE[a - 1], k = a - 1; add(r.armL, k, pauldron(k, s), r.dirL); add(r.armR, k, pauldron(k, s), -r.dirL); add(r.chest, k, chest(k, s, r.neck, r.front)); add(r.hips, k, belt(k, s, r.waist, r.rx, r.rz)); }
-  if (w) add(r.weapon, w - 1, arms(w - 1, STYLE[w - 1], cls));
+  const st = (set: number, slot: number) => (up[slot] ? awake(STYLE[set - 1]) : STYLE[set - 1]), more = (on: boolean, l: Part[], x: () => Part[]) => (on ? [...l, ...x()] : l);
+  if (h) { const s = st(h, 0); add(r.head, h - 1, more(up[0], helm(h - 1, s), () => crown(h - 1, s))); }
+  if (a) { const s = st(a, 1), k = a - 1, arm = () => more(up[1], pauldron(k, s), () => wing(k, s)); add(r.armL, k, arm(), r.dirL); add(r.armR, k, arm(), -r.dirL); add(r.chest, k, more(up[1], chest(k, s, r.neck, r.front), () => mirror(k, s, r.neck, r.front))); add(r.hips, k, belt(k, s, r.waist, r.rx, r.rz)); }
+  if (w) { const s = st(w, 2); add(r.weapon, w - 1, more(up[2], arms(w - 1, s, cls), () => edge(w - 1, s, cls))); }
   return { mats, geos };
 }

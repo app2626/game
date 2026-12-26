@@ -72,10 +72,10 @@ function openShop(back: () => void) {
   show(el('main', 'store', [panel])); shopping = true; fit(panel); stand();
 }
 /** รูปอุปกรณ์ของสายนี้ วาดทีละชุดต่อเฟรม */
-function gearThumb(c: ClassId, set: number, slot: number, img: HTMLImageElement) { const k = (l: number) => `g${c}${set}${l}`, u = thumbs.get(k(slot)); if (u) img.src = u; else jobs.push(() => { if (!thumbs.has(k(slot))) shootGear(renderer, c, set).forEach((x, l) => thumbs.set(k(l), x)); img.src = thumbs.get(k(slot))!; }); }
+function gearThumb(c: ClassId, set: number, slot: number, up: boolean, img: HTMLImageElement) { const k = (l: number) => `g${c}${set}${l}${up ? 'x' : ''}`, u = thumbs.get(k(slot)); if (u) img.src = u; else jobs.push(() => { if (!thumbs.has(k(slot))) shootGear(renderer, c, set, up).forEach((x, l) => thumbs.set(k(l), x)); img.src = thumbs.get(k(slot))!; }); }
 function openArmory(back: () => void) {
   sfx('tap'); const c = cls, dress = (wear: number, picked: boolean) => { court.set([{ key: 'me', cls: c, wear }]); if (picked) { court.play('me', 's1'); court.burst('me', court.glow('me')); } };
-  const panel = armoryPanel({ cls: c, dress, close: back, thumb: (a, l, img) => gearThumb(c, a, l, img), changed: () => { link?.send({ t: 'wear', n: loadSave().wear }); tellGrow(); } });
+  const panel = armoryPanel({ cls: c, dress, close: back, thumb: (a, l, up, img) => gearThumb(c, a, l, up, img), changed: () => { link?.send({ t: 'wear', n: loadSave().wear }); tellGrow(); } });
   show(el('main', 'store', [panel])); shopping = true; fit(panel); stand();
 }
 
@@ -219,7 +219,7 @@ async function boot() {
   try { await loadAll(step); } catch { return fatal('โหลดตัวละครไม่สำเร็จ', 'อินเทอร์เน็ตอาจสะดุด ลองใหม่อีกครั้ง', 'ลองอีกครั้ง', () => void boot()); }
   try { portraits = shootPortraits(renderer); step(); await breathe(); court = new Court(renderer, quality); step(); await breathe(); } catch (e) { console.error(e); return fatal('เปิดฉากไม่สำเร็จ', 'ลองโหลดใหม่ หรือเปิดใน Chrome หรือ Safari', 'โหลดใหม่', () => location.reload()); }
   resize(); addEventListener('resize', resize); let dx: number | null = null; canvas.addEventListener('pointerdown', (e) => { dx = e.clientX; }); addEventListener('pointermove', (e) => { if (dx !== null) { court.drag(e.clientX - dx); dx = e.clientX; } }); addEventListener('pointerup', () => { dx = null; }); for (const k of ['pointerdown', 'pointerup', 'click', 'touchend']) addEventListener(k, unlock); document.addEventListener('visibilitychange', () => { perfRest(); if (!document.hidden) void run?.awake(); }); addEventListener('keydown', unlock);
-  if (!PREVIEW) watchInstall(); perfModel(); const past = earnPast(), old = gearPast(); menu(); if (old) toast(`ได้อุปกรณ์จากด่านที่เคยชนะ ${old} ชิ้น ดูได้ที่ปุ่มเสื้อเกราะ`); if (past.length) toast(past.length > 1 ? `ได้ฉายาจากผลงานที่ผ่านมา ${past.length} อัน` : gotText(past)[0]); if (!PREVIEW) { const take = () => takeMove(() => { tellGrow(); link?.send({ t: 'wear', n: loadSave().wear }); tellTitle(); if (!run && !room) menu(); }, toast); take(); addEventListener('hashchange', take); } last = performance.now();
+  if (!PREVIEW) watchInstall(); perfModel(); const past = earnPast(), old = gearPast(); menu(); if (old) toast(`ได้อุปกรณ์หรือดาวเพิ่มจากด่านที่เคยชนะ ${old} ชิ้น ดูได้ที่ปุ่มเสื้อเกราะ`); if (past.length) toast(past.length > 1 ? `ได้ฉายาจากผลงานที่ผ่านมา ${past.length} อัน` : gotText(past)[0]); if (!PREVIEW) { const take = () => takeMove(() => { tellGrow(); link?.send({ t: 'wear', n: loadSave().wear }); tellTitle(); if (!run && !room) menu(); }, toast); take(); addEventListener('hashchange', take); } last = performance.now();
   if (PREVIEW) void openChannel().then((c) => { channel = c; c?.onPeers(() => refresh(), () => { channel = null; refresh(); }); refresh(); }); requestAnimationFrame(loop);
   setTimeout(() => { if (!run && !room) prepare(wantStage()); }, 700);
 }

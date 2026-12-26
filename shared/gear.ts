@@ -1,5 +1,6 @@
 /** อุปกรณ์: ได้จากการชนะบอสรอบละหนึ่งชิ้นแน่นอน ไม่มีการสุ่มและไม่มีขาย เพิ่มพลังเล็กน้อยตามดาว และเห็นบนตัวละคร */
 import { STAGES } from './data';
+import { MOUNTS } from './mount';
 import type { Book } from './record';
 
 /** ผลของการใส่ครบสามชิ้นจากชุดเดียวกัน */
@@ -14,17 +15,20 @@ export const SETS: { name: string; short: string; stage: number; text: string; b
 ];
 /** ต่อหนึ่งดาว */
 export const SLOTS = [{ name: 'หมวก', hp: 0.02, atk: 0 }, { name: 'เกราะ', hp: 0.03, atk: 0 }, { name: 'อาวุธ', hp: 0, atk: 0.025 }];
-export const MAX_STAR = 4;
+export const MAX_STAR = 6;
 const SN = SETS.length, LN = SLOTS.length;
 export const PIECES = SN * LN;
 export const pieceName = (set: number, slot: number) => SLOTS[slot].name + SETS[set].short;
 
-// ---------- ถุงของ: ดาวของทุกชิ้น ชิ้นละหลักในเลขฐาน 5 โดย 0 คือยังไม่มี ----------
-export const BAG_MAX = 5 ** PIECES - 1;
-const pos = (set: number, slot: number) => 5 ** (set * LN + slot);
-export const starOf = (bag: number, set: number, slot: number) => Math.floor(bag / pos(set, slot)) % 5;
+// ---------- ถุงของ: ดาวของทุกชิ้น ชิ้นละหลักในเลขฐาน 7 โดย 0 คือยังไม่มี เลขเกิน 32 บิต ห้ามใช้ตัวดำเนินการบิต ----------
+const B = MAX_STAR + 1;
+export const BAG_MAX = B ** PIECES - 1;
+const pos = (set: number, slot: number) => B ** (set * LN + slot);
+export const starOf = (bag: number, set: number, slot: number) => Math.floor(bag / pos(set, slot)) % B;
 const withStar = (bag: number, set: number, slot: number, n: number) => bag + (n - starOf(bag, set, slot)) * pos(set, slot);
 export const cleanBag = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= BAG_MAX ? v : 0);
+/** ถุงรุ่นที่ดาวสูงสุด 4 ใช้เลขฐาน 5 แปลงมาเป็นแบบปัจจุบัน */
+export function oldBag(v: unknown) { if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v >= 5 ** PIECES) return 0; let n = 0; for (let i = 0; i < PIECES; i++) n += (Math.floor(v / 5 ** i) % 5) * B ** i; return n; }
 export function bagCount(bag: number) { let n = 0; for (let s = 0; s < SN; s++) for (let l = 0; l < LN; l++) if (starOf(bag, s, l)) n++; return n; }
 
 // ---------- สิ่งที่ใส่อยู่: ต่อท้ายเลขชุดและสีใน shop.ts เพื่อนในห้องจึงเห็นโดยไม่ต้องส่งอะไรเพิ่ม ----------
@@ -37,14 +41,19 @@ export const hidden = (wear: number) => Math.floor(wear / HIDE) % 2 === 1;
 export const withHidden = (wear: number, on: boolean) => wear + (+on - +hidden(wear)) * HIDE;
 /** ชิ้นที่ต้องวาด */
 export const seen = (wear: number, slot: number) => (hidden(wear) ? 0 : gearOf(wear, slot));
+/** ชิ้นหกดาวตื่นพลัง หน้าตาเปลี่ยน จดเป็นบิตต่อท้ายสัตว์ขี่ ช่องละบิต คิดจากถุงเสมอ */
+export const LIT = HIDE * 2 * MOUNTS.length;
+export const lit = (wear: number, slot: number) => !!seen(wear, slot) && Math.floor(wear / LIT / 2 ** slot) % 2 === 1;
+export function shine(bag: number, wear: number) { wear %= LIT; let b = 0; for (let l = 0; l < LN; l++) { const s = gearOf(wear, l); if (s && starOf(bag, s - 1, l) >= MAX_STAR) b += 2 ** l; } return wear + b * LIT; }
 /** ถอดชิ้นที่ไม่มีในถุง */
-export function honestGear(bag: number, wear: number) { for (let l = 0; l < LN; l++) { const s = gearOf(wear, l); if (s && !starOf(bag, s - 1, l)) wear = withGear(wear, l, 0); } return wear; }
+export function honestGear(bag: number, wear: number) { for (let l = 0; l < LN; l++) { const s = gearOf(wear, l); if (s && !starOf(bag, s - 1, l)) wear = withGear(wear, l, 0); } return shine(bag, wear); }
 
-// ---------- พลัง: เลขเดียวที่ส่งให้ห้อง ช่องละ 0–16 ----------
-export const POWER_MAX = 17 ** LN - 1;
-export function powerOf(bag: number, wear: number) { let v = 0; for (let l = 0; l < LN; l++) { const s = gearOf(wear, l), n = s ? starOf(bag, s - 1, l) : 0; if (n) v += ((s - 1) * 4 + n) * 17 ** l; } return v; }
+// ---------- พลัง: เลขเดียวที่ส่งให้ห้อง ช่องละ 0–24 ----------
+const C = SN * MAX_STAR + 1;
+export const POWER_MAX = C ** LN - 1;
+export function powerOf(bag: number, wear: number) { let v = 0; for (let l = 0; l < LN; l++) { const s = gearOf(wear, l), n = s ? starOf(bag, s - 1, l) : 0; if (n) v += ((s - 1) * MAX_STAR + n) * C ** l; } return v; }
 export const cleanPower = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= POWER_MAX ? v : 0);
-const cell = (v: number, slot: number) => { const d = Math.floor(v / 17 ** slot) % 17; return d ? { set: Math.floor((d - 1) / 4), star: ((d - 1) % 4) + 1 } : null; };
+const cell = (v: number, slot: number) => { const d = Math.floor(v / C ** slot) % C; return d ? { set: Math.floor((d - 1) / MAX_STAR), star: ((d - 1) % MAX_STAR) + 1 } : null; };
 export function gearMul(v: number) { let hp = 1, atk = 1; SLOTS.forEach((s, l) => { const n = cell(v, l)?.star ?? 0; hp += s.hp * n; atk += s.atk * n; }); return { hp, atk }; }
 /** ชุดที่ใส่ครบสามชิ้น หรือ -1 */
 export const fullSet = (v: number) => { const a = cell(v, 0)?.set ?? -1; return SLOTS.every((_, l) => (cell(v, l)?.set ?? -1) === a) ? a : -1; };
@@ -58,13 +67,13 @@ export function dropOf(bag: number, stage: number, tier: number): Drop | null {
   for (let slot = 0; slot < LN; slot++) for (const f of foes) { const was = starOf(bag, f - 1, slot); if (was < top && (!best || was < best.was)) best = { set: f - 1, slot, star: top, was }; }
   return best;
 }
-interface Kit { gb: number; wear: number }
+interface Kit { bag: number; wear: number }
 /** รับของแล้วใส่ให้เลยถ้าช่องนั้นว่าง */
 export function take<S extends Kit>(s: S, stage: number, tier: number): { save: S; got: Drop | null; worn: boolean } {
-  const got = dropOf(s.gb, stage, tier); if (!got) return { save: s, got, worn: false };
-  const worn = !gearOf(s.wear, got.slot); return { save: { ...s, gb: withStar(s.gb, got.set, got.slot, got.star), wear: worn ? withGear(s.wear, got.slot, got.set + 1) : s.wear }, got, worn };
+  const got = dropOf(s.bag, stage, tier); if (!got) return { save: s, got, worn: false };
+  const worn = !gearOf(s.wear, got.slot), bag = withStar(s.bag, got.set, got.slot, got.star); return { save: { ...s, bag, wear: shine(bag, worn ? withGear(s.wear, got.slot, got.set + 1) : s.wear) }, got, worn };
 }
 /** ใส่หรือถอด คืน null ถ้ายังไม่มีชิ้นนี้ */
-export const putGear = <S extends Kit>(s: S, set: number, slot: number): S | null => (starOf(s.gb, set, slot) ? { ...s, wear: withGear(s.wear, slot, gearOf(s.wear, slot) === set + 1 ? 0 : set + 1) } : null);
-/** ให้ย้อนหลังจากสถิติที่จดไว้ก่อนมีอุปกรณ์: ด่านกับระดับที่เคยชนะ อย่างละหนึ่งชิ้น */
-export function pastGear<S extends Kit>(s: S, b: Book): S { for (const k of Object.keys(b).sort()) { const [stage, tier] = k.split('-').map(Number); s = take(s, stage, tier).save; } return s; }
+export const putGear = <S extends Kit>(s: S, set: number, slot: number): S | null => (starOf(s.bag, set, slot) ? { ...s, wear: shine(s.bag, withGear(s.wear, slot, gearOf(s.wear, slot) === set + 1 ? 0 : set + 1)) } : null);
+/** ให้ย้อนหลังจากสถิติที่จดไว้ก่อนมีอุปกรณ์: ด่านกับระดับที่เคยชนะ อย่างละหนึ่งชิ้น นับเฉพาะระดับ from ขึ้นไป */
+export function pastGear<S extends Kit>(s: S, b: Book, from = 1): S { for (const k of Object.keys(b).sort()) { const [stage, tier] = k.split('-').map(Number); if (tier >= from) s = take(s, stage, tier).save; } return s; }

@@ -258,3 +258,6 @@ a.gold { display: inline-flex; align-items: center; justify-content: center; tex
 /* ความยากหกระดับ: จอแนวนอนเตี้ยเรียงแถวละสาม แนวตั้งแถวละสอง */
 @media (max-height: 430px) and (orientation: landscape) { .tlist { grid-template-columns: repeat(3, 1fr); gap: 6px; } .tiers .tier { padding: 3px 10px; gap: 0 8px; line-height: 1.32; } .tiers .tier small { grid-column: 1 / -1; font-size: 11.5px; } .tiers .tier span { font-size: 12px; } }
 @media (orientation: portrait) { .tlist { grid-template-columns: 1fr 1fr; } .tiers .tier { grid-template-columns: 1fr; align-content: center; padding: 6px 10px; } .tiers .tier small { grid-column: 1; font-size: 11.5px; } }
+/* ชิ้นหกดาว */
+.piece .star { white-space: nowrap; } .piece.lit { background-image: linear-gradient(#ffd87426, #ffd87400 60%); } .piece.lit b, .piece.lit .star { color: #ffe9a8; text-shadow: 0 0 8px #ffb84a88; }
+@media (max-width: 700px) and (orientation: landscape) { .shop .piece .star { font-size: 9.5px; letter-spacing: -.9px; } .shop .piece { padding-inline: 2px; } .shop .piece b { font-size: 10.5px; } }

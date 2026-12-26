@@ -16,7 +16,8 @@ export const COLORS = [{ name: 'สีประจำสาย', css: '' }, { na
  *  ต่อด้วยอุปกรณ์สามช่องช่องละ 0–4 และบิตซ่อนอุปกรณ์ ดู gear.ts แล้วสัตว์ขี่ 0–3 ดู mount.ts
  *  ของที่มาทีหลังต้องต่อท้ายเสมอ เซฟเก่าจะได้อ่านได้เหมือนเดิม */
 const RIDES = 324 * 125 * 2;
-export const WEAR_MAX = RIDES * MOUNTS.length - 1;
+/** ท้ายสุดคือบิตชิ้นหกดาวสามช่อง ดู LIT ใน gear.ts */
+export const WEAR_MAX = RIDES * MOUNTS.length * 8 - 1;
 export const cleanWear = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= WEAR_MAX ? v : 0);
 const PLACE: Record<ClassId, number> = { sword: 1, bow: 3, fan: 9, qin: 108 }, place = (c: ClassId) => PLACE[c];
 export const outfitOf = (wear: number, c: ClassId) => Math.floor(wear / place(c)) % 3;

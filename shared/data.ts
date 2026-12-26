@@ -140,7 +140,7 @@ export const STAGES: StageDef[] = [
 export const TIERS = [
   { lv: 1, boss: 1, mob: 1, xp: 800, jade: 100, core: 1 }, { lv: 6, boss: 2, mob: 1.8, xp: 1500, jade: 160, core: 1 },
   { lv: 11, boss: 3.4, mob: 3, xp: 2500, jade: 240, core: 2 }, { lv: 16, boss: 5.6, mob: 4.8, xp: 4000, jade: 350, core: 2 },
-  { lv: 21, boss: 8.6, mob: 6.8, xp: 6500, jade: 480, core: 3 }, { lv: 31, boss: 13.5, mob: 10.6, xp: 10000, jade: 650, core: 3 },
+  { lv: 21, boss: 8.8, mob: 7.3, xp: 6500, jade: 480, core: 3 }, { lv: 31, boss: 14.5, mob: 13, xp: 10000, jade: 650, core: 3 },
 ];
 /** HP ศัตรูตามจำนวนคน ปาร์ตี้ใหญ่มีคนรักษาและเสริมพลังกัน จึงเพิ่มมากกว่าจำนวนหัวนิดหน่อย */
 export const partyScale = (n: number) => 1 + 0.95 * (Math.max(1, Math.min(4, n)) - 1);

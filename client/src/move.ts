@@ -25,6 +25,6 @@ export function moveDialog(preview: boolean) {
 export function takeMove(changed: () => void, tell: (t: string) => void) {
   const s = readMove(location.hash); if (s === null) return; history.replaceState(null, '', location.pathname + location.search);
   if (!s) return tell('ลิงก์ย้ายเซฟไม่ครบ ลองคัดลอกใหม่อีกครั้ง'); const now = loadSave(); if (encodeSave(now) === encodeSave(s)) return tell('เครื่องนี้เป็นเซฟเดียวกันอยู่แล้ว');
-  const row = (t: string, v: Save) => el('li', '', [el('div', '', [el('b', '', t), el('small', '', `Lv.${v.lv} ${RANKS[v.st]} · อาวุธ +${v.w} · ${fmt(v.jade)} หยก · อุปกรณ์ ${bagCount(v.gb)} ชิ้น`)])]);
+  const row = (t: string, v: Save) => el('li', '', [el('div', '', [el('b', '', t), el('small', '', `Lv.${v.lv} ${RANKS[v.st]} · อาวุธ +${v.w} · ${fmt(v.jade)} หยก · อุปกรณ์ ${bagCount(v.bag)} ชิ้น`)])]);
   const b = dialog([el('h2', '', 'ใช้เซฟจากลิงก์นี้ไหม'), el('ul', 'qs', [row('จากลิงก์', s), row('ในเครื่องนี้', now)]), el('p', 'note', 'ถ้าใช้เซฟจากลิงก์ เซฟในเครื่องนี้จะถูกแทนที่ เลือกอันที่เป็นของคุณ'), el('div', 'row', [button('ghost', 'ใช้ของเครื่องนี้', () => b.remove()), button('gold', 'ใช้เซฟจากลิงก์', () => { putSave(s); b.remove(); changed(); tell(`ย้ายเซฟเลเวล ${s.lv} มาแล้ว`); })])]);
 }

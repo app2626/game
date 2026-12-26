@@ -106,7 +106,7 @@ describe('ระดับความยากและเลเวล', () => {
   });
   it('เปลี่ยนชุดแล้วทุกคนเห็น ไม่ต้องกดพร้อมใหม่ และค่าเพี้ยนเป็นชุดเริ่มต้น', () => {
     hi('1', {}); hi('2', {}); say('2', { t: 'ready', on: true }); say('2', { t: 'wear', n: 77 }); expect(last('1', 'room')!.members[1]).toMatchObject({ wear: 77, ready: true });
-    say('2', { t: 'wear', n: 1e6 }); expect(last('1', 'room')!.members.map((m) => m.wear)).toEqual([0, 0]);
+    say('2', { t: 'wear', n: 1e7 }); expect(last('1', 'room')!.members.map((m) => m.wear)).toEqual([0, 0]);
   });
   it('พลังและระดับถูกล็อกตอนเริ่ม อัปเกรดกลางรอบมีผลรอบหน้า', () => {
     hi('1', { lv: 6, st: 1, w: 2 }); say('1', { t: 'tier', n: 2 }); say('1', { t: 'start' }); const p = room.debug.sim!.debug.ps[0]; expect([p.max, p.atk]).toEqual([2016, 111]);
