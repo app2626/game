@@ -19,3 +19,8 @@ export function noteLap(stage: number, t: number): string {
   const all = laps(), old = all[stage]; if (old && t >= old) return `เวลาเร็วสุดของคุณในสนามนี้ ${lapTime(old)} นาที`;
   store.set('laps', JSON.stringify({ ...all, [stage]: t })); return old ? `ทำลายสถิติ! เร็วขึ้น ${(old - t).toFixed(1)} วินาที` : 'บันทึกเวลาแรกของสนามนี้แล้ว';
 }
+
+/** ชนะ-แพ้ในโหมดประลอง เก็บไว้ดูเอง */
+const duels = (): [number, number] => { try { const a = JSON.parse(store.get('duels') ?? '[0,0]') as unknown; return Array.isArray(a) && a.length === 2 && a.every((n) => Number.isInteger(n) && n >= 0) ? (a as [number, number]) : [0, 0]; } catch { return [0, 0]; } };
+export const duelText = () => { const [w, n] = duels(); return n ? `คุณชนะประลอง ${w} จาก ${n} นัด` : 'ยังไม่เคยลงประลอง'; };
+export function noteDuel(won: boolean) { const [w, n] = duels(); store.set('duels', JSON.stringify([w + +won, n + 1])); return duelText(); }

@@ -8,6 +8,7 @@ import { PLAIN, SKY, modOf, type Mod } from './mods';
 import { bonusOf, type SetBonus } from './gear';
 import { NEW_SAVE, statsOf, type Grow } from './progress';
 import type { RaceInfo } from './race';
+import type { DuelInfo } from './duel';
 import { ARENA, WAVES, bossDoor, clampWalk, pathX, spawnPoint } from './world';
 
 /** รูปทรงพื้นที่เตือน/พื้นที่โดน */
@@ -37,7 +38,10 @@ export type Ev =
   | { e: 'kill'; id: number; k: EnemyKind }
   /** เต่าทมิฬหดเข้ากระดอง (dur = เวลาที่มี) หรือโผล่ออกมา (dur = เวลาที่มึน) */
   | { e: 'shell'; on: boolean; dur: number }
-  | { e: 'down' | 'gone' | 'back'; p: number }
+  | { e: 'down' | 'gone' | 'back'; p: number; /** ใครทำให้ล้ม มีเฉพาะโหมดประลอง */ by?: number }
+  /** โหมดประลอง ดู duel.ts: เริ่มยก และจบยก (-1 = เสมอ) ในโหมดนี้ hit bind crack ใช้เลขผู้เล่นเป็นเป้า */
+  | { e: 'round'; n: number }
+  | { e: 'point'; side: 0 | 1 | -1 }
   | { e: 'up'; p: number; /** คนที่ช่วยชุบจนลุก */ by?: number[] }
   | { e: 'wave'; n: number }
   | { e: 'clear'; n: number }
@@ -57,7 +61,7 @@ export interface SnapPlayer {
   /** ปราณ 0–100 ระหว่างอยู่ในร่างเซียนคือเวลาที่เหลือ */ qi: number; form: 0 | 1;
 }
 export interface SnapEnemy { id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; mv: 0 | 1 }
-export interface Snap { t: number; left: number; wave: number; gate: number; phase: number; /** บอสตัวที่กำลังสู้หรือกำลังจะเจอ */ foe: Foe; /** ดวงปราณที่ยังไม่มีใครเก็บ เป็นบิต */ orb: number; ps: SnapPlayer[]; es: SnapEnemy[]; /** มีเฉพาะโหมดแข่งควบ */ race?: RaceInfo }
+export interface Snap { t: number; left: number; wave: number; gate: number; phase: number; /** บอสตัวที่กำลังสู้หรือกำลังจะเจอ */ foe: Foe; /** ดวงปราณที่ยังไม่มีใครเก็บ เป็นบิต */ orb: number; ps: SnapPlayer[]; es: SnapEnemy[]; /** มีเฉพาะโหมดแข่งควบ */ race?: RaceInfo; /** มีเฉพาะโหมดประลอง */ duel?: DuelInfo }
 
 interface Player {
   id: number; cls: ClassId; x: number; z: number; r: number; hp: number; max: number; atk: number;

@@ -1,6 +1,7 @@
 /** ห้องปาร์ตี้ผ่านหน้าเกมบน claude.ai: เครื่องคนสร้างห้องคิดกติกา ส่วนทุกคนคุยกันผ่าน "สถานะ" ที่หน้าเว็บแบ่งให้คนที่เปิดอยู่
  *  สถานะอาจข้ามบางค่าหรือมาช้า ทุกข้อความจึงมีเลขลำดับ และส่งซ้ำจนกว่าอีกฝั่งบอกว่าได้รับ */
 import { cleanCup } from '../../shared/race';
+import { cleanDuelEnd, type Side } from '../../shared/duel';
 import { CLASS_IDS, FOES, STAGES, TIERS, type ClassId, type EnemyKind, type Foe } from '../../shared/data';
 import { VERSION, cleanName, type ClientMsg, type ServerMsg } from '../../shared/protocol';
 import { MAX_PLAYERS, RoomCore } from '../../shared/room';
@@ -31,18 +32,21 @@ const mine = (p: Peer) => bag(p.presence.mekha);
 const KINDS: EnemyKind[] = ['leaf', 'lantern', 'wolf', 'boss', 'pearl'], STS = ['ok', 'down', 'gone'] as const;
 export const pack = (s: Snap) => [s.t, s.left, s.wave, s.gate, s.phase, s.foe, s.orb,
   s.ps.map((p) => [p.id, CLASS_IDS.indexOf(p.cls), p.x, p.z, p.r, p.hp, p.max, STS.indexOf(p.st), p.mv, p.fix, p.rev, p.helping, p.auto, p.guard, p.pow, p.sh, p.cd.s1, p.cd.s2, p.cd.s3, p.cd.dodge, p.qi, p.form, p.ride]),
-  s.es.map((e) => [e.id, KINDS.indexOf(e.k), e.x, e.z, e.r, e.hp, e.max, e.mv]), s.race ? [s.race.go, s.race.ps.map((p) => [p.id, p.leg, p.place, p.slow, p.time])] : 0];
+  s.es.map((e) => [e.id, KINDS.indexOf(e.k), e.x, e.z, e.r, e.hp, e.max, e.mv]), s.race ? [s.race.go, s.race.ps.map((p) => [p.id, p.leg, p.place, p.slow, p.time])] : 0,
+  s.duel ? [s.duel.go, s.duel.n, ...s.duel.wins, s.duel.zone, s.duel.on, s.duel.ps.map((p) => [p.id, p.side, p.slow, p.hold])] : 0];
 type Row = number[];
 const row = (v: unknown, n: number): v is Row => Array.isArray(v) && v.length === n && v.every((x) => typeof x === 'number' && Number.isFinite(x));
 export function unpack(v: unknown): Snap | null {
-  if (!Array.isArray(v) || v.length !== 10 || !row(v.slice(0, 7), 7) || !FOES[v[5] as Foe] || !Array.isArray(v[7]) || !Array.isArray(v[8])) return null;
+  if (!Array.isArray(v) || v.length !== 11 || !row(v.slice(0, 7), 7) || !FOES[v[5] as Foe] || !Array.isArray(v[7]) || !Array.isArray(v[8])) return null;
   if (!v[7].every((p) => row(p, 23) && CLASS_IDS[p[1]] && STS[p[7]]) || !v[8].every((e) => row(e, 8) && KINDS[e[1]])) return null;
   const b = (n: number) => (n ? 1 : 0) as 0 | 1, q = v[9]; if (q !== 0 && !(Array.isArray(q) && typeof q[0] === 'number' && Array.isArray(q[1]) && q[1].every((p) => row(p, 5)))) return null;
+  const d = v[10]; if (d !== 0 && !(Array.isArray(d) && d.length === 7 && row(d.slice(0, 6), 6) && Array.isArray(d[6]) && d[6].every((p) => row(p, 4)))) return null;
   return {
     t: v[0], left: v[1], wave: v[2], gate: v[3], phase: v[4], foe: v[5] as Foe, orb: v[6],
     ps: (v[7] as Row[]).map((p) => ({ id: p[0], cls: CLASS_IDS[p[1]], x: p[2], z: p[3], r: p[4], hp: p[5], max: p[6], st: STS[p[7]], mv: b(p[8]), fix: p[9], rev: p[10], helping: b(p[11]), auto: b(p[12]), guard: b(p[13]), pow: b(p[14]), sh: p[15], cd: { s1: p[16], s2: p[17], s3: p[18], dodge: p[19] }, qi: p[20], form: b(p[21]), ride: b(p[22]) })),
     es: (v[8] as Row[]).map((e) => ({ id: e[0], k: KINDS[e[1]], x: e[2], z: e[3], r: e[4], hp: e[5], max: e[6], mv: b(e[7]) })),
     ...(q !== 0 && { race: { go: q[0], ps: (q[1] as Row[]).map((p) => ({ id: p[0], leg: p[1], place: p[2], slow: b(p[3]), time: p[4] })) } }),
+    ...(d !== 0 && { duel: { go: d[0], n: d[1], wins: [d[2], d[3]], zone: d[4], on: b(d[5]), ps: (d[6] as Row[]).map((p) => ({ id: p[0], side: b(p[1]), slow: b(p[2]), hold: b(p[3]) })) } }),
   };
 }
 
@@ -87,7 +91,7 @@ export class HostLink implements Link {
     const src: unknown = m.t === 'room' ? m.members : m, tail = this.log.at(-1);
     if (tail && tail.src === src) { tail.to.push(c); if (m.t === 'room') (tail.m.ids as Bag)[c] = m.you; return; }
     const it: Item = { n: ++this.n, at: this.now(), src, to: [c], m: { t: m.t } };
-    if (m.t === 'room') it.m = { t: 'room', host: m.host, phase: m.phase, tier: m.tier, stage: m.stage, mod: m.mod, race: m.race, cup: m.cup, tour: m.tour, members: m.members, ids: { [c]: m.you } }; else if (m.t === 's') { it.ev = m.ev; it.s = pack(m.s); } else it.m = { ...m };
+    if (m.t === 'room') it.m = { t: 'room', host: m.host, phase: m.phase, tier: m.tier, stage: m.stage, mod: m.mod, race: m.race, cup: m.cup, tour: m.tour, duel: m.duel, pair: m.pair, members: m.members, ids: { [c]: m.you } }; else if (m.t === 's') { it.ev = m.ev; it.s = pack(m.s); } else it.m = { ...m };
     this.log.push(it);
   }
   private peers() {
@@ -147,13 +151,14 @@ export class GuestLink implements Link {
   private take(b: Bag) {
     if (b.t === 'room') {
       const you = bag(b.ids)?.[this.c]; if (typeof you !== 'number' || !Array.isArray(b.members) || typeof b.host !== 'number' || (b.phase !== 'run' && b.phase !== 'lobby')) return;
-      const members = b.members.map(bag).flatMap((x) => { const name = cleanName(x?.name); return x && name && typeof x.id === 'number' && CLASS_IDS.includes(x.cls as ClassId) ? [{ id: x.id, name, cls: x.cls as ClassId, lv: typeof x.lv === 'number' ? x.lv : 1, wear: cleanWear(x.wear), title: cleanTitle(x.title), ready: x.ready === true, on: x.on === true, run: x.run === true, ...(x.bot === true && { bot: true }) }] : []; });
+      const members = b.members.map(bag).flatMap((x) => { const name = cleanName(x?.name); return x && name && typeof x.id === 'number' && CLASS_IDS.includes(x.cls as ClassId) ? [{ id: x.id, name, cls: x.cls as ClassId, lv: typeof x.lv === 'number' ? x.lv : 1, wear: cleanWear(x.wear), title: cleanTitle(x.title), ready: x.ready === true, on: x.on === true, run: x.run === true, ...(x.bot === true && { bot: true }), ...((x.side === 0 || x.side === 1) && { side: x.side as Side }) }] : []; });
       if (!members.some((x) => x.id === you)) return; if (!this.ever) { this.ever = true; this.lost = 0; this.h.state(this.away ? 'away' : 'on'); }
-      return this.h.msg({ t: 'room', you, host: b.host, phase: b.phase, tier: TIERS[Number(b.tier) - 1] ? Number(b.tier) : 1, stage: STAGES[Number(b.stage) - 1] ? Number(b.stage) : 1, mod: cleanMod(b.mod), race: b.race === true, cup: b.cup === true, tour: cleanCup(b.tour), members });
+      return this.h.msg({ t: 'room', you, host: b.host, phase: b.phase, tier: TIERS[Number(b.tier) - 1] ? Number(b.tier) : 1, stage: STAGES[Number(b.stage) - 1] ? Number(b.stage) : 1, mod: cleanMod(b.mod), race: b.race === true, cup: b.cup === true, tour: cleanCup(b.tour), duel: b.duel === true, pair: Number(b.pair) || 0, members });
     }
     if (b.t === 's') { if (Array.isArray(b.ev)) this.ev.push(...(b.ev as Ev[])); const s = unpack(b.s); if (s) { const ev = this.ev; this.ev = []; this.h.msg({ t: 's', s, ev }); } return; }
     if (b.t === 'close') return this.finish(typeof b.why === 'string' ? (b.why as 'full') : 'net');
     if (b.t === 'end' && b.tour !== undefined) { const c = cleanCup(b.tour); if (c) b = { ...b, tour: c }; else { b = { ...b }; delete b.tour; } }
+    if (b.t === 'end' && b.duel !== undefined) { const d = cleanDuelEnd(b.duel); b = { ...b }; if (d) b.duel = d; else delete b.duel; }
     if (b.t === 'start' || b.t === 'end' && (b.rank === undefined || Array.isArray(b.rank) && b.rank.every((x) => bag(x) && Number.isFinite(bag(x)!.id) && Number.isFinite(bag(x)!.time))) && Array.isArray(b.stats) && typeof b.win === 'boolean' && TIERS[Number(b.tier) - 1] || (b.t === 'say' || b.t === 'emote') && typeof b.i === 'number') this.h.msg(b as unknown as ServerMsg);
   }
   private step() {

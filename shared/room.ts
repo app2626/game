@@ -5,6 +5,7 @@ import { tierMax, type Grow } from './progress';
 import { MOUNTS } from './mount';
 import { withMount } from './shop';
 import { CUP, Race, cupRoute, cupSort, type Cup } from './race';
+import { Duel, fillOf, sidesOf, wits, type Side } from './duel';
 import { Sim } from './sim';
 
 export const TICK = 100;
@@ -31,6 +32,9 @@ export class RoomCore {
   private mod = 0;
   private race = false;
   private cup = false;
+  private duel = false; private pair = 0;
+  /** ใครอยู่ข้างไหนในนัดที่กำลังสู้ */
+  private sides = new Map<number, Side>();
   /** ถ้วยที่กำลังแข่งหรือเพิ่งจบ คะแนนผูกกับคน ไม่ใช่เลขที่นั่ง หลุดแล้วกลับมาจึงยังอยู่ */
   private tour: { n: number; route: number[]; pts: Map<string, number[]> } | null = null;
   /** เวลาที่สนามต่อไปของถ้วยจะเริ่มเอง 0 = ไม่ได้พักอยู่ */
@@ -38,7 +42,7 @@ export class RoomCore {
   /** จำนวนเพื่อน AI ที่หัวห้องขอ และตัวที่อยู่จริง คนจริงได้ที่ก่อนเสมอ */
   private wantBots = 0;
   private bots: Bot[] = []; private played = 0;
-  private sim: Sim | Race | null = null;
+  private sim: Sim | Race | Duel | null = null;
   private seq = 0;
   private conns = new Map<string, { m: M | null; tokens: number; at: number; junk: number }>();
   private last = 0;
@@ -79,8 +83,10 @@ export class RoomCore {
       case 'tier': if (this.idle && m.id === this.host && msg.n !== this.want) { this.want = msg.n; this.tell(); } break;
       case 'stage': if (this.idle && m.id === this.host && msg.n !== this.stage) { this.stage = msg.n; this.tour = null; this.tell(); } break;
       case 'mod': if (this.idle && m.id === this.host && msg.n !== this.mod) { this.mod = msg.n; this.tell(); } break;
-      case 'race': if (this.idle && m.id === this.host && msg.on !== this.race) { this.race = msg.on; this.tour = null; this.tell(); } break;
+      case 'race': if (this.idle && m.id === this.host && msg.on !== this.race) { this.race = msg.on; if (msg.on) this.duel = false; this.tour = null; this.tell(); } break;
       case 'cup': if (this.idle && m.id === this.host && msg.on !== this.cup) { this.cup = msg.on; this.tour = null; this.tell(); } break;
+      case 'duel': if (this.idle && m.id === this.host && msg.on !== this.duel) { this.duel = msg.on; if (msg.on) this.race = false; this.tour = null; this.tell(); } break;
+      case 'pair': if (this.idle && m.id === this.host && msg.n !== this.pair) { this.pair = msg.n; this.tell(); } break;
       case 'bots': if (this.idle && m.id === this.host && msg.n !== this.wantBots) { this.wantBots = msg.n; this.tell(); } break;
       case 'ready': if (!this.sim) { m.ready = msg.on; this.tell(); } break;
       case 'start': this.start(m); break;
@@ -145,9 +151,10 @@ export class RoomCore {
     // คนที่แข่งถ้วยอยู่แล้วเน็ตหลุดพอดีตอนออกตัว ยังได้ลงสนาม สัตว์วิ่งให้จนกว่าจะกลับมา
     for (const x of this.ms) { x.run = !!x.conn || !!tour?.pts.has(x.key); x.left = false; x.auto = false; x.ready = false; }
     const team = this.ms.filter((x) => x.run);
-    this.runTier = this.tier; if (!tour?.n) this.seat(); const g = { ...m.g, gear: 0 }; // เพื่อน AI ได้เลเวลของหัวหน้า แต่ไม่ได้อุปกรณ์
+    this.runTier = this.tier; if (!tour?.n) this.seat(team.length); const g = { ...m.g, gear: 0 }; // เพื่อน AI ได้เลเวลของหัวหน้า แต่ไม่ได้อุปกรณ์
     const seed = this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31);
-    this.sim = this.race ? new Race({ players: [...team.map((x) => ({ id: x.id, cls: x.cls })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, bot: true }))], seed }) : new Sim({ players: [...team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, grow: g }))], tier: this.runTier, stage: this.stage, mod: this.mod, seed });
+    const all = [...team.map((x) => ({ id: x.id, cls: x.cls, bot: false })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, bot: true }))], side = sidesOf(all.length, this.pair); this.sides = new Map(all.map((x, i) => [x.id, side[i]]));
+    this.sim = this.duel ? new Duel({ players: all.map((x, i) => ({ ...x, side: side[i] })), seed, skill: wits(m.g.lv) }) : this.race ? new Race({ players: [...team.map((x) => ({ id: x.id, cls: x.cls })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, bot: true }))], seed }) : new Sim({ players: [...team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, grow: g }))], tier: this.runTier, stage: this.stage, mod: this.mod, seed });
     for (const x of team) if (!x.conn) this.sim.setAuto(x.id, true);
     this.last = this.o.now(); this.acc = 0;
     this.tell(); this.all({ t: 'start' }); for (const b of this.bots) b.pal.on({ t: 'start' });
@@ -168,7 +175,7 @@ export class RoomCore {
     if (sim instanceof Sim && !sim.result) for (const b of this.bots) { b.pal.follow = this.host; b.pal.on(s); }
     if (sim.result) {
       if (sim instanceof Race && this.tour) this.score(sim); const tour = this.tour && this.view();
-      this.all({ t: 'end', win: sim.result === 'win', tier: this.runTier, time: Math.round(sim.clock), stats: sim.stats(), ...(sim instanceof Race && { rank: sim.ranks(), ...(tour && { tour }) }) });
+      this.all({ t: 'end', win: sim.result === 'win', tier: this.runTier, time: Math.round(sim.clock), stats: sim.stats(), ...(sim instanceof Race && { rank: sim.ranks(), ...(tour && { tour }) }), ...(sim instanceof Duel && { duel: sim.outcome() }) });
       this.sim = null; this.played++;
       for (const m of this.ms) { m.run = false; m.left = false; m.ready = false; }
       this.sweep(); this.tell();
@@ -217,9 +224,9 @@ export class RoomCore {
     this.o.close(conn, why);
   }
   /** จัดที่นั่งเพื่อน AI ใหม่ทุกครั้งที่ห้องรอเปลี่ยน เลือกสายที่ทีมยังขาดก่อน และเก่งเท่าหัวห้อง */
-  private seat() {
+  private seat(humans = this.ms.length) {
     if (this.sim) return; if (this.nextAt) { this.bots = this.bots.slice(0, Math.max(0, MAX_PLAYERS - this.ms.length)); return; } // พักระหว่างถ้วย AI ต้องเป็นตัวเดิม
-    const ids = new Set(this.ms.map((m) => m.id)), n = Math.min(this.wantBots, MAX_PLAYERS - this.ms.length), has = (c: ClassId) => +this.ms.some((m) => m.cls === c);
+    const ids = new Set(this.ms.map((m) => m.id)), n = this.duel ? fillOf(humans, this.wantBots) : Math.min(this.wantBots, MAX_PLAYERS - this.ms.length), has = (c: ClassId) => +this.ms.some((m) => m.cls === c);
     this.bots = [...BOT_ORDER[this.played % 2]].sort((a, b) => has(a) - has(b)).slice(0, Math.max(0, n)).map((cls) => { let id = 1; while (ids.has(id)) id++; ids.add(id); const pal = new Pal((m) => this.drive(id, m)); pal.id = id; return { id, cls, pal }; });
   }
   private drive(id: number, m: ClientMsg) {
@@ -231,7 +238,8 @@ export class RoomCore {
     this.seat(); const lv = this.ms.find((m) => m.id === this.host)?.g.lv ?? 1;
     const members: Member[] = this.ms.map((m) => ({ id: m.id, name: m.name, cls: m.cls, lv: m.g.lv, wear: m.wear, title: m.title, ready: m.ready, on: !!m.conn, run: m.run }));
     for (const b of this.bots) members.push({ id: b.id, name: BOT_NAME[b.cls], cls: b.cls, lv, wear: withMount(0, CLASS_IDS.indexOf(b.cls) % MOUNTS.length), title: 0, ready: true, on: true, run: !!this.sim, bot: true });
-    for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, stage: this.track, mod: this.mod, race: this.race, cup: this.cup, tour: this.tour && this.view(), members });
+    if (this.duel) { const s = sidesOf(members.length, this.pair); members.forEach((m, i) => { const side = this.sim ? this.sides.get(m.id) : s[i]; if (side !== undefined) m.side = side; }); }
+    for (const m of this.ms) if (m.conn) this.o.send(m.conn, { t: 'room', you: m.id, host: this.host, phase: this.sim ? 'run' : 'lobby', tier: this.sim ? this.runTier : this.tier, stage: this.track, mod: this.mod, race: this.race, cup: this.cup, tour: this.tour && this.view(), duel: this.duel, pair: this.pair, members });
   }
   /** สำหรับทดสอบเท่านั้น */
   get debug() { return { sim: this.sim as Sim | null, ms: this.ms }; }

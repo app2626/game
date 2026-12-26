@@ -7,7 +7,7 @@ const key = (n) => String(n).repeat(32);
 function open(code, n, headers) {
   const s = new WebSocket(`${ws}/api/rooms/${code}/ws`, { headers }), box = [];
   s.on('message', (d) => box.push(JSON.parse(d))); s.on('error', () => box.push({ t: 'neterr' }));
-  s.on('open', () => s.send(JSON.stringify({ t: 'hi', v: 18, key: key(n), name: `เพื่อน${n}`, cls: ['sword', 'bow', 'fan', 'spear'][n % 4] })));
+  s.on('open', () => s.send(JSON.stringify({ t: 'hi', v: 19, key: key(n), name: `เพื่อน${n}`, cls: ['sword', 'bow', 'fan', 'spear'][n % 4] })));
   return { s, box, say: (m) => s.send(JSON.stringify(m)), last: (t) => box.filter((m) => m.t === t).at(-1) };
 }
 const { code } = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json();
@@ -37,6 +37,11 @@ const four = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json()
 r2.say({ t: 'race', on: true }); await sleep(200); assert.equal(r1.last('room').race, false); r1.say({ t: 'race', on: true }); r2.say({ t: 'cup', on: true }); r1.say({ t: 'bots', n: 2 }); await sleep(250); assert.equal(r2.last('room').race, true); assert.equal(r2.last('room').cup, false); r1.say({ t: 'cup', on: true });
 r2.say({ t: 'ready', on: true }); await sleep(150); r1.say({ t: 'start' }); await sleep(600); assert.equal(r2.last('room').tour.n, 0); assert.equal(new Set(r2.last('room').tour.route).size, 3); const grid = r2.last('s').s; assert.equal(grid.race.ps.length, 4); assert.ok(grid.race.go > 2); assert.equal(grid.es.length, 0);
 await sleep(4200); r1.say({ t: 'act', k: 'form', r: Math.PI }); await sleep(500); const run = r2.last('s').s; assert.ok(run.ps.find((p) => p.id === r1.last('room').you).form, 'ต้องเร่งได้'); assert.deepEqual(run.race.ps.map((p) => p.place).sort(), [1, 2, 3, 4]); assert.ok(run.ps.some((p) => p.z < 38), 'AI ต้องออกวิ่ง');
+// ประลอง: หัวหน้าห้องเท่านั้นที่เปิดได้ แบ่งข้างตรงกันทุกเครื่อง และทำให้อีกฝั่งเจ็บได้จริง
+const five = await (await fetch(`${base}/api/rooms`, { method: 'POST' })).json(), d1 = open(five.code, 1); await sleep(400); const d2 = open(five.code, 2); await sleep(400);
+d2.say({ t: 'duel', on: true }); await sleep(200); assert.equal(d1.last('room').duel, false); d1.say({ t: 'duel', on: true }); d1.say({ t: 'bots', n: 3 }); await sleep(200); assert.deepEqual(d2.last('room').members.map((m) => m.side), [0, 0, 1, 1]); d1.say({ t: 'pair', n: 1 }); d1.say({ t: 'bots', n: 0 }); await sleep(200); assert.deepEqual(d2.last('room').members.map((m) => m.side), [0, 1]);
+d2.say({ t: 'ready', on: true }); await sleep(150); d1.say({ t: 'start' }); await sleep(600); const ring = d2.last('s').s; assert.equal(ring.ps.length, 2); assert.ok(ring.duel.go > 2); assert.equal(ring.es.length, 0); for (const p of [d1, d2]) p.say({ t: 'auto', on: true });
+await sleep(8500); const bout = d2.last('s').s; assert.ok(bout.duel.n > 1 || bout.ps.some((p) => p.hp < p.max), 'ต้องสู้กันจนมีคนเจ็บ'); d2.say({ t: 'bye' }); await sleep(500); const won = d1.last('end'); assert.ok(won.duel.wins.some((w) => w === 2), 'อีกฝั่งออก ต้องชนะ');
 // ไฟล์ที่ไม่มีต้องเป็น 404 ที่ไม่ถูกจำ ถ้าส่งหน้าแรกแทน เครื่องผู้เล่นจะจำของผิดไปเป็นปี
 const cc = (r) => r.headers.get('cache-control') ?? '', gone = await fetch(`${base}/assets/index-gone.js`), page = await fetch(`${base}/`), js = /assets\/index-[^"]+\.js/.exec(await page.text())[0], code_ = await fetch(`${base}/${js}`);
 assert.equal(gone.status, 404); assert.match(cc(gone), /no-store/); assert.match(cc(page), /max-age=0/); assert.match(cc(code_), /immutable/); assert.equal((await fetch(`${base}/app.webmanifest`)).status, 200);

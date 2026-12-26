@@ -126,8 +126,7 @@ export class Run {
     this.near(x, z, 'form', me ? 1 : 0.45); if (me) { this.forms++; store.set('form', '1'); fx.shake = Math.max(fx.shake, 0.55); this.emoting = -9; navigator.vibrate?.(60); if (this.forms === 1) this.hud.say('ร่างเซียน', `ตีแรงขึ้น ${Math.round(FORM.atk * 100 - 100)}% นาน ${FORM.time} วินาที`, 1300); }
   }
   private show(q: P, k: ActKey, r: number, tx: number, tz: number, n: number) {
-    q.act = this.t; q.h.yaw = r; q.h.play(k === 'atk' ? `atk${n}` : k); q.h.hand(v); this.fx.gain = (q.id === this.you ? 1 : 0.4); if (q.on && k === 'atk') { const [c] = tintOf(q.h.cls, colorOf(q.h.wear)); this.fx.after(0.16, () => this.fx.wave(tx, tz, 1.7, c, 0.3)); } this.fx.skill(q.h.cls, k, n, q.h.pos.x, q.h.pos.z, r, tx, tz, v, colorOf(q.h.wear)); this.fx.gain = 1; const c = q.h.cls, mine = q.id === this.you ? 1 : 0.4;
-    this.near(q.x, q.z, k === 'dodge' ? 'dodge' : k === 's3' ? ({ sword: 'swords', bow: 'star', fan: 'lotus', qin: 'still', spear: 'lance' } as const)[c] : k === 's2' ? ({ sword: 'guard', bow: 'rain', fan: 'whirl', qin: 'harp', spear: 'sweep' } as const)[c] : c === 'qin' ? (k === 's1' ? 'chord' : 'pluck') : c === 'spear' ? (k === 's1' ? 'pierce' : 'thrust') : c === 'sword' ? 'slash' : c === 'bow' ? 'arrow' : 'gust', mine);
+    q.act = this.t; q.h.yaw = r; q.h.play(k === 'atk' ? `atk${n}` : k); q.h.hand(v); this.fx.gain = (q.id === this.you ? 1 : 0.4); if (q.on && k === 'atk') { const [c] = tintOf(q.h.cls, colorOf(q.h.wear)); this.fx.after(0.16, () => this.fx.wave(tx, tz, 1.7, c, 0.3)); } this.fx.skill(q.h.cls, k, n, q.h.pos.x, q.h.pos.z, r, tx, tz, v, colorOf(q.h.wear)); this.fx.gain = 1; this.near(q.x, q.z, castSound(q.h.cls, k), q.id === this.you ? 1 : 0.4);
   }
   private aim(range: number) { let b: E | undefined, bs = 1e9; const shut = [...this.es.values()].some((e) => e.k === 'pearl'); for (const e of this.es.values()) { const d = Math.hypot(e.x - this.x, e.z - this.z) - e.a.radius; if (d > range) continue; const s = d + Math.abs(wrap(Math.atan2(e.x - this.x, e.z - this.z) - this.r)) * 2 + (shut && e.k === 'boss' ? 20 : 0); if (s < bs) { bs = s; b = e; } } return b; }
   press(k: string, down: boolean) {
@@ -205,6 +204,7 @@ export class Run {
   }
   dispose() { this.dead = true; void this.wake?.release().catch(() => {}); this.park.forEach((a) => a.dispose()); this.input.dispose(); this.hud.root.remove(); this.stage.setGate(NaN); this.scene.remove(this.stage.group); this.ps.forEach((p) => { p.form.dispose(); p.m?.dispose(); p.h.dispose(); }); this.mine?.dispose(); this.orbs.dispose(); this.warm.dispose(); this.es.forEach((e) => e.a.dispose()); this.dying.forEach((a) => a.dispose()); this.spare.forEach((a) => a.dispose()); this.fx.dispose(); }
 }
+export const castSound = (c: ClassId, k: ActKey): Sfx => k === 'dodge' ? 'dodge' : k === 's3' ? ({ sword: 'swords', bow: 'star', fan: 'lotus', qin: 'still', spear: 'lance' } as const)[c] : k === 's2' ? ({ sword: 'guard', bow: 'rain', fan: 'whirl', qin: 'harp', spear: 'sweep' } as const)[c] : c === 'qin' ? (k === 's1' ? 'chord' : 'pluck') : c === 'spear' ? (k === 's1' ? 'pierce' : 'thrust') : c === 'sword' ? 'slash' : c === 'bow' ? 'arrow' : 'gust';
 const ready = new Map<ClassId, Awaited<ReturnType<typeof loadHero>>>();
 export async function loadAll(step: () => void) { await Promise.all(CLASS_IDS.map(async (c) => { ready.set(c, await loadHero(c)); step(); })); }
 export const asset = (c: ClassId) => ready.get(c)!;

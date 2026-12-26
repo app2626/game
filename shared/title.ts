@@ -4,11 +4,13 @@ import type { Round } from './quest';
 import type { Rec, Book } from './record';
 
 /** ผลของรอบที่เพิ่งจบ พร้อมรายละเอียดที่ฉายาใช้ */
-export interface Feat extends Round { tier: number; ai: number; /** ครั้งที่เจ็บตัว Infinity = เห็นไม่ครบทั้งรอบ */ hurts: number; /** ครั้งที่ชุบเพื่อนลุก */ revives: number; /** กติกาพิเศษที่เปิด 0 = ปกติ */ mod: number; /** มีเมื่อเป็นรอบแข่งควบ ฉายาล้มบอสจะไม่นับรอบแบบนี้ */ race?: Raced }
+export interface Feat extends Round { tier: number; ai: number; /** ครั้งที่เจ็บตัว Infinity = เห็นไม่ครบทั้งรอบ */ hurts: number; /** ครั้งที่ชุบเพื่อนลุก */ revives: number; /** กติกาพิเศษที่เปิด 0 = ปกติ */ mod: number; /** มีเมื่อเป็นรอบแข่งควบ ฉายาล้มบอสจะไม่นับรอบแบบนี้ */ race?: Raced; /** มีเมื่อเป็นนัดประลอง */ duel?: Dueled }
 /** cup = อันดับรวมตอนจบถ้วย */
 export interface Raced { place: number; people: number; cup?: number }
+/** clean = ชนะโดยไม่เสียยก, rivals = คนจริงที่อยู่ฝั่งตรงข้าม */
+export interface Dueled { clean: boolean; rivals: number }
 interface Has { lv: number; w: number; tt: number }
-export interface Title { name: string; how: string; /** ฉายาชั้นสูง ใช้สีทอง */ top?: boolean; won?: (r: Feat) => boolean; raced?: (r: Raced) => boolean; has?: (s: Has) => boolean }
+export interface Title { name: string; how: string; /** ฉายาชั้นสูง ใช้สีทอง */ top?: boolean; won?: (r: Feat) => boolean; raced?: (r: Raced) => boolean; dueled?: (r: Dueled) => boolean; has?: (s: Has) => boolean }
 
 /** จำลองแล้ว ทีมเลเวล 1 ใช้ราว 5 นาทีและโดน 1–20 ครั้ง ถ้าตั้งหลวมกว่านี้ เลเวล 12 กลับไปเล่นระดับ 1 จะได้แทบทุกรอบ */
 export const WIND = 180, SHADOW = 2, MEDIC = 3;
@@ -32,6 +34,8 @@ export const TITLES: Title[] = [
   { name: 'อาชาไร้เงา', how: 'เข้าเส้นชัยที่ 1 ในโหมดแข่งควบ', raced: (r) => r.place === 1 && r.people > 1 },
   { name: 'แชมป์ถ้วยเมฆา', how: 'ได้คะแนนรวมที่ 1 ในถ้วยแข่ง 3 สนาม', top: true, raced: (r) => r.cup === 1 && r.people > 1 },
   boss(6, 'ผู้พิชิตบาดาล'),
+  { name: 'เจ้าลานประลอง', how: 'ชนะประลองโดยไม่เสียยกเลย', dueled: (r) => r.clean },
+  { name: 'หนึ่งในใต้หล้า', how: 'ชนะประลองที่มีเพื่อนจริงอยู่ฝั่งตรงข้าม', top: true, dueled: (r) => r.rivals > 0 },
 ];
 const ALL = 2 ** TITLES.length - 1;
 
@@ -45,7 +49,7 @@ export const titleCount = (mask: number) => TITLES.filter((_, i) => hasTitle(mas
 /** ให้ฉายาที่ถึงเกณฑ์ คืนเซฟใหม่กับเลขที่เพิ่งได้ ถ้ายังไม่เคยมีฉายาเลยใส่ให้ทันที */
 export function award<S extends Has & { tw: number }>(s: S, rounds: Feat[] = []): { save: S; got: number[] } {
   const got: number[] = []; let tt = s.tt;
-  TITLES.forEach((t, i) => { if (!hasTitle(tt, i + 1) && (rounds.some((r) => r.win && (r.race ? t.raced?.(r.race) : t.won?.(r))) || t.has?.({ ...s, tt }))) { tt |= 1 << i; got.push(i + 1); } });
+  TITLES.forEach((t, i) => { if (!hasTitle(tt, i + 1) && (rounds.some((r) => r.win && (r.race ? t.raced?.(r.race) : r.duel ? t.dueled?.(r.duel) : t.won?.(r))) || t.has?.({ ...s, tt }))) { tt |= 1 << i; got.push(i + 1); } });
   return { save: got.length ? { ...s, tt, tw: s.tt ? s.tw : got[got.length - 1] } : s, got };
 }
 /** สถิติเวลาที่จดไว้ก่อนมีฉายา ใช้ให้ฉายาย้อนหลัง เรื่องที่สถิติไม่ได้จดถือว่าไม่ผ่าน */
