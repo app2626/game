@@ -38,6 +38,8 @@ export const TITLES: Title[] = [
   { name: 'หนึ่งในใต้หล้า', how: 'ชนะประลองที่มีเพื่อนจริงอยู่ฝั่งตรงข้าม', top: true, dueled: (r) => r.rivals > 0 },
   boss(7, 'ผู้ปลดนามเงา'),
   { name: 'แปดเซียนเมฆา', how: 'ชนะพร้อมเพื่อนจริงครบ 8 คน', top: true, won: (r) => r.friends >= 7 },
+  { name: 'ผู้อยู่เหนือกาลเวลา', how: 'ถึงเลเวล 100', top: true, has: (s) => s.lv >= 100 },
+  { name: 'จอมสวรรค์สิบชั้น', how: 'ชนะความยากระดับ 10', top: true, won: (r) => r.tier >= 10 },
 ];
 const ALL = 2 ** TITLES.length - 1;
 

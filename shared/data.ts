@@ -190,11 +190,13 @@ export const STAGES: StageDef[] = [
   { name: 'วังบาดาลมรกต', boss: TORTOISE.name, blurb: 'บอสหดเข้ากระดอง แยกกันทุบไข่มุกให้ครบก่อนหมดเวลา', foes: [5], bonus: 1, waves: [['leaf', 'lantern', 'leaf'], ['wolf', 'leaf', 'lantern'], ['wolf', 'lantern', 'wolf', 'leaf']] },
   { name: 'ป่าไผ่จันทร์ดับ', boss: SHADE.name, blurb: 'บอสกางวงผนึก แบ่งกันไปยืนให้ครบทุกวงก่อนหมดเวลา', foes: [6], bonus: 1, waves: [['leaf', 'leaf', 'lantern'], ['wolf', 'lantern', 'leaf'], ['wolf', 'leaf', 'lantern', 'wolf']] },
 ];
-/** ความยาก 4 ระดับ: เลเวลที่ปลดล็อก ตัวคูณศัตรู และรางวัลเมื่อชนะ */
+/** ความยาก 10 ระดับ: เลเวลที่ปลดล็อก ตัวคูณศัตรู และรางวัลเมื่อชนะ */
 export const TIERS = [
   { lv: 1, boss: 1, mob: 1, xp: 800, jade: 100, core: 1 }, { lv: 6, boss: 2, mob: 1.8, xp: 1500, jade: 160, core: 1 },
   { lv: 11, boss: 3.4, mob: 3, xp: 2500, jade: 240, core: 2 }, { lv: 16, boss: 5.6, mob: 4.8, xp: 4000, jade: 350, core: 2 },
   { lv: 21, boss: 8.8, mob: 7.3, xp: 6500, jade: 480, core: 3 }, { lv: 31, boss: 14.5, mob: 13, xp: 10000, jade: 650, core: 3 },
+  { lv: 41, boss: 30, mob: 22, xp: 16000, jade: 850, core: 4 }, { lv: 56, boss: 53, mob: 37, xp: 24000, jade: 1100, core: 4 },
+  { lv: 71, boss: 87, mob: 58, xp: 34000, jade: 1400, core: 5 }, { lv: 86, boss: 140, mob: 88, xp: 46000, jade: 1800, core: 6 },
 ];
 /** HP ศัตรูตามจำนวนคน ปาร์ตี้ใหญ่มีคนรักษาและเสริมพลังกัน จึงเพิ่มมากกว่าจำนวนหัวนิดหน่อย */
 export const partyScale = (n: number) => 1 + 0.95 * (Math.max(1, Math.min(MAX_PARTY, n)) - 1);

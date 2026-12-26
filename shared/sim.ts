@@ -5,7 +5,7 @@ import {
   type ActKey, type ClassId, type EnemyKind, type Foe, type SkillKey,
 } from './data';
 import { PLAIN, SKY, modOf, type Mod } from './mods';
-import { bonusOf, type SetBonus } from './gear';
+import { kitOf, type Kit } from './gear';
 import { NEW_SAVE, statsOf, type Grow } from './progress';
 import type { RaceInfo } from './race';
 import type { DuelInfo } from './duel';
@@ -75,7 +75,7 @@ interface Player {
   shield: number; shieldUntil: number; shieldBy: Player | null;
   auto: boolean; lastMove: number; moving: number; budget: number; fix: number; helping: boolean; rev: number;
   selfUsed: boolean; downAt: number; combo: number; hurtAt: number; dealt: number; healed: number; /** เลือดที่ดูดมา รอคืนเป็นก้อน */ sip: number;
-  qi: number; qiAt: number; formUntil: number; /** ลาวาลวกครั้งถัดไปได้เมื่อไร */ burnAt: number; ride: boolean; /** ใช้ทักษะหรือโดนตีล่าสุด */ fought: number; /** ลงจากสัตว์ล่าสุด */ offAt: number; /** โบนัสครบชุดอุปกรณ์ */ set: Readonly<SetBonus>;
+  qi: number; qiAt: number; formUntil: number; /** ลาวาลวกครั้งถัดไปได้เมื่อไร */ burnAt: number; ride: boolean; /** ใช้ทักษะหรือโดนตีล่าสุด */ fought: number; /** ลงจากสัตว์ล่าสุด */ offAt: number; /** โบนัสครบชุดอุปกรณ์ */ set: Readonly<Kit>;
 }
 interface Enemy {
   id: number; k: EnemyKind; x: number; z: number; r: number; hp: number; max: number; dmg: number;
@@ -139,7 +139,7 @@ export class Sim {
         id: p.id, cls: p.cls, x, z, r: Math.PI, hp: c.hp, max: c.hp, atk: c.atk, st: 'ok',
         ready: { atk: 0, s1: 0, s2: 0, s3: 0, dodge: 0, form: 0 }, safeUntil: 0, guardUntil: 0, powUntil: 0, shield: 0, shieldUntil: 0, shieldBy: null,
         auto: false, lastMove: -9, moving: -9, budget: SPEED, fix: 0, helping: false, rev: 0, selfUsed: false, downAt: 0,
-        combo: 0, hurtAt: -9, dealt: 0, healed: 0, sip: 0, qi: 0, qiAt: -9, formUntil: 0, burnAt: 0, ride: !direct, fought: -9, offAt: -9, set: bonusOf(p.grow?.gear ?? 0),
+        combo: 0, hurtAt: -9, dealt: 0, healed: 0, sip: 0, qi: 0, qiAt: -9, formUntil: 0, burnAt: 0, ride: !direct, fought: -9, offAt: -9, set: kitOf(p.grow?.gear ?? ''),
       };
     });
   }
@@ -222,7 +222,7 @@ export class Sim {
   private damage(p: Player, e: Enemy, mul: number) {
     if (e.hp <= 0) return;
     const crit = this.rnd() < CRIT + p.set.crit;
-    const v = Math.round(p.atk * this.mod.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (this.t < p.formUntil ? FORM.atk : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL : 1) * (this.shelled(e) ? TORTOISE.shell.soak : 1) * (this.t < e.crackUntil ? 1 + CRACK : 1));
+    const v = Math.round(p.atk * this.mod.atk * mul * (this.t < p.powUntil ? 1.2 : 1) * (this.t < p.formUntil ? FORM.atk : 1) * (0.95 + this.rnd() * 0.1) * (crit ? CRIT_MUL + p.set.hard : 1) * (e.k === 'boss' ? p.set.boss : 1) * (this.shelled(e) ? TORTOISE.shell.soak : 1) * (this.t < e.crackUntil ? 1 + CRACK : 1));
     e.hp -= v; p.dealt += v; p.sip += v * this.mod.leech;
     if (this.t - p.qiAt >= FORM.gap) { p.qiAt = this.t; this.gather(p, FORM.hit); }
     this.evs.push({ e: 'hit', id: e.id, v, crit, p: p.id });
@@ -315,14 +315,14 @@ export class Sim {
       case 'bow.s1': if (e) for (let i = 0; i < 3; i++) this.later(0.2 + i * 0.12, () => this.damage(p, e, 0.9)); break;
       case 'bow.s2': for (let i = 0; i < 6; i++) this.later(0.5 + i * 0.25, () => this.strike(p, 0.6, area(4.5))); break;
       case 'bow.s3': this.later(0.9, () => this.strike(p, 9, area(5))); break;
-      case 'fan.s1': for (const a of this.alive()) if (Math.hypot(a.x - x, a.z - z) <= 10) this.heal(a, p, 0.2 * this.mod.heal); break;
+      case 'fan.s1': for (const a of this.alive()) if (Math.hypot(a.x - x, a.z - z) <= 10) this.heal(a, p, 0.2 * this.mod.heal * p.set.heal); break;
       case 'fan.s2':
         for (const o of this.es) if (o.k !== 'boss' && o.k !== 'pearl' && Math.hypot(o.x - tx, o.z - tz) <= 7) { o.x += (tx - o.x) * 0.75; o.z += (tz - o.z) * 0.75; }
         this.later(0.6, () => this.strike(p, 2, area(5)));
         break;
-      case 'fan.s3': for (const a of this.alive()) { this.heal(a, p, 0.5 * this.mod.heal); a.powUntil = this.t + 8; } break;
+      case 'fan.s3': for (const a of this.alive()) { this.heal(a, p, Math.min(0.99, 0.5 * this.mod.heal * p.set.heal)); a.powUntil = this.t + 8; } break;
       case 'qin.s1': this.later(0.35, () => { this.strike(p, 1.8, area(4.2)); for (const o of this.es.filter(area(4.2))) this.bind(o, BIND, false); }); break;
-      case 'qin.s2': for (const a of this.alive()) { a.shield = Math.round(a.max * SHIELD); a.shieldUntil = this.t + SHIELD_TIME; a.shieldBy = p; } break;
+      case 'qin.s2': for (const a of this.alive()) { a.shield = Math.round(a.max * SHIELD * p.set.heal); a.shieldUntil = this.t + SHIELD_TIME; a.shieldBy = p; } break;
       case 'qin.s3': this.later(0.8, () => { this.strike(p, 5, area(8)); for (const o of this.es.filter(area(8))) this.bind(o, STILL, true); }); break;
       case 'spear.s1': this.later(0.24, () => { const hit = (o: Enemy) => inside({ s: 'line', x, z, rot: r, len: 8, w: 2.4 }, o.x, o.z, this.rad(o)); this.strike(p, 2.2, hit); this.crack(hit); }); break;
       case 'spear.s2': for (const at of [0.22, 0.5]) this.later(at, () => { const near = (o: Enemy) => inside({ s: 'circle', x: p.x, z: p.z, r: SWEEP.r }, o.x, o.z, this.rad(o)); this.strike(p, 1.2, near); if (at > 0.4) this.es.filter(near).forEach((o) => this.push(p, o)); }); break;

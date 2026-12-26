@@ -110,7 +110,7 @@ export class Run {
       case 'bind': { const q = this.es.get(e.id); if (q) fx.bind(() => ({ x: q.a.pos.x, z: q.a.pos.z, on: this.es.get(e.id) === q }), q.a.radius, q.a.height, e.dur, '#dcf07a'); break; }
       case 'crack': { const q = this.es.get(e.id); if (q) { q.crack?.(); let on = true; q.crack = () => { on = false; }; fx.crack(() => ({ x: q.a.pos.x, z: q.a.pos.z, on: on && this.es.get(e.id) === q }), q.a.radius, q.a.height, e.dur, '#ff58b4'); } break; }
       case 'dodge': { const q = this.ps.get(e.p); if (q) { q.bub.textContent = 'หลบพ้น!'; q.bub.hidden = false; q.bubT = 0.9; S.burst(q.h.pos.x, 1, q.h.pos.z, 10, 5, '#d8f6ff', 0.4, 0.4); } break; }
-      case 'kill': { const q = this.es.get(e.id); if (q) { S.burst(q.a.pos.x, 1.1, q.a.pos.z, e.k === 'boss' ? 90 : 26, e.k === 'boss' ? 13 : 7, this.kind === 5 ? (e.k === 'pearl' ? '#fff0fa' : '#6ff0e0') : this.kind === 6 ? '#cbbcff' : this.ice || (e.k === 'wolf' && this.kind !== 4) ? '#8fdcff' : e.k === 'boss' && this.kind === 3 ? '#ffe9a0' : '#ffae4a', e.k === 'boss' ? 1.1 : 0.55, 0.9); this.near(q.x, q.z, e.k === 'boss' ? this.cry() : 'kill'); if (e.k === 'boss') { fx.clearWarns(); fx.clearPools(); fx.shake = 1; this.slow = 0.3; } } break; }
+      case 'kill': { const q = this.es.get(e.id); if (q) { S.burst(q.a.pos.x, 1.1, q.a.pos.z, e.k === 'boss' ? 90 : 26, e.k === 'boss' ? 13 : 7, this.kind === 5 ? (e.k === 'pearl' ? '#fff0fa' : '#6ff0e0') : this.kind === 6 ? '#cbbcff' : this.ice || (e.k === 'wolf' && this.kind !== 4) ? '#8fdcff' : e.k === 'boss' && this.kind === 3 ? '#ffe9a0' : '#ffae4a', e.k === 'boss' ? 1.1 : 0.55, 0.9); this.near(q.x, q.z, e.k === 'boss' ? this.cry() : 'kill'); if (e.k === 'boss') { this.fell = [q.a.pos.x, q.a.pos.z]; fx.clearWarns(); fx.clearPools(); fx.shake = 1; this.slow = 0.3; } } break; }
       case 'down': this.near(this.x, this.z, 'down'); if (e.p !== this.you) this.hud.toast(`${this.names.get(e.p) ?? 'เพื่อน'} ล้มแล้ว รีบไปชุบ!`); break;
       case 'up': { const q = this.ps.get(e.p); sfx('up'); if (q) { fx.wave(q.x, q.z, 3, '#7df0b8', 0.7); S.burst(q.x, 0.5, q.z, 24, 5, '#a6ffd0', 0.45, 0.9, 1, 0); } break; }
       case 'gone': this.hud.toast(`${this.names.get(e.p) ?? 'เพื่อน'} หลุดจากรอบนี้`); break;
@@ -131,6 +131,9 @@ export class Run {
   private kept(i: number) { const s = this.seals; if (!s) return false; for (const p of this.ps.values()) if (p.st === 'ok' && Math.hypot(p.h.pos.x - s.at[i][0], p.h.pos.z - s.at[i][1]) <= s.r) return true; return false; }
   private once(k: string) { if (this.rang.includes(k + '|')) return false; this.rang += k + '|'; return true; }
   private cry = (): Sfx => (({ 1: 'roar', 2: 'howl', 3: 'drake', 4: 'quake', 5: 'depth', 6: 'blade' } as const)[this.kind]);
+  private fell: [number, number] = [0, 0];
+  /** ของที่บอสดรอปให้เรา สีละชุด */
+  spill(colors: string[]) { const me = this.ps.get(this.you); if (!me || !colors.length) return; setTimeout(() => { sfx('guard'); this.fx.spill(this.fell[0], this.fell[1], colors, () => me.h.pos.clone().setY(1.1), () => sfx('tap')); }, 900); }
   private finish(win: boolean) { if (this.ended) return; this.ended = true; this.hud.root.classList.add('over'); this.input.on = false; this.hold = false; music('off'); this.hud.say(win ? 'ปราบสำเร็จ' : 'พ่ายแพ้', '', 4000, win ? 'won' : ''); if (win) rush(this.hud.root); setTimeout(() => sfx(win ? 'win' : 'lose'), win ? 700 : 100); if (win) setTimeout(() => this.ps.forEach((p) => p.st === 'ok' && p.h.play('emote2')), 1500); }
   private cast(e: { p: number; k: ActKey; r: number; x: number; z: number; n: number }) {
     const q = this.ps.get(e.p); if (!q) return; if (e.p === this.you) { if (this.t - (this.pred[e.k] ?? -9) < 1) { this.pred[e.k] = -9; return; } if (e.k !== 'dodge') this.combo = e.n; }

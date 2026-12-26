@@ -192,6 +192,12 @@ export class FxWorld {
   }
   /** ศัตรูถูกเรียกออกมา: เสาแสงแดงกับวงเวทใต้เท้า สั้นและเล็กกว่าวงเตือน จะได้ไม่สับสน */
   summon(x: number, z: number, r: number, h: number, rich: boolean) { const g = this.gain; this.gain = 1.5; this.pillar(x, z, r, h, '#ff2f55', 1); this.gain = 0.9; if (rich) this.rune(x, z, r * 1.5, '#ff3a62', 1.1); this.gain = g; }
+  /** ของดรอป: พุ่งออกจากซากบอส ตกรอบๆ ใต้เสาแสง แล้วลอยเข้าหาเรา */
+  spill(x: number, z: number, colors: string[], to: () => T.Vector3, got: () => void) {
+    const n = colors.length; colors.forEach((c, i) => { const a = (i / n) * Math.PI * 2 + 0.6, r = 2.6 + (i % 2) * 0.9, ex = x + Math.cos(a) * r, ez = z + Math.sin(a) * r, m = new T.Mesh(this.gem, new T.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.7, metalness: 0.2, roughness: 0.35, flatShading: true })), life = 3.3 + i * 0.12, from = new T.Vector3(); let lit = false, went = false;
+      m.scale.setScalar(0.01); this.add(m, life, (k, dt) => { const t = k * life, fly = 0.62 + i * 0.05, home = life - 0.6; m.rotation.y += dt * 3.2; if (t < fly) { const q = t / fly; m.scale.setScalar(0.4 + q * 0.6); m.position.set(x + (ex - x) * q, 0.9 + Math.sin(q * Math.PI) * 3.1, z + (ez - z) * q); } else if (t < home) { if (!lit) { lit = true; const g = this.gain; this.gain = 1.1; this.pillar(ex, ez, 0.42, 5, c, home - fly + 0.3); this.wave(ex, ez, 1.5, c, 0.6); this.gain = g; } m.position.set(ex, 0.9 + Math.sin(t * 3 + i) * 0.09, ez); from.copy(m.position); } else { if (!went) { went = true; got(); } const q = Math.min(1, (t - home) / 0.6), e = q * q; m.position.lerpVectors(from, to(), e); m.scale.setScalar(1 - e * 0.75); this.sparks.add(m.position.x, m.position.y, m.position.z, 0, 0, 0, c, 0.3, 0.4); } }, () => (m.material as T.Material).dispose()); });
+  }
+  private gem = new T.OctahedronGeometry(0.42).scale(0.8, 1.2, 0.8);
   private seal: T.Mesh | null = null;
   /** วงผนึกใต้เท้าบอส ตามตัวไปตลอด r = 0 คือซ่อน */
   mark(x: number, z: number, r: number, dt: number) { if (!this.seal) { if (!r) return; this.seal = new T.Mesh(this.plane, runeMat('#ff2f55', 0.34)); this.seal.renderOrder = 2; this.seal.frustumCulled = false; this.group.add(this.seal); } this.seal.visible = r > 0; if (!r) return; const u = (this.seal.material as T.ShaderMaterial).uniforms; u.k.value = 0.4; u.t.value += dt; this.seal.position.set(x, 0.055, z); this.seal.scale.setScalar(r * 2); }

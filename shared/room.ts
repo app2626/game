@@ -151,7 +151,7 @@ export class RoomCore {
     // คนที่แข่งถ้วยอยู่แล้วเน็ตหลุดพอดีตอนออกตัว ยังได้ลงสนาม สัตว์วิ่งให้จนกว่าจะกลับมา
     for (const x of this.ms) { x.run = !!x.conn || !!tour?.pts.has(x.key); x.left = false; x.auto = false; x.ready = false; }
     const team = this.ms.filter((x) => x.run);
-    this.runTier = this.tier; if (!tour?.n) this.seat(team.length); const g = { ...m.g, gear: 0 }; // เพื่อน AI ได้เลเวลของหัวหน้า แต่ไม่ได้อุปกรณ์
+    this.runTier = this.tier; if (!tour?.n) this.seat(team.length); const g = m.g; // เพื่อน AI ได้เลเวลและพลังอุปกรณ์เท่าหัวหน้า ศัตรูแกร่งขึ้นตามจำนวนคน ถ้าเพื่อน AI อ่อนกว่าจะกลายเป็นตัวถ่วง
     const seed = this.o.seed?.() ?? Math.floor(Math.random() * 2 ** 31);
     const all = [...team.map((x) => ({ id: x.id, cls: x.cls, bot: false })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, bot: true }))], side = sidesOf(all.length, this.pair); this.sides = new Map(all.map((x, i) => [x.id, side[i]]));
     this.sim = this.duel ? new Duel({ players: all.map((x, i) => ({ ...x, side: side[i] })), seed, skill: wits(m.g.lv) }) : this.race ? new Race({ players: [...team.map((x) => ({ id: x.id, cls: x.cls })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, bot: true }))], seed }) : new Sim({ players: [...team.map((x) => ({ id: x.id, cls: x.cls, grow: x.g })), ...this.bots.map((b) => ({ id: b.id, cls: b.cls, grow: g }))], tier: this.runTier, stage: this.stage, mod: this.mod, seed });

@@ -1,5 +1,6 @@
 /** ร้านค้า: ชุดและสีเอฟเฟกต์ ซื้อด้วยหยกที่ได้จากการเล่นเท่านั้น และไม่เพิ่มพลัง */
 import { CLASS_IDS, type ClassId } from './data';
+import { EXTRA, EXTRA_SIZE } from './gear';
 import { MOUNTS } from './mount';
 
 export const OUTFIT_COST = [0, 600, 1500], COLOR_COST = 400;
@@ -22,7 +23,8 @@ const RIDES = 324 * 125 * 2;
 const SPEAR = RIDES * MOUNTS.length * 64;
 /** แล้วชุดสายทวน 0–2 แล้วชุดสายพู่กัน 0–2 */
 const BRUSH = SPEAR * 3;
-export const WEAR_MAX = BRUSH * 3 - 1;
+/** ปิดท้ายด้วยอุปกรณ์ช่องที่ 4–8 เริ่มที่ EXTRA ใน gear.ts */
+export const WEAR_MAX = EXTRA * EXTRA_SIZE - 1;
 export const cleanWear = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= WEAR_MAX ? v : 0);
 const PLACE: Record<ClassId, number> = { sword: 1, bow: 3, fan: 9, qin: 108, spear: SPEAR, brush: BRUSH }, place = (c: ClassId) => PLACE[c];
 export const outfitOf = (wear: number, c: ClassId) => Math.floor(wear / place(c)) % 3;

@@ -10,7 +10,7 @@ import { tintOf } from './fx';
 import { LOOKS, fabric, feather, type Look } from './looks';
 import { outline, setFlash, toon } from './toon';
 import { colorOf, outfitOf } from '../../../shared/shop';
-import { lit, seen } from '../../../shared/gear';
+import { SLOTS, lit, seen } from '../../../shared/gear';
 import { STYLE, wearGear } from './gear';
 import { weapon } from './weapons';
 
@@ -163,7 +163,7 @@ export class Hero {
     if (cls === 'brush') { const d = new T.Mesh(new T.SphereGeometry(0.038, 12, 9).scale(1, 1.05, 1), hairM); d.position.set(0, 0.186, -0.055); headB.add(d); }
     if (cls === 'spear') { const d = new T.Mesh(new T.SphereGeometry(0.04, 12, 9).scale(1, 0.9, 1), hairM); d.position.set(0, 0.175, -0.088); headB.add(d); const h = new T.Mesh(new T.SphereGeometry(0.1, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), hairM); h.scale.set(0.95, 0.99, 1); h.position.set(0, 0.076, -0.012); h.rotation.x = -0.42; headB.add(h); }
     if (cls === 'sword') { const d = new T.Mesh(new T.SphereGeometry(0.104, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), hairM); d.scale.set(0.98, 1.0, 0.98); d.position.set(0, 0.076, -0.018); d.rotation.x = -0.55; headB.add(d); }
-    const kit = [0, 1, 2].map((s) => seen(wear, s)), st = STYLE[kit[2] - 1]; if (!kit[0]) this.ornaments(headB, look);
+    const kit = SLOTS.map((_, s) => seen(wear, s)), st = STYLE[kit[2] - 1]; if (!kit[0]) this.ornaments(headB, look);
 
     // หมวกกับเกราะแทนที่ของประดับตรงจุดเดียวกัน จะได้ไม่ซ้อนทับกัน
     this.extras({ ...look, extra: look.extra.filter((x) => !(kit[0] && (x === 'bloom' || x === 'halo')) && !(kit[1] && (x === 'guards' || x === 'fur'))) }, at, detail);
@@ -172,7 +172,7 @@ export class Hero {
 
     for (const o of [this.weapon, ...this.bones]) this.weld(o);
     if (kit.some(Boolean)) {
-      const g = wearGear(cls, { head: headB, chest: this.b.J_Bip_C_UpperChest, hips, armL: this.b.J_Bip_L_UpperArm, armR: this.b.J_Bip_R_UpperArm, weapon: this.weapon, neck: at('J_Bip_C_Neck').sub(at('J_Bip_C_UpperChest')), waist: waist - hipsW.y, front: male ? 0.118 : 0.112, rx: rx * slim + 0.012, rz: rz * slim + 0.012, dirL: Math.sign(this.b.J_Bip_L_LowerArm.position.x) }, kit, [0, 1, 2].map((s) => lit(wear, s)));
+      const g = wearGear(cls, { foreL: this.b.J_Bip_L_LowerArm, foreR: this.b.J_Bip_R_LowerArm, shinL: this.b.J_Bip_L_LowerLeg, shinR: this.b.J_Bip_R_LowerLeg, fore: this.b.J_Bip_L_Hand.position.length(), shin: this.b.J_Bip_L_Foot.position.length(), head: headB, chest: this.b.J_Bip_C_UpperChest, hips, armL: this.b.J_Bip_L_UpperArm, armR: this.b.J_Bip_R_UpperArm, weapon: this.weapon, neck: at('J_Bip_C_Neck').sub(at('J_Bip_C_UpperChest')), waist: waist - hipsW.y, front: male ? 0.118 : 0.112, rx: rx * slim + 0.012, rz: rz * slim + 0.012, dirL: Math.sign(this.b.J_Bip_L_LowerArm.position.x) }, kit, SLOTS.map((_, s) => lit(wear, s)));
       this.mats.push(...g.mats); this.welds.push(...g.geos);
     }
 
